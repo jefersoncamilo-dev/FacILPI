@@ -18,7 +18,7 @@ from typing import Any, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, case, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..infrastructure import models as m
@@ -79,6 +79,17 @@ def _utc(v: Optional[datetime]) -> Optional[datetime]:
     if v.tzinfo is None:
         return v.replace(tzinfo=timezone.utc)
     return v.astimezone(timezone.utc)
+
+
+# #163: `avaliacoes.data` e `sinais_vitais.data` aceitam nulo no banco (migration
+# 001; a API sempre grava a data, mas linhas antigas podem nao ter). A mesma
+# expressao entra na ordenacao, no filtro do cursor, nos filtros de periodo e no
+# evento devolvido, para a linha sem data ir ao fim da linha do tempo sem sumir.
+DATA_AUSENTE = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+def _data_ou_ausente(col):
+    return func.coalesce(col, literal(DATA_AUSENTE, type_=col.type))
 
 
 CursorTuple = tuple[datetime, datetime, str, str, str]
@@ -287,17 +298,18 @@ async def get_prontuario(
 
     # Avaliacoes
     if "avaliacao" in allowed:
+        data_col = _data_ou_ausente(m.Avaliacao.data)
         q = select(m.Avaliacao).where(m.Avaliacao.ilpi_id == tenant, m.Avaliacao.residente_id == residente_id)
         if desde is not None:
-            q = q.where(m.Avaliacao.data >= _utc(desde))
+            q = q.where(data_col >= _utc(desde))
         if ate is not None:
-            q = q.where(m.Avaliacao.data <= _utc(ate))
+            q = q.where(data_col <= _utc(ate))
         if situacao is not None:
             q = q.where(or_(m.Avaliacao.tipo == situacao, m.Avaliacao.classificacao == situacao))
-        q = _apply_keyset(q, m.Avaliacao.data, m.Avaliacao.data, m.Avaliacao.id, "avaliacao", "avaliacao", cursor_tuple, limit)
+        q = _apply_keyset(q, data_col, data_col, m.Avaliacao.id, "avaliacao", "avaliacao", cursor_tuple, limit)
         rows = (await db.execute(q)).scalars().all()
         for r in rows:
-            ocorr = _utc(r.data)
+            ocorr = _utc(r.data) or DATA_AUSENTE
             events.append(_event(
                 ocorrido_em=ocorr,
                 registrado_em=ocorr,
@@ -344,18 +356,19 @@ async def get_prontuario(
 
     # Sinais vitais
     if "sinal_vital" in allowed:
+        data_col = _data_ou_ausente(m.SinalVital.data)
         q = select(m.SinalVital).where(m.SinalVital.ilpi_id == tenant, m.SinalVital.residente_id == residente_id)
         if desde is not None:
-            q = q.where(m.SinalVital.data >= _utc(desde))
+            q = q.where(data_col >= _utc(desde))
         if ate is not None:
-            q = q.where(m.SinalVital.data <= _utc(ate))
+            q = q.where(data_col <= _utc(ate))
         if situacao is not None:
             # sinais vitais nao tem conceito de situacao: filtro nunca casa
             q = q.where(m.SinalVital.id == "__none__")
-        q = _apply_keyset(q, m.SinalVital.data, m.SinalVital.data, m.SinalVital.id, "sinal_vital", "sinal_vital", cursor_tuple, limit)
+        q = _apply_keyset(q, data_col, data_col, m.SinalVital.id, "sinal_vital", "sinal_vital", cursor_tuple, limit)
         rows = (await db.execute(q)).scalars().all()
         for r in rows:
-            ocorr = _utc(r.data)
+            ocorr = _utc(r.data) or DATA_AUSENTE
             parts = []
             if r.temperatura is not None:
                 parts.append(f"T:{r.temperatura}")

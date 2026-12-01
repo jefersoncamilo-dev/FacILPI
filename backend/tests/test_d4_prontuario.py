@@ -531,6 +531,42 @@ def test_paginacao_cursor(prontuario_db):
         assert r.status_code==422
     asyncio.run(_with_client(prontuario_db, op))
 
+def test_163_data_nula_atravessa_paginas(prontuario_db):
+    # #163: `avaliacoes.data` e `sinais_vitais.data` aceitam nulo no banco
+    # (migration 001). Linha antiga sem data nao pode sumir, repetir nem
+    # derrubar a pagina -- inclusive quando e a ultima da pagina (limit=1).
+    from sqlalchemy import update
+    async def op(client, db):
+        ilpi=_new_inst()
+        user=await _create_ilpi_user(db, ilpi, permissions=ALL_CLINICAL)
+        res=await _create_residente(db, ilpi.id)
+        base=datetime(2026,1,1,10,0, tzinfo=timezone.utc)
+        datados=[(await _seed_sinal(db, ilpi.id, res.id, when=base+timedelta(hours=i))).id for i in range(2)]
+        datados.append((await _seed_avaliacao(db, ilpi.id, res.id, when=base+timedelta(hours=2))).id)
+        sinal_nulo=(await _seed_sinal(db, ilpi.id, res.id)).id
+        aval_nula=(await _seed_avaliacao(db, ilpi.id, res.id)).id
+        await db.execute(update(m.SinalVital).where(m.SinalVital.id==sinal_nulo).values(data=None))
+        await db.execute(update(m.Avaliacao).where(m.Avaliacao.id==aval_nula).values(data=None))
+        await db.commit()
+        h=_headers(user, ilpi_id=ilpi.id)
+        vistos=[]
+        cursor=None
+        for _ in range(10):
+            url=_pront_url(res.id)+"?limit=1"+(f"&cursor={cursor}" if cursor else "")
+            r=await client.get(url, headers=h)
+            assert r.status_code==200, (r.status_code, r.text)
+            j=r.json()
+            vistos += [e["registro_id"] for e in j["items"]]
+            if not j["has_more"]:
+                break
+            assert j["next_cursor"]
+            cursor=j["next_cursor"]
+        assert sorted(vistos)==sorted(datados+[sinal_nulo, aval_nula]), vistos
+        # os datados vem antes (mais recente primeiro); os sem data, por ultimo
+        assert vistos[:3]==list(reversed(datados)), vistos
+        assert set(vistos[3:])=={sinal_nulo, aval_nula}, vistos
+    asyncio.run(_with_client(prontuario_db, op))
+
 def test_filtros(prontuario_db):
     async def op(client, db):
         ilpi=_new_inst()
