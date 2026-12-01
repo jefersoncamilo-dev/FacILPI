@@ -18,31 +18,39 @@ tokens ficam nas CLIs autenticadas (`neonctl`, `render`) e no painel do Render.
 decisão de publicar. Até 16/10/2026 os dois serviços publicavam a `fase-3b`, e
 uma migration podia chegar ao ar depois do código que dependia dela.
 
-> Os passos abaixo nasceram para o PR de promoção `fase-3b` → `main` (critério
-> D4, `docs/PROJECT_STATUS.md`). Com o merge direto na `main`, ainda não foi
-> decidido se valem para todo PR ou só para o que fecha uma versão. O passo 3
-> vale para qualquer PR com migration, porque o merge já publica o código.
+Os passos abaixo aplicam o critério D4 (`docs/PROJECT_STATUS.md`, revisto em
+01/12/2026): eles valem **por PR**, conforme o que o PR muda.
 
-## Publicar uma versão
+| PR | Passos |
+|---|---|
+| Só `docs/`, `prototypes/` ou CI | 1 e 4 (não gera deploy) |
+| `backend/` ou `frontend/`, sem migration | 1, 4, 5 e 6 |
+| Com migration | 1 a 6, sem pular o 2 e o 3 |
+
+## Publicar um PR
 
 1. **PR para a `main`**, com CI verde. Não fazer o merge ainda.
-2. **Backup:** criar a branch do Neon a partir da `production`, sem compute:
+2. **Backup** (só PR com migration): criar a branch do Neon a partir da
+   `production`, sem compute:
    ```bash
-   neonctl branches create --project-id <projeto> --name backup-pre-<versao> --parent production --no-compute
+   neonctl branches create --project-id <projeto> --name backup-pre-<pr-ou-versao> --parent production --no-compute
    ```
-3. **Migration, se a versão trouxer alguma** — antes do merge, porque o merge já
+3. **Migration** (só PR com migration) — antes do merge, porque o merge já
    publica o código. Conferir `alembic heads` (um único head) e aplicar na
    `production` com a connection string vinda da `neonctl`, sem exibi-la. Depois,
    `alembic current` deve mostrar o head novo. Sem migration nova, só conferir que
    `current` é o head do repositório.
-4. **Merge** do PR (autorização explícita) e **tag** anotada na `main`.
-5. **Conferir o deploy:** `render deploys list <serviço>` deve mostrar o commit do
-   merge como `live`. Cada serviço tem diretório raiz (`backend/` na API,
-   `frontend/` no site) e só publica quando algo dentro dele mudou; versão só de
-   docs ou infra não gera deploy.
+4. **Merge** do PR, com autorização explícita do responsável. **Tag** anotada na
+   `main` só quando o responsável declarar uma versão.
+5. **Conferir o deploy:** `render deploys list <serviço>` (ou o painel do Render,
+   em Events) deve mostrar o commit do merge como `live`. Cada serviço tem
+   diretório raiz (`backend/` na API, `frontend/` no site) e só publica quando
+   algo dentro dele mudou.
 6. **Verificar:** `GET https://facilpi-api.onrender.com/api/health` → 200; os
-   cabeçalhos abaixo presentes em `https://facilpi-web.onrender.com/`; login e
-   telas principais sem violação de CSP no console.
+   cabeçalhos abaixo presentes em `https://facilpi-web.onrender.com/`. Se o PR
+   muda telas ou regras: login e telas afetadas com contas sintéticas, sem
+   violação de CSP no console. Se algo falhar, reverter o merge (publica sozinho)
+   e, se houve migration, seguir o Rollback abaixo.
 
 ## API na mesma origem do frontend (#207, painel do Render)
 
