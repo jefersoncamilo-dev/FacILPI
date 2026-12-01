@@ -4,7 +4,7 @@
 
 ## Base integrada de referência
 
-A linha integrada do projeto é a `main` (antes era `fase-3b/funcionarios-usuarios-vinculos`, removida em 27/11/2026), com a cadeia Alembic chegando até a 037 (021–027 vieram da Central de Alertas e da Camada Operacional, Fases 1–5; 028 do estado "expirado sem registro", #132; 029 da autoria por usuário; 030 da saída do residente; 031 dos grants de medicação; 032 do percentual de refeição; 033 do estorno de dose; 034 da transição do `ilpi_admin`; 035 dos complementares; 036 do portal da família, #271; 037 da configuração do portal por ILPI, #303). A 029 foi para a `main` na v0.6.0 (PR #160); a aplicação na homologação está pendente de confirmação humana (`docs/RUNBOOK_HOMOLOGACAO.md`). O estado pode avançar; consulte GitHub antes de iniciar trabalho.
+A linha integrada do projeto é a `main` (antes era `fase-3b/funcionarios-usuarios-vinculos`, removida em 27/11/2026), com a cadeia Alembic chegando até a 038 (021–027 vieram da Central de Alertas e da Camada Operacional, Fases 1–5; 028 do estado "expirado sem registro", #132; 029 da autoria por usuário; 030 da saída do residente; 031 dos grants de medicação; 032 do percentual de refeição; 033 do estorno de dose; 034 da transição do `ilpi_admin`; 035 dos complementares; 036 do portal da família, #271; 037 da configuração do portal por ILPI, #303; 038 do encerramento de alerta pela saída do residente, #173). A 029 foi para a `main` na v0.6.0 (PR #160); a aplicação na homologação está pendente de confirmação humana (`docs/RUNBOOK_HOMOLOGACAO.md`). O estado pode avançar; consulte GitHub antes de iniciar trabalho.
 
 ## Capacidades integradas confirmadas na linha de referência
 
@@ -80,7 +80,7 @@ Também integrado: ditado por voz no aparelho (UX-01D, #144). Correção de regi
 - **Dependências:** vulnerabilidades restantes do `npm audit` exigem Tailwind 4 (React Router 7 integrado no PR #218).
 - **Branches:** até novembro de 2026 a `fase-3b` era a linha integrada e a `main` avançava por PRs de promoção (#155, #160, #256, #261, #274, #280). Desde 23/11/2026 (PR #307) os PRs vão direto para a `main`; a `fase-3b` foi removida em 27/11/2026, sem nenhum commit fora da `main`. Como a homologação publica a `main` automaticamente, todo merge na `main` vai para o ar (`docs/RUNBOOK_HOMOLOGACAO.md`).
 
-- **Alerta de quem saiu:** o estado aberto de um alerta de residente que saiu fecha como "resolvido pela fonte"; o encerramento próprio `saida` é o #173 (exige migration 031).
+- **Alerta de quem saiu:** desde o #173 (migration 038), o estado aberto de um alerta de residente que saiu encerra como `encerrado`/`saida`, e não mais como "resolvido pela fonte". A 038 precisa ser aplicada no Neon antes do merge (D4).
 
 ### Critério de merge na `main` (decisão D4, revista em 01/12/2026)
 Com o merge direto na `main`, o D4 vale **por PR que publica**, conforme o que o PR muda (Opção A, escolhida pelo responsável em 01/12/2026):

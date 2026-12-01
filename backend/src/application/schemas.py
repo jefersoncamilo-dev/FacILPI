@@ -136,12 +136,12 @@ class AlertaEstadoResposta(BaseModel):
 
 class AlertaEstadoHistorico(BaseModel):
     id: str
-    situacao: Literal["assumido", "em_atendimento", "resolvido", "liberado", "expirado"]
+    situacao: Literal["assumido", "em_atendimento", "resolvido", "liberado", "expirado", "encerrado"]
     por_nome: str
     assumido_em: datetime
     em_atendimento_em: Optional[datetime] = None
     encerrado_em: Optional[datetime] = None
-    encerramento: Optional[Literal["fonte", "liberado", "janela"]] = None
+    encerramento: Optional[Literal["fonte", "liberado", "janela", "saida"]] = None
 
 
 class AlertaExpiradoItem(BaseModel):

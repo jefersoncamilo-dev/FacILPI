@@ -381,12 +381,14 @@ def _ordem(item: dict, agora: datetime) -> tuple:
 
 
 class _Projecao:
-    def __init__(self, itens, avaliadas, truncadas, agora, fuso):
+    def __init__(self, itens, avaliadas, truncadas, agora, fuso, saidos: frozenset[str] = frozenset()):
         self.itens = itens
         self.avaliadas = avaliadas
         self.truncadas = truncadas
         self.agora = agora
         self.fuso = fuso
+        # #173: residentes com saida vigente, para o encerramento ``saida``.
+        self.saidos = saidos
 
 
 async def projetar(db: AsyncSession, context: SecurityContext) -> _Projecao:
@@ -449,7 +451,7 @@ async def projetar(db: AsyncSession, context: SecurityContext) -> _Projecao:
         c.avaliou("acesso_nao_utilizado")
 
     c.itens.sort(key=lambda a: _ordem(a, agora))
-    return _Projecao(c.itens, c.avaliadas, c.truncadas, agora, cal.fuso.key)
+    return _Projecao(c.itens, c.avaliadas, c.truncadas, agora, cal.fuso.key, saidos)
 
 
 # ------------------------------------------------ estado persistente (#123) ----
@@ -505,9 +507,17 @@ async def _expirou_sem_registro(db, ilpi: str, estado: m.AlertaEstado, agora: da
         .limit(1))).first() is not None
 
 
+ACAO_DO_ENCERRAMENTO = {
+    "fonte": "alerta_estados.resolvido_pela_fonte",
+    "janela": "alerta_estados.expirado_sem_registro",
+    "saida": "alerta_estados.encerrado_por_saida",
+}
+
+
 async def _reconciliar(db: AsyncSession, context: SecurityContext, request: Request, proj: _Projecao) -> None:
     """Resolucao pela fonte: estado aberto cujo alerta a projecao nao gera mais vira ``resolvido``
-    — ou ``expirado`` (#132), se cuidado/dose saiu da janela de 24 h sem registro.
+    — ou ``expirado`` (#132), se cuidado/dose saiu da janela de 24 h sem registro, ou
+    ``encerrado`` (#173), se o residente saiu da ILPI (a saida vem antes da janela).
 
     So para regras avaliadas por inteiro nesta consulta (sem permissao de
     origem ou com teto atingido, a ausencia do id nao prova nada). UPDATE
@@ -527,9 +537,14 @@ async def _reconciliar(db: AsyncSession, context: SecurityContext, request: Requ
         if estado.alerta_id in atuais:
             continue
         antes = {"situacao": estado.situacao, "alerta_id": estado.alerta_id}
-        # #132: sumir da janela de 24 h sem registro nao e resolver.
-        expirou = await _expirou_sem_registro(db, context.ilpi_id, estado, proj.agora)
-        situacao, encerramento = ("expirado", "janela") if expirou else ("resolvido", "fonte")
+        if estado.residente_id is not None and estado.residente_id in proj.saidos:
+            # #173: o alerta sumiu porque o residente saiu, nao porque foi resolvido.
+            situacao, encerramento = "encerrado", "saida"
+        elif await _expirou_sem_registro(db, context.ilpi_id, estado, proj.agora):
+            # #132: sumir da janela de 24 h sem registro nao e resolver.
+            situacao, encerramento = "expirado", "janela"
+        else:
+            situacao, encerramento = "resolvido", "fonte"
         resultado = await db.execute(
             update(m.AlertaEstado)
             .where(m.AlertaEstado.id == estado.id, m.AlertaEstado.situacao.in_(ABERTOS))
@@ -537,8 +552,8 @@ async def _reconciliar(db: AsyncSession, context: SecurityContext, request: Requ
             .execution_options(synchronize_session=False))
         if resultado.rowcount == 1:
             mudou = True
-            # Quem encerrou foi a fonte (ou a janela); a consulta que detectou fica registrada.
-            add_audit(db, acao="alerta_estados.expirado_sem_registro" if expirou else "alerta_estados.resolvido_pela_fonte",
+            # Quem encerrou foi a fonte (ou a janela, ou a saida); a consulta que detectou fica registrada.
+            add_audit(db, acao=ACAO_DO_ENCERRAMENTO[encerramento],
                       entidade="alerta_estados", registro_id=estado.id,
                       usuario_id=None, ilpi_id=context.ilpi_id, valores_anteriores=antes,
                       valores_posteriores={"situacao": situacao, "encerramento": encerramento,
