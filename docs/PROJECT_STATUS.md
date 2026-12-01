@@ -82,14 +82,20 @@ Também integrado: ditado por voz no aparelho (UX-01D, #144). Correção de regi
 
 - **Alerta de quem saiu:** o estado aberto de um alerta de residente que saiu fecha como "resolvido pela fonte"; o encerramento próprio `saida` é o #173 (exige migration 031).
 
-### Critério de promoção para a `main` (decisão D4, 20/10/2026)
-> Registrado como foi decidido, quando a `main` só recebia promoções da `fase-3b`. Com a integração direta na `main`, a forma de aplicar este critério a cada merge ainda não foi decidida.
+### Critério de merge na `main` (decisão D4, revista em 01/12/2026)
+Com o merge direto na `main`, o D4 vale **por PR que publica**, conforme o que o PR muda (Opção A, escolhida pelo responsável em 01/12/2026):
 
-Uma promoção da `fase-3b` para a `main` exigia:
-1. os três jobs de CI verdes (Frontend, Backend SQLite, Backend PostgreSQL);
-2. homologação com contas sintéticas;
-3. migrations aplicadas em ordem no ambiente de homologação, por decisão humana;
-4. aprovação explícita do responsável no PR de promoção.
+| PR | Exige |
+|---|---|
+| Só `docs/`, `prototypes/` ou CI (não publica) | jobs de CI verdes e aprovação explícita do responsável para o merge |
+| Muda `backend/` ou `frontend/`, sem migration | o mesmo e, depois do merge, conferir o deploy (`/api/health` e o commit `live` no Render) |
+| Traz migration | o mesmo e, **antes do merge**, backup da `production` no Neon e migration aplicada em ordem, por decisão humana (`alembic current` = head) |
+
+- A homologação com contas sintéticas é feita **depois do merge**, quando o PR muda telas ou regras: não há ambiente por PR, e a homologação publica a `main`. Se falhar, a correção é reverter o merge, que também publica sozinho.
+- Tag anotada só quando o responsável declarar uma versão (por exemplo, no fim de uma onda), não a cada PR.
+- O passo a passo está em `docs/RUNBOOK_HOMOLOGACAO.md`.
+
+Até 23/11/2026, o D4 (20/10/2026) valia para o PR de promoção `fase-3b` → `main`, e exigia: os jobs de CI verdes; homologação com contas sintéticas; migrations aplicadas em ordem na homologação, por decisão humana; e aprovação explícita do responsável no PR de promoção.
 
 ### Pendências registradas (03/11/2026)
 - Neon: aplicar as migrations 029 a 034 em ordem, só por decisão humana.
