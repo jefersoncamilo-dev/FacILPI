@@ -60,6 +60,17 @@ describe('Passagens a receber (#125)', () => {
     expect(await screen.findByText('Nenhuma passagem aguardando recebimento.')).toBeTruthy()
   })
 
+  it('#327: alerta de residente que saiu aparece como "Residente saiu", não como resolvido', async () => {
+    mockGet.mockImplementation(async () => ({ data: [passagem({
+      itens: [item({ id: 'i5', titulo: 'Sem PAIS vigente', natureza: 'pendencia', situacao_atual: 'residente_saiu' })],
+    })] }) as any)
+    render(<PassagensAReceber podeReceber />)
+    const cartao = await screen.findByRole('article', { name: 'Passagem de Ana Sintetica' })
+    expect(within(cartao).getByText('Residente saiu')).toBeTruthy()
+    expect(within(cartao).queryByText('Resolvido desde então')).toBeNull()
+    expect(within(cartao).queryByText('Ainda aberto')).toBeNull()
+  })
+
   it('quem entregou não confirma; itens sem acesso aparecem só como contagem', async () => {
     mockGet.mockResolvedValue({ data: [passagem({ entregue_por_mim: true, itens_sem_acesso: 2 })] } as any)
     render(<PassagensAReceber podeReceber />)
