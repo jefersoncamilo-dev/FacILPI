@@ -49,3 +49,16 @@ export async function registrarSaida(residenteId: string, payload: SaidaPayload)
   const { data } = await api.post(`/residentes/${residenteId}/saida`, payload)
   return data
 }
+
+// Situações de quem saiu (backend: SITUACAO_POR_TIPO). Só estas têm saída para desfazer.
+export const SITUACOES_SAIDA = ['Falecido', 'Transferido', 'Desligado', 'Retornou a familia'] as const
+
+export function saiu(situacao: string | null | undefined): boolean {
+  return !!situacao && (SITUACOES_SAIDA as readonly string[]).includes(situacao)
+}
+
+/** #308: desfaz a saída vigente; o residente volta a Ativo e a saída fica no histórico como estornada. */
+export async function estornarSaida(residenteId: string, motivo: string) {
+  const { data } = await api.post(`/residentes/${residenteId}/saida/estornar`, { motivo })
+  return data
+}

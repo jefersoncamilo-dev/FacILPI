@@ -100,7 +100,7 @@ Até 23/11/2026, o D4 (20/10/2026) valia para o PR de promoção `fase-3b` → `
 ### Pendências registradas (03/11/2026)
 - Neon: aplicar as migrations 029 a 034 em ordem, só por decisão humana.
 - Render: configurar o rewrite de `/api/*` e o `VITE_API_BASE_URL` (necessário para o cookie do #207).
-- Follow-ups: #163, #164, #165, #166, #173, tela de estorno da saída, fuso horário da grade de doses (M9), UUID em `Documentos.tsx`, validação visual do M1 e do M5.
+- Follow-ups: #164, #165, #166, fuso horário da grade de doses (M9), UUID em `Documentos.tsx`, validação visual do M1 e do M5. Resolvidos em 12/2026: #163, #173 e a tela de estorno da saída (#308).
 - Ordem dos complementares (D5) em `docs/ROADMAP.md` §20.
 - Homologação: aplicar as migrations 036 e 037 em ordem, só por decisão humana (a 037 desliga os portais de #271 até a equipe ligar).
 
