@@ -17,6 +17,8 @@ import { ProntuarioCarregando, ProntuarioErro, ProntuarioVazio } from '../compon
 import { RegistrarSinalVitalModal } from '../components/sinaisVitais/RegistrarSinalVitalModal'
 import { RegistrarIntercorrenciaModal } from '../components/intercorrencias/RegistrarIntercorrenciaModal'
 import { RegistrarSaidaModal } from '../components/residentes/RegistrarSaidaModal'
+import { EstornarSaidaModal } from '../components/residentes/EstornarSaidaModal'
+import { saiu } from '../services/saidaResidente'
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
 import { useContextoResidente } from '../hooks/useContextoResidente'
 import { PRONTUARIO_ORIGENS, type ProntuarioOrigem } from '../services/prontuario'
@@ -148,6 +150,7 @@ export function ResidenteProntuario() {
   const [semPermissaoIntercorrencia, setSemPermissaoIntercorrencia] = useState(false)
   const [registrandoSaida, setRegistrandoSaida] = useState(false)
   const [sucessoSaida, setSucessoSaida] = useState('')
+  const [estornandoSaida, setEstornandoSaida] = useState(false)
   const [versaoResidente, setVersaoResidente] = useState(0)
 
   useEffect(() => {
@@ -268,6 +271,15 @@ export function ResidenteProntuario() {
           className="btn-secondary w-full sm:w-auto"
         >
           Registrar saída
+        </button>
+      )}
+      {saiu(residente?.situacao) && pode('residentes:estornar_saida') && (
+        <button
+          type="button"
+          onClick={() => { setSucessoSaida(''); setEstornandoSaida(true) }}
+          className="btn-secondary w-full sm:w-auto"
+        >
+          Desfazer saída
         </button>
       )}
     </div>
@@ -444,6 +456,20 @@ export function ResidenteProntuario() {
           }}
           residente={{ id, nome: residente.nome }}
           podeLiberarLeito={pode('quartos_leitos:atualizar')}
+        />
+      )}
+
+      {id && residente && (
+        <EstornarSaidaModal
+          open={estornandoSaida}
+          onClose={() => setEstornandoSaida(false)}
+          onEstornado={() => {
+            setEstornandoSaida(false)
+            setSucessoSaida('Saída desfeita. O residente voltou a ficar ativo. Se o leito foi liberado, aloque de novo em Quartos e leitos.')
+            setVersaoResidente(v => v + 1)
+            carregar(filtros)
+          }}
+          residente={{ id, nome: residente.nome }}
         />
       )}
     </div>
