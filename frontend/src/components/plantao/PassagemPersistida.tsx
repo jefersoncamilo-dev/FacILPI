@@ -12,6 +12,13 @@ import { cn } from '../../lib/utils'
 
 const CAMPO = 'block min-h-[44px] w-full rounded-md border border-border bg-card px-3 text-sm'
 
+// Situação ATUAL da fonte para quem consulta. #327: residente que saiu não é "resolvido".
+const SITUACAO_ATUAL: Record<NonNullable<ItemPassagem['situacao_atual']>, { rotulo: string; classe: string }> = {
+  aberto: { rotulo: 'Ainda aberto', classe: 'border-alerta/30 bg-alerta-soft text-alerta-forte' },
+  resolvido: { rotulo: 'Resolvido desde então', classe: 'border-brand/30 bg-accent text-primary' },
+  residente_saiu: { rotulo: 'Residente saiu', classe: 'border-border bg-muted text-muted-foreground' },
+}
+
 function Item({ item }: { item: ItemPassagem }) {
   const observacao = item.origem === 'observacao'
   return (
@@ -31,8 +38,8 @@ function Item({ item }: { item: ItemPassagem }) {
       </div>
       {item.situacao_atual && (
         <span className={cn('shrink-0 self-start rounded-full border px-2.5 py-0.5 text-xs font-semibold sm:self-auto',
-          item.situacao_atual === 'aberto' ? 'border-alerta/30 bg-alerta-soft text-alerta-forte' : 'border-brand/30 bg-accent text-primary')}>
-          {item.situacao_atual === 'aberto' ? 'Ainda aberto' : 'Resolvido desde então'}
+          SITUACAO_ATUAL[item.situacao_atual].classe)}>
+          {SITUACAO_ATUAL[item.situacao_atual].rotulo}
         </span>
       )}
     </li>

@@ -133,6 +133,43 @@ def test_passar_e_receber_plantao(passagem_db):
     _run(passagem_db, op)
 
 
+def test_327_alerta_de_residente_que_saiu_nao_aparece_como_resolvido(passagem_db):
+    # #327: desde o N2 a projecao descarta quem saiu; a passagem nao pode ler
+    # esse sumico como "resolvido desde entao".
+    async def op(client, db):
+        ilpi, hg, ala_b, x = await _cenario(client, db)
+        _, h_ana, _ = await _institucional(db, ilpi, "cuidador")
+        _, h_ju, _ = await _institucional(db, ilpi, "enfermagem")
+        await _ok(await client.post("/api/plantoes/iniciar", headers=h_ana, json={"area_ids": [ala_b["id"]]}), 201)
+        await _ok(await client.post(URL + "/", headers=h_ana, json={"observacoes": [], "encerrar_plantao": True}), 201)
+
+        def de_regra(itens):
+            # Alertas cuja situacao vem da projecao (nao da propria fonte, como intercorrencia/ausencia).
+            return [i for i in itens if i["origem"] == "alerta" and i["residente_id"] == x["hilda"].id
+                    and not (i.get("regra") or "").startswith("intercorrencia_") and i.get("regra") != "ausencia_prolongada"]
+
+        [antes] = await _ok(await client.get(URL + "/", headers=h_ju))
+        alvo = de_regra(antes["itens"])
+        assert alvo, [(i["origem"], i.get("regra"), i["situacao_atual"]) for i in antes["itens"]]
+        assert {i["situacao_atual"] for i in alvo} == {"aberto"}
+
+        await db.execute(update(m.Residente).where(m.Residente.id == x["hilda"].id).values(situacao="Falecido"))
+        await db.commit()
+        [depois] = await _ok(await client.get(URL + "/", headers=h_ju))
+        assert {i["situacao_atual"] for i in de_regra(depois["itens"])} == {"residente_saiu"}
+        situacao = {(i["origem"], i["referencia_id"]): i["situacao_atual"] for i in depois["itens"]}
+        assert situacao[("alerta", x["grave"].id)] == "aberto", "intercorrencia le a propria fonte"
+        assert situacao[("intercorrencia", x["leve"].id)] == "aberto"
+        assert situacao[("atividade", x["ocorrencia"].id)] == "aberto", "Rita nao saiu"
+
+        # Estorno da saida: volta a valer a projecao.
+        await db.execute(update(m.Residente).where(m.Residente.id == x["hilda"].id).values(situacao="Ativo"))
+        await db.commit()
+        [estornado] = await _ok(await client.get(URL + "/", headers=h_ju))
+        assert {i["situacao_atual"] for i in de_regra(estornado["itens"])} == {"aberto"}
+    _run(passagem_db, op)
+
+
 def test_itens_respeitam_a_leitura_de_quem_consulta_e_o_tenant(passagem_db):
     async def op(client, db):
         ilpi, hg, ala_b, x = await _cenario(client, db)

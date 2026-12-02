@@ -99,7 +99,8 @@ class ItemPassagem(BaseModel):
     categoria: Optional[Categoria] = None
     texto: Optional[str] = None
     # Situacao ATUAL da fonte para quem consulta (nulo em observacao).
-    situacao_atual: Optional[Literal["aberto", "resolvido"]] = None
+    # #327: ``residente_saiu`` quando o alerta sumiu porque o residente tem saida vigente.
+    situacao_atual: Optional[Literal["aberto", "resolvido", "residente_saiu"]] = None
 
 
 class Previa(BaseModel):
@@ -273,6 +274,7 @@ async def _situacao_atual(db, context, itens: list[dict]) -> None:
     ids_alerta: set[str] = set()
     chaves_alerta: set[tuple[str, str]] = set()
     confiaveis: set[str] = set()
+    saidos: frozenset[str] = frozenset()
     if any(i["origem"] == "alerta" for i in itens):
         proj = await projetar(db, context)
         ids_alerta = {a["id"] for a in proj.itens}
@@ -280,6 +282,8 @@ async def _situacao_atual(db, context, itens: list[dict]) -> None:
         chaves_alerta = {(_familia(a["regra"]), a["referencia_id"]) for a in proj.itens}
         # Sem leitura da origem ou com teto atingido, a ausencia do alerta nao prova que resolveu.
         confiaveis = proj.avaliadas - proj.truncadas
+        # #327: a projecao descarta quem saiu; esse sumico nao e resolucao.
+        saidos = proj.saidos
     por_origem: dict[str, set[str]] = {}
     for i in itens:
         if i.get("referencia_id"):
@@ -311,6 +315,8 @@ async def _situacao_atual(db, context, itens: list[dict]) -> None:
         if origem == "alerta":
             if i.get("alerta_id") in ids_alerta or (_familia(i.get("regra")), ref) in chaves_alerta:
                 i["situacao_atual"] = "aberto"
+            elif i.get("residente_id") is not None and i["residente_id"] in saidos:
+                i["situacao_atual"] = "residente_saiu"
             elif _regras_da_familia(i.get("regra")) <= confiaveis:
                 i["situacao_atual"] = "resolvido"
             else:

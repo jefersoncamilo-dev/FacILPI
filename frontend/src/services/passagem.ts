@@ -25,7 +25,8 @@ export interface ItemPassagem {
   previsto_em: string | null
   categoria: CategoriaObservacao | null
   texto: string | null
-  situacao_atual: 'aberto' | 'resolvido' | null
+  // #327: `residente_saiu` quando o alerta sumiu porque o residente tem saída vigente.
+  situacao_atual: 'aberto' | 'resolvido' | 'residente_saiu' | null
 }
 
 export interface Previa {
