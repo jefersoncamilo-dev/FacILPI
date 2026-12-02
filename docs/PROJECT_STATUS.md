@@ -4,7 +4,7 @@
 
 ## Base integrada de referência
 
-A linha integrada do projeto é a `main` (antes era `fase-3b/funcionarios-usuarios-vinculos`, removida em 27/11/2026), com a cadeia Alembic chegando até a 038 (021–027 vieram da Central de Alertas e da Camada Operacional, Fases 1–5; 028 do estado "expirado sem registro", #132; 029 da autoria por usuário; 030 da saída do residente; 031 dos grants de medicação; 032 do percentual de refeição; 033 do estorno de dose; 034 da transição do `ilpi_admin`; 035 dos complementares; 036 do portal da família, #271; 037 da configuração do portal por ILPI, #303; 038 do encerramento de alerta pela saída do residente, #173). A 029 foi para a `main` na v0.6.0 (PR #160); a aplicação na homologação está pendente de confirmação humana (`docs/RUNBOOK_HOMOLOGACAO.md`). O estado pode avançar; consulte GitHub antes de iniciar trabalho.
+A linha integrada do projeto é a `main` (antes era `fase-3b/funcionarios-usuarios-vinculos`, removida em 27/11/2026), com a cadeia Alembic chegando até a 038 (021–027 vieram da Central de Alertas e da Camada Operacional, Fases 1–5; 028 do estado "expirado sem registro", #132; 029 da autoria por usuário; 030 da saída do residente; 031 dos grants de medicação; 032 do percentual de refeição; 033 do estorno de dose; 034 da transição do `ilpi_admin`; 035 dos complementares; 036 do portal da família, #271; 037 da configuração do portal por ILPI, #303; 038 do encerramento de alerta pela saída do residente, #173). A 029 foi para a `main` na v0.6.0 (PR #160). Na homologação (Neon), o responsável confirmou a cadeia em **038** (`alembic current`) antes do merge do #326, em 02/12/2026 (`docs/RUNBOOK_HOMOLOGACAO.md`). O estado pode avançar; consulte GitHub antes de iniciar trabalho.
 
 ## Capacidades integradas confirmadas na linha de referência
 
@@ -80,7 +80,7 @@ Também integrado: ditado por voz no aparelho (UX-01D, #144). Correção de regi
 - **Dependências:** vulnerabilidades restantes do `npm audit` exigem Tailwind 4 (React Router 7 integrado no PR #218).
 - **Branches:** até novembro de 2026 a `fase-3b` era a linha integrada e a `main` avançava por PRs de promoção (#155, #160, #256, #261, #274, #280). Desde 23/11/2026 (PR #307) os PRs vão direto para a `main`; a `fase-3b` foi removida em 27/11/2026, sem nenhum commit fora da `main`. Como a homologação publica a `main` automaticamente, todo merge na `main` vai para o ar (`docs/RUNBOOK_HOMOLOGACAO.md`).
 
-- **Alerta de quem saiu:** desde o #173 (migration 038), o estado aberto de um alerta de residente que saiu encerra como `encerrado`/`saida`, e não mais como "resolvido pela fonte". A 038 precisa ser aplicada no Neon antes do merge (D4).
+- **Alerta de quem saiu:** desde o #173 (migration 038, PR #326), o estado aberto de um alerta de residente que saiu encerra como `encerrado`/`saida`, e não mais como "resolvido pela fonte". A 038 foi aplicada no Neon antes do merge (D4).
 
 ### Critério de merge na `main` (decisão D4, revista em 01/12/2026)
 Com o merge direto na `main`, o D4 vale **por PR que publica**, conforme o que o PR muda (Opção A, escolhida pelo responsável em 01/12/2026):
@@ -98,11 +98,11 @@ Com o merge direto na `main`, o D4 vale **por PR que publica**, conforme o que o
 Até 23/11/2026, o D4 (20/10/2026) valia para o PR de promoção `fase-3b` → `main`, e exigia: os jobs de CI verdes; homologação com contas sintéticas; migrations aplicadas em ordem na homologação, por decisão humana; e aprovação explícita do responsável no PR de promoção.
 
 ### Pendências registradas (03/11/2026)
-- Neon: aplicar as migrations 029 a 034 em ordem, só por decisão humana.
-- Render: configurar o rewrite de `/api/*` e o `VITE_API_BASE_URL` (necessário para o cookie do #207).
+- ~~Neon: aplicar as migrations 029 a 034 em ordem~~ — feito: o Neon está na 038 (confirmado pelo responsável em 02/12/2026).
+- ~~Render: configurar o rewrite de `/api/*` e o `VITE_API_BASE_URL`~~ — o rewrite está ativo: `GET https://facilpi-web.onrender.com/api/health` responde 200 (02/12/2026). O `VITE_API_BASE_URL` não foi conferido.
 - Follow-ups: #164, #165, #166, fuso horário da grade de doses (M9), UUID em `Documentos.tsx`, validação visual do M1 e do M5. Resolvidos em 12/2026: #163, #173 e a tela de estorno da saída (#308).
 - Ordem dos complementares (D5) em `docs/ROADMAP.md` §20.
-- Homologação: aplicar as migrations 036 e 037 em ordem, só por decisão humana (a 037 desliga os portais de #271 até a equipe ligar).
+- ~~Homologação: aplicar as migrations 036 e 037 em ordem~~ — feito junto com a 038 (02/12/2026). A 037 deixou os portais de #271 desligados até a equipe ligar em Configurações.
 
 ### Passagem de Plantão
 Persistida desde a Fase 4 (027) como registro do que foi comunicado, não fonte clínica: consome fontes oficiais/projeções sem duplicá-las. Não integra o Prontuário longitudinal (decisão do M20).
@@ -127,7 +127,7 @@ Ferramental: `ops/backup.sh`, `ops/restore.sh`, `ops/offhost_upload.sh`, `ops/of
 Pendências conhecidas desta frente, **nenhuma bloqueando a VPS**: lifecycle rule do bucket (GATE-5), instalação na VPS (GATE-7) e os testes negativos de `DeleteObject` do GATE-6, não executados porque DELETE permaneceu proibido em todos os gates.
 
 ### CI / cloud / produção
-O CI do GitHub Actions está configurado e é a validação integrada autoritativa: três jobs — `Frontend (testes, TypeScript, build)`, `Backend (SQLite)` e `Backend (PostgreSQL)`. Existe uma homologação publicada (`docs/RUNBOOK_HOMOLOGACAO.md`): API e frontend no Render, publicados automaticamente **a partir da `main`** (desde 16/10/2026; antes publicavam a `fase-3b`), banco PostgreSQL no Neon (cadeia em 028 no último registro; confirmar se a 029 já foi aplicada). A `v0.5.0` (`aa2bd10`) foi a primeira versão promovida, e a v0.6.0 veio pelo PR #160 (sem release publicada no GitHub); o frontend publicado tem os cabeçalhos de segurança do SEC-02. Produção não está configurada; a VPS com o `docker-compose.yml` (Caddy + PostgreSQL próprio, `docs/RUNBOOK_PILOT.md`) é a frente seguinte. Verifique a situação atual antes de qualquer ação operacional.
+O CI do GitHub Actions está configurado e é a validação integrada autoritativa: quatro jobs — `Frontend (testes, TypeScript, build)`, `Backend (SQLite)`, `Backend (PostgreSQL)` e `E2E (Playwright, Chromium)`. Existe uma homologação publicada (`docs/RUNBOOK_HOMOLOGACAO.md`): API e frontend no Render, publicados automaticamente **a partir da `main`** (desde 16/10/2026; antes publicavam a `fase-3b`), banco PostgreSQL no Neon (cadeia em 038, confirmada pelo responsável em 02/12/2026). A `v0.5.0` (`aa2bd10`) foi a primeira versão promovida, e a v0.6.0 veio pelo PR #160 (sem release publicada no GitHub); o frontend publicado tem os cabeçalhos de segurança do SEC-02. Produção não está configurada; a VPS com o `docker-compose.yml` (Caddy + PostgreSQL próprio, `docs/RUNBOOK_PILOT.md`) é a frente seguinte. Verifique a situação atual antes de qualquer ação operacional.
 
 ```
 FEATURE_FREEZE = ACTIVE
