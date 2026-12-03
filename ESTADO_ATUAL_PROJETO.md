@@ -1,5 +1,7 @@
 # Estado Atual do Projeto — FacILPI
 
+> **Retrato pontual, não mantido.** O snapshot atualizado do projeto é `docs/PROJECT_STATUS.md`; este arquivo registra o código de 23/11/2026 e não é revisado a cada mudança.
+
 > Relatório técnico gerado a partir do **código** da `main` em `b6a0c57` (Merge do PR #306), lido em 23/11/2026.
 > Fonte: código-fonte, migrations, rotas, modelos, componentes e configuração versionados. Documentos históricos (`Project.md`, `Prompt.txt`, `README.md`, `config/*.md`) **não** foram usados como fonte de funcionalidade.
 > É um retrato: o estado oficial continua sendo o GitHub (Issues, PRs, CI).

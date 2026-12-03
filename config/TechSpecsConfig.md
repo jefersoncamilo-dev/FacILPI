@@ -1,5 +1,7 @@
 # Requisitos Técnicos
 
+> **Documento histórico da fase inicial.** Não descreve o estado atual e pode contradizer o código. Prevalecem o código integrado, `AGENTS.md` e `docs/`.
+
 ## Geral
 
 - Usuário único, não precisa de login no MVP (API Key simples é aceitável apenas para validação rápida; projetos SaaS/produção devem evitar segredo estático no frontend)

@@ -1,3 +1,5 @@
+[DOCUMENTO HISTORICO DA FASE INICIAL - nao descreve o estado atual. Prevalecem o codigo integrado, AGENTS.md e docs/.]
+
 Este pacote e o Meu Projeto SaaS completo.
 
 Alem das especificacoes base, leia obrigatoriamente:

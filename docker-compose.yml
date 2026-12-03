@@ -139,9 +139,10 @@ services:
     logging: *log_rotation
 
   db:
-    # ENV-1: PostgreSQL e o motor que a regressao de fato aprova — o CI executa
-    # 1425 testes nele contra 823 no SQLite, e os testes de constraint, FK
-    # composta, indice parcial e trigger append-only so exercem plenamente aqui.
+    # ENV-1: PostgreSQL e o motor que a regressao de fato aprova — o job
+    # backend-postgres do CI roda a matriz inteira nele, e os testes de constraint,
+    # FK composta, indice parcial e trigger append-only so exercem plenamente aqui.
+    # (Sem contagem de testes aqui: o numero muda a cada PR e envelhecia.)
     image: postgres:16-alpine
     container_name: facilpi-db
     # SEM `ports:`: banco nunca e alcancavel do host nem da internet.

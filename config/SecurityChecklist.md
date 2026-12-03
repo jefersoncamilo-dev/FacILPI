@@ -1,5 +1,7 @@
 # SecurityChecklist.md — Checklist mínimo de produção para SaaS
 
+> **Documento histórico da fase inicial.** Não descreve o estado atual e pode contradizer o código. Prevalecem o código integrado, `AGENTS.md` e `docs/`.
+
 ## Frase-guia
 
 MVP pode ser simples; SaaS completo precisa sair sem segredos no frontend e com checklist mínimo de produção.

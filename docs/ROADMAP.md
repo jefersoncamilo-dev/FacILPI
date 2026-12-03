@@ -216,3 +216,75 @@ Exceção ao FEATURE_FREEZE pedida pelo responsável em 22/11/2026, só para as 
 - **Escopo (#303):** migration 037 (`portal_familia_config`, uma linha por ILPI). Portal desligado e todas as categorias bloqueadas por padrão; a equipe com `portal_familia:publicar` liga e escolhe em Configurações. Categorias: remédios, alimentação, atividades, peso, recados, agenda, mensalidades. Cada acesso do familiar é auditado.
 - **Mudança:** portais liberados em #271 ficam desligados após a 037 até a equipe ligar.
 - **Pendente (decisão):** resumo escrito pela equipe, pressão "na meta" (exige meta clínica, ver #286), água, sono/humor/dor, agendar visita e mensagens.
+
+## Backlog Técnico (Auditoria)
+
+> Resultado da auditoria técnica de 02/12/2026 sobre `main` (`e0ae165`). Complementa as seções funcionais acima; não altera prioridades de produto. Cada item vira Issue antes de ser executado (fluxo do `AGENTS.md`).
+> Legenda: **[confirmado]** = reproduzido/verificado na auditoria; **[análise]** = encontrado lendo código, ainda não reproduzido.
+
+### Linha de base (testes executados localmente)
+
+| Suíte | Resultado | Observação |
+|---|---|---|
+| Backend `pytest -rs -n auto --dist loadgroup` (SQLite, Windows) | 1079 passaram, 2 falharam, 2 pulados — 26 min | As 2 falhas são de ambiente: `WinError 1314` ao criar symlink em `tests/test_db_safety.py` (Windows sem privilégio de symlink). Os 2 pulados exigem PostgreSQL. Matriz PostgreSQL **não** rodada localmente. |
+| Frontend `npm run test` (Vitest) | 742 passaram, 3 falharam | 2 eram timeout por carga (passam isolados). `UXGRAU2 › ordena por prioridade` falha de forma determinística no local e passa no CI do mesmo commit. |
+| Frontend `npm run lint` | 0 erros, 41 avisos | Quase todos `no-explicit-any`. |
+| CI no GitHub (`e0ae165`) | verde | — |
+
+E2E (Playwright), TypeScript e build não foram executados nesta auditoria.
+
+---
+
+### Backlog — Fase 1 — Ambiente e documentação
+
+- [x] Commitar o guia técnico do `CLAUDE.md`.
+- [x] **README desatualizado** [confirmado]: indica `storage/app.db` como banco de dev, `alembic upgrade head` criando esse arquivo (hoje bloqueado por `db_guard.py`), `docker compose up` como fluxo de dev, cadastro via `POST /auth/register` (hoje responde 410), Supabase e "Node 20+". Reescrever as seções de execução ou apontar para o `CLAUDE.md`.
+- [x] Marcar `Project.md`, `Prompt.txt` e `config/*.md` com um aviso de documento histórico no topo.
+- [x] Criar `docker-compose.dev.yml` para desenvolvimento local (backend com `--reload` + PostgreSQL 16 descartável + Vite), sem Caddy, domínio ou ACME. O `docker-compose.yml` atual é exclusivo do piloto.
+- [x] Fixar versões de runtime: `.nvmrc` com 22 e `engines` no `package.json` (o CI usa Node 22; a máquina local usa 24), e `.python-version` com 3.11.
+- [x] `backend/.env.example`: sugerir um `DATABASE_URL` de dev seguro (ex.: `sqlite+aiosqlite:///./storage/dev.db`) em vez de vazio, com comentário reforçando que nunca deve ser `app.db`. *Feito como comentário: o valor continua vazio de propósito, para a ausência falhar no boot.*
+- [ ] Decidir o destino de `storage/app.db` e dos 5 backups `app.db.*` que ficam na pasta do projeto (ignorados pelo git, mas dentro da working tree). **Requer decisão humana**: não mover nem apagar sem aprovação.
+- [x] Unificar ou separar com clareza `ESTADO_ATUAL_PROJETO.md` (raiz) e `docs/PROJECT_STATUS.md`. *Feito por separação: `ESTADO_ATUAL_PROJETO.md` agora se declara retrato pontual de 23/11; o snapshot mantido é o `docs/PROJECT_STATUS.md`.*
+- [x] Atualizar números antigos citados em comentários (o `docker-compose.yml` falava em "823 testes no SQLite"; hoje são 1083). *O comentário agora não cita contagem.*
+
+### Backlog — Fase 2 — Correções críticas e segurança
+
+- [ ] **Senha com mais de 72 bytes gera erro 500** [confirmado o comportamento do `bcrypt==5.0.0`, que lança `ValueError`; o 500 no endpoint vem da análise]. Os schemas só têm `min_length=8` (`schemas.py:16, 202, 203, 218, 219`), e `hash_password` é chamado em `main.py:257` (troca de senha), `fase3a.py:402` (primeiro acesso) e `portal_familia.py:97`. Validar o limite em bytes no schema, com 422 e mensagem clara, e cobrir com teste.
+- [ ] **Enumeração de contas pelo tempo de resposta do login** [análise]: em `main.py:208`, `if not user or not verify_password(...)` só executa o bcrypt quando o e-mail existe. Comparar com um hash fictício quando o usuário não existir.
+- [ ] **bcrypt síncrono dentro de handler async** [análise]: `hashpw`/`checkpw` (centenas de ms) bloqueiam o event loop. Como o boot exige 1 worker (#211), um login trava todas as requisições. Usar `asyncio.to_thread`/`run_in_threadpool`.
+- [ ] **Paginação sem limite superior** [análise]: `limit: int = 100` sem `ge`/`le` em `main.py:417, 421, 976, 1123, 1312, 1401` e `fase3a.py:645, 1377, 1526, 1671`. Outros módulos já usam `Query(100, ge=1, le=500)`. Padronizar e testar `limit` negativo ou gigante.
+- [ ] **`JWT_ALGORITHM` livre por variável de ambiente** [análise]: `auth.py:79`. Restringir a uma lista permitida (`HS256`) e falhar no boot fora dela, como já é feito com `JWT_SECRET`.
+- [ ] Rate limit em memória obriga 1 worker (#211, conhecido): planejar armazenamento compartilhado antes de escalar o piloto.
+
+> Pontos verificados **sem** problema encontrado: das 229 rotas, só 5 são públicas (`/`, `/api/health`, `/api/auth/token`, `/api/bootstrap/status` e `/api/auth/register`, que responde 410). Tenant e autoria vêm da sessão; buscas por id usam `context.ilpi_id`; a vinculação de usuário a funcionário confere o tenant e responde 404. Cookies são `HttpOnly`/`Secure`/`SameSite=Strict`, com CSRF double-submit. O Caddy define HSTS, CSP, `X-Frame-Options` e `nosniff`. Upload valida o arquivo pela assinatura do conteúdo.
+
+### Backlog — Fase 3 — Refatoração e qualidade
+
+Backend:
+- [ ] Remover código morto [confirmado por referência cruzada em `src/` e `tests/`]: `auth.check_login_failure_limit`, `schemas.UserRegister`, `MedicamentoResponse`, `MedicamentoUpdate`, `PrescricaoResponse`, `QuartoLeitoLiberar`, `AusenciaUpdate`, `AusenciaEncerrar`, `domain/validators.validate_email`, e o bloco `connect_args` sem efeito em `database.py:78-85`.
+- [ ] Avaliar o modelo `PasswordResetToken` (`models.py:1175`), que não é usado: remover exige migration incremental, então decidir antes se a tabela tem futuro.
+- [ ] Centralizar helpers duplicados: hora atual (`_utc` ×5, `_now` ×5, `_now_utc` ×2, `_agora` ×2) e erros HTTP (`_409`, `_conflito`, `_nao_encontrado`, `_fail`, `_deny`) num módulo comum.
+- [ ] Desfazer o acoplamento por funções privadas: `platform.py`, `portal_familia.py` e `transicao_clinica.py` importam `_funções` de `fase3a.py`, e `saida_residente.py` importa de `fase5a2d.py`. Extrair essas funções para módulos públicos.
+- [ ] Renomear os módulos por domínio em vez de fase (`fase3a.py`, com 1779 linhas, e `fase5a2d.py`), um módulo por PR.
+- [ ] Tirar os routers de `main.py` (1597 linhas: avaliações, graus, sinais vitais, intercorrências, documentos, CRUD genérico) e levá-los para `application/`.
+- [ ] Trocar `HTTP_422_UNPROCESSABLE_ENTITY` (obsoleto no Starlette 1.x) por `HTTP_422_UNPROCESSABLE_CONTENT`. Ele gera avisos de depreciação na suíte.
+
+Frontend:
+- [ ] Remover `components/ui/card.tsx` [confirmado: não é importado em lugar nenhum], ou passar a usá-lo onde há cards montados à mão.
+- [ ] Tipar os erros: 31 ocorrências de `catch (e: any)` e 41 avisos de lint. Usar a função `mensagemErro` que já existe, em vez das 11 leituras diretas de `response?.data?.detail`.
+- [ ] Unificar os formatadores de data (`formatDate`, `formatDateTime`, `fmtData`, `fmtDataHora`, `fmt`) em `src/lib`.
+- [ ] Quebrar `pages/Dashboard.tsx` (1129 linhas) em componentes de `components/`, e depois `MeuPlantao.tsx` (682) e `Escala.tsx` (612).
+
+### Backlog — Fase 4 — Testes e CI
+
+- [ ] `UXGRAU2 › ordena por prioridade`: falha sempre no local (o primeiro teste do arquivo passa de 1 s no `waitFor`) e passa no CI. Investigar a relação com Node 24 ou com a lentidão da máquina e tornar o teste robusto, **sem** afrouxar a asserção.
+- [ ] `test_db_safety.py`: os 2 testes de symlink falham no Windows sem privilégio (`WinError 1314`). Pular de forma explícita e justificada quando a plataforma não permitir symlink, mantendo a cobertura no CI Linux.
+- [ ] Validar `docker compose config` no CI com um `.env` fictício (o próprio compose registra que um defeito de YAML só aparecia ao executar).
+- [ ] Criar um script ou documentar como subir localmente a matriz PostgreSQL (3 portas, 8 databases, 11 variáveis), hoje reproduzível só pelo `ci.yml`.
+- [ ] Medir cobertura (pytest-cov / vitest coverage) só para informar, sem gate no início.
+- [ ] Testes de regressão para cada item da Fase 2.
+
+### Backlog — Fase 5 — Performance (sob medição)
+
+- [ ] Medir o custo das projeções calculadas na leitura (alertas, dashboard, Meu Plantão, passagem) com volume realista de residentes antes de otimizar. A auditoria não encontrou N+1 claro: os laços com consulta iteram sobre conjuntos fixos e pequenos.
+- [ ] Revisar `pool_size=5`/`max_overflow=10` diante do limite de conexões do provedor (Neon) quando houver carga real.

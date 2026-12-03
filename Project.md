@@ -1,5 +1,7 @@
 # FáciLPI — Gestão, Cuidados e Conformidade
 
+> **Documento histórico da fase inicial.** Não descreve o estado atual e pode contradizer o código. Prevalecem o código integrado, `AGENTS.md` e `docs/`.
+
 ## Objetivo do Projeto
 
 Construir uma plataforma SaaS para gestão completa de Instituições de Longa Permanência para Idosos, unindo operação assistencial, gestão administrativa, segurança, rastreabilidade e conformidade regulatória.

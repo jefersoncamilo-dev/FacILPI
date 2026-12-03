@@ -1,0 +1,95 @@
+# Ambiente de DESENVOLVIMENTO local. Nao e o piloto: o stack de piloto/producao
+# e o docker-compose.yml (Caddy, TLS, rede interna, sem portas publicadas).
+#
+# Uso (sempre com -f; este arquivo nunca e carregado por engano):
+#   $env:FACILPI_DEV_JWT_SECRET = python -c "import secrets; print(secrets.token_hex(32))"
+#   docker compose -f docker-compose.dev.yml up -d --build
+#   docker compose -f docker-compose.dev.yml run --rm backend alembic upgrade head
+#
+# Portas no host (padrao 5173, 8000 e 55432) podem ser trocadas se ja estiverem
+# em uso: FACILPI_DEV_WEB_PORT, FACILPI_DEV_API_PORT e FACILPI_DEV_DB_PORT.
+#
+# Classificacao do banco: desenvolvimento local, descartavel. Nao copie, restaure
+# nem aponte este stack para banco oficial, de homologacao ou de producao, nem
+# para storage/app.db (a aplicacao recusa).
+#
+# Todas as portas sao publicadas so em 127.0.0.1: nada fica exposto na rede.
+
+name: facilpi-dev
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: facilpi_dev
+      POSTGRES_USER: facilpi
+      # Senha fixa de proposito: banco local, descartavel, publicado so em loopback.
+      POSTGRES_PASSWORD: facilpi_dev
+      POSTGRES_INITDB_ARGS: --encoding=UTF8
+    ports:
+      # Porta fora da faixa 55484-55486 usada pela matriz PostgreSQL dos testes.
+      - "127.0.0.1:${FACILPI_DEV_DB_PORT:-55432}:5432"
+    volumes:
+      - facilpi_dev_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U facilpi -d facilpi_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    # Codigo montado do host + --reload. A imagem so fornece as dependencias.
+    command: ["uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    environment:
+      ENVIRONMENT: development
+      DATABASE_URL: postgresql+asyncpg://facilpi:facilpi_dev@db:5432/facilpi_dev
+      # Nome proprio, e nao JWT_SECRET: o compose le o .env da raiz automaticamente,
+      # e la pode estar o segredo do piloto. Dev nunca reaproveita esse segredo.
+      JWT_SECRET: "${FACILPI_DEV_JWT_SECRET:?defina FACILPI_DEV_JWT_SECRET com 32+ bytes aleatorios}"
+      CORS_ORIGINS: "http://localhost:${FACILPI_DEV_WEB_PORT:-5173}"
+      STORAGE_PATH: /data
+      UPLOAD_ROOT: /data/uploads
+      PYTHONDONTWRITEBYTECODE: "1"
+      # Bind mount no Docker Desktop (Windows/macOS) nem sempre propaga eventos de arquivo.
+      WATCHFILES_FORCE_POLLING: "true"
+    volumes:
+      - ./backend:/app
+      - facilpi_dev_data:/data
+    ports:
+      - "127.0.0.1:${FACILPI_DEV_API_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    image: node:22-alpine
+    working_dir: /app
+    # `npm ci` so quando o package-lock.json mudar (leva minutos no bind mount);
+    # o hash fica dentro do volume de node_modules. O script `dev` ja escuta em 0.0.0.0:5173.
+    command:
+      - sh
+      - -c
+      - >-
+        h=$$(md5sum package-lock.json | cut -d' ' -f1);
+        [ "$$(cat node_modules/.facilpi-lock 2>/dev/null)" = "$$h" ] || { npm ci && echo "$$h" > node_modules/.facilpi-lock; };
+        exec npm run dev -- --strictPort
+    environment:
+      # Chamado pelo navegador do host, por isso localhost e nao o nome do servico.
+      VITE_API_BASE_URL: "http://localhost:${FACILPI_DEV_API_PORT:-8000}/api"
+      CHOKIDAR_USEPOLLING: "true"
+    volumes:
+      - ./frontend:/app
+      # node_modules fica num volume: o do host (Windows) nao serve no Linux do container.
+      - facilpi_dev_node_modules:/app/node_modules
+    ports:
+      - "127.0.0.1:${FACILPI_DEV_WEB_PORT:-5173}:5173"
+    depends_on:
+      - backend
+
+volumes:
+  facilpi_dev_db:
+  facilpi_dev_data:
+  facilpi_dev_node_modules:
