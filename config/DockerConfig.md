@@ -1,5 +1,7 @@
 # Configuração do Docker no Projeto
 
+> **Documento histórico da fase inicial.** Não descreve o estado atual e pode contradizer o código. Prevalecem o código integrado, `AGENTS.md` e `docs/`.
+
 Depois que o projeto estiver pronto, criar a estrutura necessária para rodar o projeto usando Docker.
 
 ## Detalhes técnicos

@@ -1,5 +1,7 @@
 # LoginConfig.md — Autenticação JWT
 
+> **Documento histórico da fase inicial.** Não descreve o estado atual e pode contradizer o código. Prevalecem o código integrado, `AGENTS.md` e `docs/`.
+
 ## Objetivo
 
 Este documento especifica como adicionar autenticação JWT ao projeto gerado. Deve ser executado APÓS a construção inicial do projeto, como uma camada opcional de segurança. Mas apenas quando o usuário pedir para adicionar Login ou Autenticação no projeto, não executar antes disso.

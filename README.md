@@ -2,14 +2,10 @@
 
 Plataforma SaaS para gestão completa de Instituições de Longa Permanência para Idosos (ILPI), cobrindo toda a jornada do residente: pré-admissão → admissão → avaliações → grau de dependência → Plano de Cuidados/PAIS → programação → Meu Plantão → execução diária → prontuário → intercorrências → passagem de plantão → supervisão → auditoria e relatórios. Residente no centro da operação, isolamento completo por ILPI, rastreabilidade e conformidade regulatória.
 
-> Gerado a partir de `Project.md` + `Prompt.txt` + `config/*.md` (pegada-de-silicio).
-
-> **Atenção — este README é histórico.** Foi escrito na fase inicial e descreve
-> stack, portas e layout de ambiente que **já não são os atuais** (ele ainda
-> menciona Supabase e `backend/.env`; o piloto usa PostgreSQL em container,
-> Caddy na borda e um `.env` único na raiz). Em qualquer conflito, prevalecem o
-> código integrado e os documentos em `docs/`. Mantido como referência de
-> intenção do produto, não como guia operacional.
+> As instruções de execução abaixo foram revisadas em 12/2026 contra o código, o
+> `docker-compose*.yml` e o CI. Em qualquer conflito prevalecem o código integrado e
+> os documentos em `docs/`. Regras de engenharia: `AGENTS.md`; guia técnico detalhado:
+> `CLAUDE.md`.
 
 ## Estado operacional
 
@@ -38,153 +34,107 @@ Fontes autoritativas: [`docs/RUNBOOK_BACKUP_RESTORE.md`](docs/RUNBOOK_BACKUP_RES
 [`docs/RUNBOOK_OFFHOST.md`](docs/RUNBOOK_OFFHOST.md) e
 [`docs/PROJECT_STATUS.md`](docs/PROJECT_STATUS.md).
 
+
 ## Stack
 
-- **Backend:** Python 3.11, FastAPI, SQLAlchemy 2 (async), Alembic, Pydantic v2, `asyncpg`/`aiosqlite` + `greenlet`, `PyJWT` + `bcrypt`, Uvicorn
-- **Frontend:** React 18 + Vite 6 + TypeScript 5 + Tailwind 3, React Router 6, Axios
-- **DB:** SQLite local em `storage/app.db` (dev) ou PostgreSQL via Supabase (`DATABASE_URL=postgresql+asyncpg://...`) — troca zero-código, apenas env
-- **Infra:** Docker + docker-compose (bind mount `./storage:/storage`, healthcheck em `/api/health`), Nginx para frontend
-- **Auth:** JWT (`sub,email,exp,iat`) com `get_current_user`, rate-limit em `POST /auth/*`, `PrivateRoute` + `AuthContext` no frontend
+- **Backend:** Python 3.11, FastAPI, SQLAlchemy 2 **async** (`asyncpg` / `aiosqlite`), Alembic, Pydantic v2, PyJWT + bcrypt, Uvicorn (1 worker; ver `docs/RUNBOOK_PILOT.md`, #211)
+- **Frontend:** React 18, TypeScript 5, Vite 6, React Router 7, Tailwind CSS 4, componentes Radix no padrão shadcn, Axios
+- **Banco:** PostgreSQL 16 (piloto, homologação e dev via Docker); SQLite apenas para desenvolvimento nativo e testes descartáveis
+- **Infra do piloto:** Docker Compose com Caddy (TLS) na borda, backend, frontend (nginx) e PostgreSQL em rede interna
+- **Sessão:** access token em cookie `HttpOnly` + CSRF double-submit; refresh token opaco com revogação
 
 ## Requisitos
 
-- Python 3.11+ e Node 20+ (ou Docker)
-- `pip` e `npm` (ou `npm.cmd` no Windows)
+- Python 3.11 (`.python-version`) e Node 22 (`.nvmrc`, mesma versão do CI)
+- ou Docker com Compose v2
 
-## Variáveis de Ambiente
+## Bancos protegidos
 
-Nunca comite `.env` real. Use `.env.example` como base.
+`storage/app.db` e `backend/storage/app.db` são bancos **históricos**. A aplicação, o Alembic e os testes recusam usá-los. Nunca aponte `DATABASE_URL` para eles; não há valor padrão para `DATABASE_URL`.
 
-### Backend (`backend/.env`)
-```env
-DATABASE_URL=sqlite+aiosqlite:///./storage/app.db
-# Supabase/Postgres: postgresql+asyncpg://user:password@host:port/database?pgbouncer=true
-JWT_SECRET=troque-em-producao-min-32-chars
-JWT_ALGORITHM=HS256
-JWT_EXPIRY=3600
-PORT=8000
-STORAGE_PATH=./storage
-CORS_ORIGINS=*
-# Em produção: CORS_ORIGINS=https://seu-frontend.com
-RATE_LIMIT_AUTH=10
+## Desenvolvimento com Docker
+
+`docker-compose.dev.yml` sobe PostgreSQL descartável, backend com `--reload` e Vite, publicados só em `127.0.0.1`. O `docker-compose.yml` é o stack do **piloto** e não serve para desenvolvimento.
+
+```powershell
+$env:FACILPI_DEV_JWT_SECRET = python -c "import secrets; print(secrets.token_hex(32))"
+docker compose -f docker-compose.dev.yml up -d --build
+docker compose -f docker-compose.dev.yml run --rm backend alembic upgrade head
 ```
 
-### Frontend (`frontend/.env`)
-```env
-VITE_API_BASE_URL=http://localhost:8000/api
-# Em produção: https://api.seu-dominio.com/api  (deve incluir /api)
-```
-> `VITE_*` nunca pode conter segredos (`JWT_SECRET`, `DATABASE_URL`). Frontend fala **exclusivamente** com backend REST — sem SDK Supabase/Firebase.
+- Frontend: http://localhost:5173 · API: http://localhost:8000/api/health · Swagger: http://localhost:8000/docs
+- PostgreSQL de dev: `127.0.0.1:55432`, banco `facilpi_dev` (credenciais locais no próprio compose)
+- Porta ocupada? Defina `FACILPI_DEV_WEB_PORT`, `FACILPI_DEV_API_PORT` e/ou `FACILPI_DEV_DB_PORT` antes do `up` (ex.: `$env:FACILPI_DEV_API_PORT = '18000'`); CORS e `VITE_API_BASE_URL` acompanham.
+- A primeira subida do frontend roda `npm ci` dentro do container (alguns minutos); as seguintes só reinstalam se o `package-lock.json` mudar.
+- Primeiro usuário (operador da plataforma), uma vez por banco:
 
-## Como rodar com Docker Compose (recomendado)
-
-```bash
-# na raiz do projeto
-docker compose up --build
-# Backend: http://localhost:8000/api/health  e  http://localhost:8000/docs
-# Frontend: http://localhost:8080
-# Dados persistem em ./storage (bind mount) — não edite manualmente
+```powershell
+$env:BOOTSTRAP_TOKEN = python -c "import secrets; print(secrets.token_urlsafe(24))"
+docker compose -f docker-compose.dev.yml run --rm -e BOOTSTRAP_TOKEN -e BOOTSTRAP_TOKEN_INPUT=$env:BOOTSTRAP_TOKEN backend python -m src.scripts.bootstrap --show-password
 ```
 
-- Backend cria `/storage` no container antes do Alembic e instala `wget` para healthcheck.
-- Frontend só sobe quando backend fica `healthy` (`wget http://backend:8000/api/health`).
-- Para Supabase: ajuste `DATABASE_URL` no `docker-compose.yml` ou via `export DATABASE_URL=postgresql+asyncpg://...` antes do `up`.
+- Recomeçar do zero (apaga os dados de dev): `docker compose -f docker-compose.dev.yml down -v`
 
-```bash
-# testar saúde
-curl http://localhost:8000/api/health
-```
+## Desenvolvimento nativo
 
-## Como rodar manualmente (desenvolvimento)
+Backend (`backend/`):
 
-### Backend
-```bash
+```powershell
 cd backend
-cp .env.example .env   # edite JWT_SECRET se quiser
-pip install -r requirements.txt
-alembic upgrade head   # cria storage/app.db via migration 001_initial
+pip install -r requirements-dev.txt -c constraints.txt
+$env:ENVIRONMENT = 'development'
+$env:DATABASE_URL = 'sqlite+aiosqlite:///./storage/dev.db'   # ou postgresql+asyncpg://...
+$env:JWT_SECRET = python -c "import secrets; print(secrets.token_hex(32))"
+alembic upgrade head
 uvicorn src.main:app --reload --port 8000
-# http://localhost:8000/docs  |  http://localhost:8000/api/health
 ```
 
-> O código garante `mkdir -p $(dirname $DATABASE_URL)` antes de criar engine/Alembic — não falha se `storage/` não existir.
+Frontend (`frontend/`):
 
-### Frontend
-```bash
+```powershell
 cd frontend
-cp .env.example .env
-npm install
-npm run dev      # http://localhost:5173  (VITE_API_BASE_URL aponta para http://localhost:8000/api)
-npm run build    # verifica compilação de produção (tsc + vite build)
-npm run preview  # pré-visualiza build em http://localhost:4173
+npm ci
+npm run dev        # http://localhost:5173; API em VITE_API_BASE_URL (padrão http://localhost:8000/api)
 ```
 
-### Fluxo de auth para testar
-```bash
-curl -X POST http://localhost:8000/api/auth/register -H "Content-Type: application/json" -d '{"nome":"Ana","email":"ana@ilpi.com","password":"Senha123A"}'
-curl -X POST http://localhost:8000/api/auth/token -H "Content-Type: application/json" -d '{"email":"ana@ilpi.com","password":"Senha123A"}'
-# use o access_token retornado:
-curl http://localhost:8000/api/residentes/ -H "Authorization: Bearer <token>"
+Variáveis disponíveis: `backend/.env.example` e `frontend/.env.example` (o backend lê variáveis de ambiente, não carrega arquivo `.env` sozinho). `VITE_*` nunca pode conter segredo.
+
+## Testes
+
+Os mesmos comandos do CI (`.github/workflows/ci.yml`):
+
+```powershell
+# backend/
+python -m pytest -rs -n auto --dist loadgroup
+
+# frontend/
+npm run lint
+npm run test
+npx tsc --noEmit -p tsconfig.json
+npm run build
+npx playwright test    # E2E: cria banco SQLite descartável e sobe backend + Vite sozinho
 ```
+
+Sem as variáveis `*_TEST_POSTGRES_URL`, a suíte backend roda só em SQLite. A matriz PostgreSQL (portas, databases e variáveis) está descrita no job `backend-postgres` do CI.
+
+## Piloto e operação
+
+Deploy, bootstrap, backup e restauração: `docs/RUNBOOK_PILOT.md`, `docs/RUNBOOK_BACKUP_RESTORE.md`, `docs/RUNBOOK_OFFHOST.md` e `docs/RUNBOOK_HOMOLOGACAO.md`. O modelo de variáveis do piloto é o `.env.example` da raiz.
 
 ## Estrutura
 
 ```
-./
-├── backend/src/{application,domain,infrastructure}  # Clean Arch
-│   ├── domain/validators.py        # CPF/CNPJ/CNS, senha
-│   ├── infrastructure/{database.py,models.py}  # SQLAlchemy async (sqlite+aiosqlite / postgres+asyncpg)
-│   ├── application/{schemas.py,auth.py}        # Pydantic + JWT + rate-limit
-│   └── main.py                     # FastAPI com prefix /api, CORS, health sem auth
-├── backend/alembic/                # migrações (001_initial)
-├── frontend/src/{components,pages,hooks,services,context}
-│   ├── services/api.ts             # axios com VITE_API_BASE_URL + Bearer + 401→logout
-│   ├── context/AuthContext.tsx     # localStorage token, login/logout/updatePassword
-│   ├── components/{Layout,Modal,PrivateRoute}
-│   └── pages/{Dashboard,Login,Register,Residentes,MeuPlantao}
-├── storage/                        # app.db + uploads/<entity_id>/ (git-ignored, bind mount)
-├── docker/{Dockerfile.backend,Dockerfile.frontend}
-├── docker-compose.yml
-└── config/{TechSpecs,Docker,Login,Supabase,SecurityChecklist}.md
+backend/src/main.py            app FastAPI e rotas
+backend/src/application/       casos de uso e routers por módulo
+backend/src/infrastructure/    engine async, modelos ORM, guard dos bancos protegidos
+backend/alembic/versions/      migrations sequenciais
+backend/tests/                 pytest
+frontend/src/pages/            telas
+frontend/src/components/       componentes (ui/ = primitivos estilo shadcn)
+frontend/src/services/         clientes da API
+frontend/e2e/                  Playwright
+docker/                        Dockerfiles e Caddyfile
+docs/                          governança, arquitetura, regras de domínio, status, runbooks
 ```
 
-## Entidades implementadas (core expandível)
-
-`User` (auth), `Instituicao`, `Residente`, `Familiar`, `Documento`, `QuartoLeito`, `Avaliacao`, `PlanoCuidados`, `Tarefa`, `Medicamento`, `Prescricao`, `SinalVital`, `Intercorrencia`, `Alerta` — todas com `id` UUID, validações (CPF/CNPJ/CNS, senha forte, datas) e rotas CRUD protegidas por `Authorization: Bearer <token>`. Outras entidades de `Project.md:80-119` seguem mesmo padrão.
-
-## Segurança — Checklist
-
-- [x] `JWT_SECRET` apenas no backend, `VITE_*` sem segredos (bundle verificado)
-- [x] Senhas `bcrypt`, JWT com `exp/iat`, `401` → logout
-- [x] `GET /api/health` sem auth; demais `/api/*` com `get_current_user`
-- [x] CORS permissivo local (`*`) e restritivo em prod via `CORS_ORIGINS`
-- [x] Rate-limit `POST /auth/*` → `429` (10/min por IP/usuário, in-memory)
-- [x] Validações de entrada (Pydantic), rejeita payloads inesperados, limites de upload 10MB
-- [x] Frontend nunca acessa Supabase diretamente; backend usa `DATABASE_URL` com `asyncpg` ou `aiosqlite`
-- [x] Logs sem senhas/tokens, `storage/` tratado como artefato runtime
-- [x] `docker compose up --build` sobe backend+frontend com healthcheck ordenado
-
-## Comandos de validação
-
-```bash
-# backend
-alembic upgrade head
-python -c "from src.main import app; print('ok')"
-# frontend
-npm run build
-# docker
-docker compose config
-docker compose up --build   # e curl http://localhost:8000/api/health
-```
-
-## Notas de Supabase (produção)
-
-1. Crie projeto em supabase.com e copie a **Database connection string (pooled)**.
-2. Em `backend/.env` ou `docker-compose.yml`: `DATABASE_URL=postgresql+asyncpg://...?pgbouncer=true`
-3. Dependências já incluem `asyncpg`+`greenlet` (compatível com `sqlite+aiosqlite` local).
-4. `alembic/env.py` já é async e garante `mkdir -p` para SQLite.
-5. `alembic upgrade head` funciona contra Postgres; frontend `.env` não muda.
-
----
-
-Tema visual: `#2563EB` / `#1E3A8A` / `#DBEAFE` / `#06B6D4`, fundo `#F8FAFC`, sucesso `#10B981`, atenção `#F59E0B`, crítico `#DC2626`. Layout mobile-first 360/390/430/768/1366 sem rolagem horizontal, toque mínimo 44×44, datas/moeda pt-BR.
+`Project.md`, `Prompt.txt` e `config/*.md` são documentos históricos da fase inicial.

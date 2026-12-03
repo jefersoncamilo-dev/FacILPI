@@ -1,5 +1,7 @@
 # SupabaseConfig.md — Migração de SQLite para Supabase (PostgreSQL)
 
+> **Documento histórico da fase inicial.** Não descreve o estado atual e pode contradizer o código. Prevalecem o código integrado, `AGENTS.md` e `docs/`.
+
 ## ⚠️ REGRA DE ARQUITETURA — NÃO VIOLAR
 
 **O Supabase é usado APENAS como banco de dados PostgreSQL gerenciado.**
