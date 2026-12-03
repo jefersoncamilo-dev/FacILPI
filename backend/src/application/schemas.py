@@ -8,6 +8,16 @@ from unicodedata import normalize
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import AwareDatetime, ConfigDict
 from ..domain.validators import validate_cpf, validate_cnpj, validate_cns, validate_password
+from pydantic_core import PydanticCustomError
+
+
+def _senha_valida(v: str) -> str:
+    """Politica de senha (#333). PydanticCustomError, e nao ValueError: com
+    ValueError o Pydantic prefixa "Value error, " e o prefixo chegava a tela."""
+    ok, msg = validate_password(v)
+    if not ok:
+        raise PydanticCustomError("senha_invalida", msg)
+    return v
 
 # ---- User / Auth ----
 class UserRegister(BaseModel):
@@ -18,10 +28,7 @@ class UserRegister(BaseModel):
     @field_validator("password")
     @classmethod
     def pwd_strength(cls, v):
-        ok, msg = validate_password(v)
-        if not ok:
-            raise ValueError(msg)
-        return v
+        return _senha_valida(v)
 
     @field_validator("email")
     @classmethod
@@ -205,10 +212,7 @@ class PrimeiroAcessoUpdate(BaseModel):
     @field_validator("nova_senha")
     @classmethod
     def pwd_strength(cls, v):
-        ok, msg = validate_password(v)
-        if not ok:
-            raise ValueError(msg)
-        return v
+        return _senha_valida(v)
 
 class PasswordUpdate(BaseModel):
     # SAFE2-B/H01: a senha atual é prova de posse, não candidata. A política de
@@ -221,10 +225,7 @@ class PasswordUpdate(BaseModel):
     @field_validator("nova_senha")
     @classmethod
     def pwd_strength(cls, v):
-        ok, msg = validate_password(v)
-        if not ok:
-            raise ValueError(msg)
-        return v
+        return _senha_valida(v)
 
 # ---- Instituicao ----
 class InstituicaoCreate(BaseModel):

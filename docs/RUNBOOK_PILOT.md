@@ -40,7 +40,9 @@ não tem rota para fora.
 4. Conferir que `DATABASE_URL` usa o mesmo usuário, senha e banco das variáveis
    `POSTGRES_*`, e que `CORS_ORIGINS` é `https://<PUBLIC_HOST>` — com `https://`,
    sem barra final, sem porta.
-5. `chmod 600 .env`.
+5. `JWT_ALGORITHM`, se definida, precisa ser exatamente `HS256` (#333). Outro
+   valor, inclusive vazio, faz o backend recusar a subida.
+6. `chmod 600 .env`.
 
 Validação sem subir nada:
 

@@ -48,9 +48,17 @@ def validate_email(email: str) -> bool:
     return bool(re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email or ""))
 
 
+# #333: o bcrypt (5.x) recusa senha acima de 72 bytes com ValueError, que virava
+# 500. O limite e em bytes UTF-8, nao em caracteres: letra acentuada ocupa 2.
+PASSWORD_MAX_BYTES = 72
+PASSWORD_MAX_BYTES_MESSAGE = "A senha deve ter no máximo 72 bytes (cerca de 72 caracteres simples)"
+
+
 def validate_password(pwd: str) -> tuple[bool, str]:
     if len(pwd) < 8:
         return False, "Senha deve ter no mínimo 8 caracteres"
+    if len(pwd.encode("utf-8")) > PASSWORD_MAX_BYTES:
+        return False, PASSWORD_MAX_BYTES_MESSAGE
     if not re.search(r"[A-Z]", pwd):
         return False, "Senha deve conter letra maiúscula"
     if not re.search(r"[a-z]", pwd):

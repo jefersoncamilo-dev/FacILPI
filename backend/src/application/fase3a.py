@@ -24,7 +24,7 @@ from .auth import (
     create_access_token,
     generate_temporary_password,
     get_current_user,
-    hash_password,
+    hash_password_async,
     issue_refresh_token,
     load_refresh_token,
     refresh_token_is_valid,
@@ -399,7 +399,7 @@ async def primeiro_acesso(
     try:
         state = await load_bootstrap_state(db, for_update=True)
         assert_state(state, PLATFORM_BOOTSTRAPPED)
-        current_user.password_hash = hash_password(payload.nova_senha)
+        current_user.password_hash = await hash_password_async(payload.nova_senha)
         current_user.exige_troca_senha = False
         transition_state(
             db,
@@ -1070,7 +1070,7 @@ async def criar_usuario(
         id=_new_id(),
         nome=payload.nome.strip(),
         email=_normalise_email(str(payload.email)),
-        password_hash=hash_password(temp_password),
+        password_hash=await hash_password_async(temp_password),
         ativo=True,
         is_superuser=False,
         exige_troca_senha=True,
@@ -1211,7 +1211,7 @@ async def reset_password_usuario(
     if link_exists == 0:
         raise _http_error(status.HTTP_404_NOT_FOUND, "USER_NOT_FOUND", "Usuário não encontrado")
     temp_password = _temporary_password()
-    target.password_hash = hash_password(temp_password)
+    target.password_hash = await hash_password_async(temp_password)
     target.exige_troca_senha = True
     await revoke_user_refresh_tokens(db, target.id)
     add_audit(
@@ -1251,7 +1251,7 @@ async def criar_funcionario(
                 id=_new_id(),
                 nome=employee.nome,
                 email=employee.email,
-                password_hash=hash_password(temp_password),
+                password_hash=await hash_password_async(temp_password),
                 ativo=True,
                 is_superuser=False,
                 exige_troca_senha=True,
