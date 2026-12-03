@@ -3,7 +3,7 @@ import math
 import os
 import uuid
 from datetime import datetime, timezone
-from fastapi import FastAPI, Depends, HTTPException, Request, Response, APIRouter, UploadFile, File
+from fastapi import FastAPI, Depends, HTTPException, Query, Request, Response, APIRouter, UploadFile, File
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -417,11 +417,11 @@ def make_crud_router(
 
     if parent_filter_param is not None:
         @router.get("/", response_model=list[response_schema])
-        async def list_items(residente_id: str | None = None, skip: int = 0, limit: int = 100, db: AsyncSession = Depends(get_db), context = Depends(guard("list"))):
+        async def list_items(residente_id: str | None = None, skip: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500), db: AsyncSession = Depends(get_db), context = Depends(guard("list"))):
             return await listar(db, context, skip, limit, residente_id)
     else:
         @router.get("/", response_model=list[response_schema])
-        async def list_items(skip: int = 0, limit: int = 100, db: AsyncSession = Depends(get_db), context = Depends(guard("list"))):
+        async def list_items(skip: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500), db: AsyncSession = Depends(get_db), context = Depends(guard("list"))):
             return await listar(db, context, skip, limit, None)
 
     @router.post("/", response_model=response_schema, status_code=201)
@@ -975,8 +975,8 @@ async def _ensure_avaliacao_parent(db: AsyncSession, data: dict, context: Securi
 
 @avaliacoes_router.get("/", response_model=list[s.AvaliacaoResponse])
 async def list_avaliacoes(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("avaliacoes:ler")),
 ):
@@ -1122,8 +1122,8 @@ async def _ensure_grau_parent(db: AsyncSession, residente_id: str, context: Secu
 @graus_router.get("/", response_model=list[s.GrauDependenciaResponse])
 async def list_graus(
     residente_id: str | None = None,
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("grau_dependencia:ler")),
 ):
@@ -1311,8 +1311,8 @@ async def _ensure_sinal_parent(db: AsyncSession, residente_id: str, context: Sec
 @sinais_router.get("/", response_model=list[s.SinalVitalResponse])
 async def list_sinais_vitais(
     residente_id: str | None = None,
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("sinais_vitais:ler")),
 ):
@@ -1400,8 +1400,8 @@ async def _ensure_intercorrencia_parent(db: AsyncSession, residente_id: str, con
 @intercorrencias_router.get("/", response_model=list[s.IntercorrenciaResponse])
 async def list_intercorrencias(
     residente_id: str | None = None,
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("intercorrencias:ler")),
 ):
@@ -1411,7 +1411,9 @@ async def list_intercorrencias(
         query = query.where(m.Intercorrencia.residente_id == residente_id)
     # B1: a ordem passa a ser a do evento, nao a do registro. Uma intercorrencia
     # da madrugada anotada de manha aparece no lugar em que aconteceu.
-    result = await db.execute(query.order_by(m.Intercorrencia.ocorrido_em.desc(), m.Intercorrencia.id).offset(max(0, skip)).limit(max(1, min(limit, 100))))
+    # #335: a faixa de skip/limit e validada no Query (422 fora dela); o teto de
+    # 100 desta rota continua, porque o frontend avisa truncamento a partir dele.
+    result = await db.execute(query.order_by(m.Intercorrencia.ocorrido_em.desc(), m.Intercorrencia.id).offset(skip).limit(min(limit, 100)))
     return result.scalars().all()
 
 

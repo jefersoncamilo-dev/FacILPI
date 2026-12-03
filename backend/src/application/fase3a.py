@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -641,8 +641,8 @@ async def selecionar_contexto(
 
 @instituicoes_router.get("/", response_model=list[s.InstituicaoResponse])
 async def list_instituicoes(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("ilpis:ler")),
 ):
@@ -1373,8 +1373,8 @@ async def vincular_usuario_funcionario(
 
 @perfis_router.get("/", response_model=list[s.PerfilResponse])
 async def listar_perfis_locais(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("perfis:ler")),
 ):
@@ -1522,8 +1522,8 @@ async def listar_permissoes_perfil(
 
 @funcionarios_router.get("/", response_model=list[s.FuncionarioResponse])
 async def listar_funcionarios(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     situacao: str | None = None,
     db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("funcionarios:ler")),
@@ -1667,8 +1667,8 @@ async def desvincular_usuario_funcionario(
 
 @usuarios_router.get("/", response_model=list[s.UserResponse])
 async def listar_usuarios_locais(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("usuarios:ler")),
 ):

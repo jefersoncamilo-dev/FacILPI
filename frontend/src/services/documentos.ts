@@ -50,10 +50,10 @@ export interface Documento {
   created_at?: string | null
 }
 
-// Default do handler da factory (`limit: int = 100`, main.py:275). Diferente de
-// intercorrências, a factory NÃO tem teto (`min(limit, 100)`): este número é o
-// que a tela recebe quando não pede outro, e serve para avisar truncamento em
-// vez de omitir documentos em silêncio.
+// Default do handler da factory (`limit` padrão 100, aceita 1–500; fora disso
+// 422, #335). Diferente de intercorrências, a factory não corta em 100: este
+// número é o que a tela recebe quando não pede outro, e serve para avisar
+// truncamento em vez de omitir documentos em silêncio.
 export const DOCUMENTOS_LIMIT_PADRAO = 100
 
 export interface DocumentosConsultaParams {
