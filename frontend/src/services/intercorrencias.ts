@@ -77,8 +77,9 @@ export function rotuloSituacao(situacao: string | null): string {
 export const rotuloTipo = (tipo: string | null | undefined): string =>
   tipo?.trim() ? tipo : 'Tipo não informado'
 
-// Teto RÍGIDO do backend: `min(limit, 100)` em main.py:1223. Pedir mais não
-// devolve mais. Declarado aqui para que a tela avise truncamento em vez de
+// Teto RÍGIDO do backend: `min(limit, 100)` na listagem de intercorrências
+// (main.py). Pedir até 500 é aceito, mas não devolve mais que 100; acima de 500
+// ou abaixo de 1 é 422 (#335). Declarado aqui para que a tela avise truncamento em vez de
 // omitir registros em silêncio.
 export const INTERCORRENCIAS_LIMIT_PADRAO = 100
 

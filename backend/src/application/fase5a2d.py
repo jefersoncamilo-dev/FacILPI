@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
 from sqlalchemy import select, and_
 from sqlalchemy.exc import IntegrityError
@@ -39,8 +39,8 @@ quartos_leitos_router = APIRouter(prefix="/quartos_leitos", tags=["quartos_leito
 
 @quartos_leitos_router.get("/", response_model=list[s.QuartoLeitoResponse])
 async def list_quartos_leitos(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("quartos_leitos:ler")),
 ):
@@ -454,8 +454,8 @@ ausencias_router = APIRouter(prefix="/ausencias", tags=["ausencias"])
 
 @ausencias_router.get("/", response_model=list[s.AusenciaResponse])
 async def list_ausencias(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     residente_id: Optional[str] = None,
     db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("ausencias:ler")),
@@ -599,8 +599,8 @@ ocupacao_historico_router = APIRouter(prefix="/ocupacao_historico", tags=["ocupa
 
 @ocupacao_historico_router.get("/", response_model=list[s.OcupacaoHistoricoResponse])
 async def list_ocupacao_historico(
-    skip: int = 0,
-    limit: int = 100,
+    skip: int = Query(0, ge=0),
+    limit: int = Query(100, ge=1, le=500),
     residente_id: Optional[str] = None,
     quarto_leito_id: Optional[str] = None,
     db: AsyncSession = Depends(get_db),
