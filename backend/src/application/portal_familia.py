@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..infrastructure import models as m
 from ..infrastructure.database import get_db
 from .audit import add_audit
-from .auth import hash_password
+from .auth import hash_password_async
 from .fase3a import _revoke_context_refresh_tokens, _temporary_password
 from .security import PORTAL_FAMILIA_KEY, RESOURCE_NOT_FOUND, SecurityContext, require_permission
 
@@ -94,7 +94,7 @@ async def definir_portal(
             await db.flush()
             familiar.usuario_id = user.id
         senha = _temporary_password()
-        user.password_hash = hash_password(senha)
+        user.password_hash = await hash_password_async(senha)
         user.exige_troca_senha = True
         user.ativo = True
         vinculo = await db.scalar(select(m.UsuarioIlpiPerfil).where(

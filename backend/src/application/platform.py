@@ -29,7 +29,7 @@ from ..infrastructure import models as m
 from ..infrastructure.database import get_db
 from . import schemas as s
 from .audit import add_audit
-from .auth import hash_password
+from .auth import hash_password_async
 from .fase3a import (
     ILPI_ACTIVE,
     ILPI_ADMIN_KEY,
@@ -224,7 +224,7 @@ async def criar_primeiro_gestor(
         id=_new_id(),
         nome=payload.nome.strip(),
         email=_normalise_email(str(payload.email)),
-        password_hash=hash_password(temp_password),
+        password_hash=await hash_password_async(temp_password),
         ativo=True,
         is_superuser=False,
         exige_troca_senha=True,
@@ -375,7 +375,7 @@ async def regerar_credencial_primeiro_gestor(
 
     gestor = gestores[0]
     temp_password = _temporary_password()
-    gestor.password_hash = hash_password(temp_password)
+    gestor.password_hash = await hash_password_async(temp_password)
     gestor.exige_troca_senha = True
     # A credencial antiga podia estar com quem nao deveria; as sessoes abertas com
     # ela caem junto.

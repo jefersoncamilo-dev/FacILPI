@@ -28,13 +28,13 @@ from .application.auth import (
     check_rate_limit,
     clear_login_failures,
     get_current_user,
-    hash_password,
+    hash_password_async,
     register_login_failure,
     release_login_reservation,
     reserve_login_attempt,
     revoke_user_refresh_tokens,
     revoke_user_refresh_tokens_except_family,
-    verify_password,
+    verify_password_async,
 )
 from .application.runtime import docs_urls_for, resolve_cors_origins, resolve_environment
 from .application.audit import add_audit
@@ -205,7 +205,10 @@ async def token(payload: s.UserLogin, request: Request, response: Response, db: 
     try:
         result = await db.execute(select(m.User).where(m.User.email == login))
         user = result.scalar_one_or_none()
-        if not user or not verify_password(payload.password, user.password_hash):
+        # #333: sem conta, a comparacao bcrypt acontece do mesmo jeito (hash
+        # ficticio); antes, so a conta existente pagava o custo e o tempo a revelava.
+        senha_ok = await verify_password_async(payload.password, user.password_hash if user else None)
+        if not senha_ok:
             register_login_failure(login, reservation)
             reservation = ""
             await _audit_login_recusado(db, request, user, "credenciais_invalidas")
@@ -245,7 +248,7 @@ async def update_password(payload: s.PasswordUpdate, request: Request, db: Async
     # tokens dele, de modo que o invasor fixava a credencial e expulsava a vítima
     # no mesmo movimento. Vale também no primeiro acesso: a senha temporária é a
     # senha atual. Abrir excecao para `exige_troca_senha` recriaria a janela.
-    if not verify_password(payload.senha_atual, current_user.password_hash):
+    if not await verify_password_async(payload.senha_atual, current_user.password_hash):
         raise HTTPException(status_code=400, detail="Senha atual incorreta")
     if payload.nova_senha != payload.confirmar_senha:
         raise HTTPException(status_code=400, detail="Senhas não conferem")
@@ -254,7 +257,7 @@ async def update_password(payload: s.PasswordUpdate, request: Request, db: Async
         # encerrava o primeiro acesso sem que senha alguma mudasse.
         raise HTTPException(status_code=400, detail="A nova senha deve ser diferente da senha atual")
     mandatory_change = bool(current_user.exige_troca_senha)
-    current_user.password_hash = hash_password(payload.nova_senha)
+    current_user.password_hash = await hash_password_async(payload.nova_senha)
     current_user.exige_troca_senha = False
 
     if mandatory_change:

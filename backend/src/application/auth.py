@@ -1,3 +1,5 @@
+import asyncio
+import functools
 import os
 import time
 import logging
@@ -73,10 +75,35 @@ def resolve_jwt_secret(env: "os._Environ[str] | dict[str, str]") -> str:
     return segredo
 
 
+# #333: o mesmo segredo assina e verifica, entao so algoritmo HMAC faz sentido, e
+# a aplicacao so usa HS256. Aceitar o valor cru do ambiente deixava um erro de
+# configuracao (ex.: "none") chegar ao `jwt.decode` em vez de parar no boot.
+JWT_ALGORITHMS_PERMITIDOS = frozenset({"HS256"})
+JWT_ALGORITHM_PADRAO = "HS256"
+
+
+class InsecureJWTAlgorithmError(RuntimeError):
+    """JWT_ALGORITHM fora da lista permitida."""
+
+
+def resolve_jwt_algorithm(env: "os._Environ[str] | dict[str, str]") -> str:
+    """Ausente: HS256. Definida: precisa estar na lista permitida, inclusive
+    vazia — variavel declarada sem valor e erro de configuracao, nao default."""
+    bruto = env.get("JWT_ALGORITHM")
+    if bruto is None:
+        return JWT_ALGORITHM_PADRAO
+    if bruto not in JWT_ALGORITHMS_PERMITIDOS:
+        raise InsecureJWTAlgorithmError(
+            f"JWT_ALGORITHM={bruto!r} nao e permitido. "
+            f"Use exatamente um de: {', '.join(sorted(JWT_ALGORITHMS_PERMITIDOS))}."
+        )
+    return bruto
+
+
 # Resolvido no import: a falha derruba o processo antes de servir a primeira
 # requisicao, em vez de aceitar sessoes assinadas com segredo fraco.
 JWT_SECRET = resolve_jwt_secret(os.environ)
-JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
+JWT_ALGORITHM = resolve_jwt_algorithm(os.environ)
 JWT_EXPIRY = int(os.getenv("JWT_EXPIRY", "3600"))
 RATE_LIMIT_AUTH = int(os.getenv("RATE_LIMIT_AUTH", "10"))
 LOGIN_FAILURE_LIMIT = 10
@@ -302,6 +329,36 @@ def verify_password(password: str, hashed: str) -> bool:
         return bcrypt.checkpw(password.encode(), hashed.encode())
     except Exception:
         return False
+
+
+# #333: bcrypt custa centenas de ms de CPU. Chamado direto num handler async, ele
+# parava o event loop — e com 1 worker so (#211), parava todas as requisicoes.
+# Rotas async usam estas versoes; o bootstrap (script sincrono) usa as de cima.
+async def hash_password_async(password: str) -> str:
+    return await asyncio.to_thread(hash_password, password)
+
+
+@functools.lru_cache(maxsize=1)
+def _dummy_password_hash() -> str:
+    """Hash de comparacao para login sem conta valida. Gerado na primeira
+    chamada, e nao no import, para nao atrasar a subida nem cada worker de teste.
+    Mesmo custo dos hashes reais: e isso que iguala o tempo de resposta."""
+    return hash_password(secrets.token_urlsafe(32))
+
+
+def _verify_password_or_dummy(password: str, hashed: str | None) -> bool:
+    if not hashed or not hashed.startswith("$2"):
+        # Sem conta, ou conta sem senha utilizavel (ex.: "!"): o bcrypt roda do
+        # mesmo jeito, senao o tempo menor revelaria que o e-mail nao tem senha.
+        verify_password(password, _dummy_password_hash())
+        return False
+    return verify_password(password, hashed)
+
+
+async def verify_password_async(password: str, hashed: str | None) -> bool:
+    """Confere a senha fora do event loop. `hashed=None` (usuario inexistente)
+    sempre falha, mas so depois de uma comparacao bcrypt de custo igual (#333)."""
+    return await asyncio.to_thread(_verify_password_or_dummy, password, hashed)
 
 def create_access_token(
     user: User,
