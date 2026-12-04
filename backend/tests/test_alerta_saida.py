@@ -17,6 +17,7 @@ from .test_d2_rotina import _create_funcionario, _new_id, _prog_payload, _setup_
 from .test_d3_admissao import _client
 from .test_d3_admissao_migration import _migrate, _ref, _url
 from .banco_modelo import migrar_de_modelo
+from .revisoes import ESQUEMA_DOS_MODELOS
 from src.infrastructure import models as m
 
 HEAD = "038_alerta_encerramento_saida"
@@ -28,7 +29,9 @@ PERMISSOES = GESTOR | {"alertas:assumir", "residentes:ler", "residentes:registra
 @pytest.fixture(params=["sqlite"] + (["postgresql"] if os.getenv("D3_TEST_POSTGRES_URL") else []))
 def saida_db(request, tmp_path):
     ref = _ref(request, tmp_path)
-    migrar_de_modelo(_url(ref), HEAD)
+    # A API usa os modelos atuais (a projecao le avaliacoes.estornado_em, 040):
+    # o banco funcional fica na revisao que eles mapeiam, nao na 038.
+    migrar_de_modelo(_url(ref), ESQUEMA_DOS_MODELOS)
     return ref
 
 

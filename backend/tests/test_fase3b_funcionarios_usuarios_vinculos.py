@@ -573,7 +573,9 @@ def test_fase3b_funcionarios_usuarios_vinculos_backend(fase3b_db, monkeypatch):
         # (enfermagem ja tinha desde a 015; catalogo da 012, sem permissao nova).
         # 226 - 17: a 034 (#15, D3) retira do template ilpi_admin as 17 escritas clinicas
         # (security.ESCRITAS_CLINICAS_ADMIN); a transicao de 30 dias e por ILPI, fora do template.
-        assert counts == {"permissoes": 123, "template_perfis": 12, "template_permissoes": 267}
+        # +2 permissoes e +4 vinculos: a 040 (#339, D2) cria avaliacoes:corrigir e
+        # sinais_vitais:corrigir e concede as duas a enfermagem e responsavel_tecnico.
+        assert counts == {"permissoes": 125, "template_perfis": 12, "template_permissoes": 271}
 
         platform_still_works = await client.get("/api/instituicoes/", headers=_auth_headers(context["global_access"]))
         assert platform_still_works.status_code == 200, platform_still_works.text
