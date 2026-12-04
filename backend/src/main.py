@@ -1625,13 +1625,19 @@ async def correct_intercorrencia(
 
 async def _substituto_de_intercorrencia(db, data: dict, original, context, agora) -> dict:
     # `ocorrido_em` e a hora do fato (sem hora informada, vale a do original) e
-    # `data` e quando o registro foi feito. O substituto nasce aberto.
+    # `data` e quando o registro foi feito.
     ocorrido = data.get("ocorrido_em")
     ocorrido = ocorrido.astimezone(timezone.utc) if ocorrido is not None else original.ocorrido_em
     if ocorrido > agora:
         raise HTTPException(status_code=422, detail="Ocorrido em nao pode estar no futuro")
-    data.update(ocorrido_em=ocorrido, data=agora, situacao="aberta",
-                responsavel=await _resolve_profissional(db, context))
+    # Corrigir nao reabre (#339, opcao a): substituto de intercorrencia encerrada
+    # nasce encerrado com o mesmo desfecho (mesmo fato); senao, aberto. Reabrir
+    # dispararia alerta critico/prolongado e voltaria ao plantao sem ninguem pedir.
+    if original.situacao == "encerrada":
+        data.update(situacao="encerrada", desfecho=original.desfecho)
+    else:
+        data["situacao"] = "aberta"
+    data.update(ocorrido_em=ocorrido, data=agora, responsavel=await _resolve_profissional(db, context))
     return data
 
 

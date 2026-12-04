@@ -157,6 +157,31 @@ def test_estorno_recusas(api_db):
     asyncio.run(_client(api_db, op))
 
 
+def test_estorno_de_encerrada_nao_reabre(api_db):
+    # Revisao do PR #341 (opcao a): corrigir a gravidade de uma queda ja encerrada
+    # nao pode criar intercorrencia aberta (alerta critico/prolongado, Meu Plantao).
+    async def op(client, db):
+        ilpi, user, res, h = await _ilpi(db, permissions=CLINICO | {"plantao:ler"})
+        antiga = await _criar(client, h, res.id, gravidade="leve",
+                              ocorrido_em=(_agora() - timedelta(days=3)).isoformat())
+        await _ok(await client.post(f"/api/intercorrencias/{antiga['id']}/encerrar", headers=h,
+                                    json={"desfecho": "Sem lesao, observada"}))
+        sub = (await _ok(await client.post(f"/api/intercorrencias/{antiga['id']}/estornar", headers=h, json={
+            "motivo": "Era grave", "substituto": {"tipo": "Queda", "gravidade": "grave"}})))["substituto"]
+        assert (sub["situacao"], sub["desfecho"], sub["gravidade"]) == ("encerrada", "Sem lesao, observada", "grave")
+        assert sub["ocorrido_em"][:16] == antiga["ocorrido_em"][:16]
+
+        alertas = await _alertas(client, h)
+        assert not [a for a in alertas["alertas"] if a["referencia_id"] in (antiga["id"], sub["id"])]
+        assert (await _ok(await client.get("/api/dashboard/resumo", headers=h)))["intercorrencias_abertas"] == 0
+        plantao = await _ok(await client.get("/api/plantao/", headers=h))
+        assert not [i for i in plantao if i.get("registro_id") in (antiga["id"], sub["id"])]
+        # Ja encerrado: encerrar de novo segue 409.
+        r = await client.post(f"/api/intercorrencias/{sub['id']}/encerrar", headers=h, json={"desfecho": "x"})
+        assert r.status_code == 409
+    asyncio.run(_client(api_db, op))
+
+
 # ---- 2. Leitores ----
 
 def test_estornada_some_de_alerta_e_dashboard_e_fica_marcada_no_prontuario(api_db):

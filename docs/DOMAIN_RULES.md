@@ -62,7 +62,7 @@ Ocupação é derivada do residente atual; a edição do leito não a contorna. 
 
 Intercorrência é evento relevante com histórico, gravidade/situação e providências/desfecho conforme contrato. Não transforme automaticamente todo cuidado, sinal vital ou ocorrência em Intercorrência e não gere tarefas/avisos fora de regra aprovada.
 
-Correção (#339, D1/D4): `PATCH /intercorrencias/{id}` responde 410. Quem tem `intercorrencias:corrigir` (só Enfermagem e Responsável Técnico no template) estorna com motivo obrigatório (`POST /intercorrencias/{id}/estornar`), opcionalmente com um substituto: registro novo, aberto, do mesmo residente, com a hora do fato do original por padrão (nunca no futuro), autor e ILPI da sessão. O original fica intacto, marcado com quem estornou, quando e o motivo, e continua no prontuário. Estornada não encerra (409), não conta como aberta e sai de alertas, Dashboard, relatórios, Meu Plantão, rotina e da prévia da passagem; o PAIS não aceita vínculo novo com ela (vínculos existentes ficam).
+Correção (#339, D1/D4): `PATCH /intercorrencias/{id}` responde 410. Quem tem `intercorrencias:corrigir` (só Enfermagem e Responsável Técnico no template) estorna com motivo obrigatório (`POST /intercorrencias/{id}/estornar`), opcionalmente com um substituto: registro novo do mesmo residente — aberto, ou encerrado com o mesmo desfecho quando o original já estava encerrado (corrigir não reabre) —, com a hora do fato do original por padrão (nunca no futuro), autor e ILPI da sessão. O original fica intacto, marcado com quem estornou, quando e o motivo, e continua no prontuário. Estornada não encerra (409), não conta como aberta e sai de alertas, Dashboard, relatórios, Meu Plantão, rotina e da prévia da passagem; o PAIS não aceita vínculo novo com ela (vínculos existentes ficam).
 
 A leitura devolve o registro como gravado, inclusive valores anteriores ao contrato atual (situação `"Aberta"`/nula, tipo vazio, gravidade ausente). Só `aberta` entra em plantão, alertas e contagem de abertas; situação fora de `aberta`/`encerrada` não é tratada como aberta nem apresentada como encerrada, e não é normalizada sem decisão registrada.
 
@@ -110,7 +110,7 @@ Admissão é processo próprio e acompanha etapas sem duplicar as fontes oficiai
 
 Prontuário deve consultar/agregar fatos oficiais já persistidos. Não criar uma tabela genérica duplicando eventos apenas para montar timeline. Eventos devem manter origem e timestamps honestos. Estornos/correções devem permanecer visíveis conforme contrato.
 
-Leitura auditada (#339, D3): cada abertura do prontuário (primeira página, sem cursor) grava uma linha `prontuario.acesso` na auditoria com quem leu, a ILPI e as origens lidas, sem valores clínicos. As páginas seguintes são a mesma leitura e não gravam; 403 e 404 também não.
+Leitura auditada (#339, D3): cada consulta à primeira página do prontuário (sem cursor) grava uma linha `prontuario.acesso` na auditoria com quem leu, a ILPI e as origens lidas, sem valores clínicos. Abrir a tela pode gravar mais de uma linha (linha do tempo e cada aba de categoria), e trocar o filtro grava outra; a trilha registra a mais, nunca a menos. As páginas seguintes (com cursor) são a mesma leitura e não gravam; 403 e 404 também não.
 
 ## Passagem de Plantão
 

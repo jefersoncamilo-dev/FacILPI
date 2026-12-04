@@ -106,7 +106,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | Ficha de transferência (SAMU) | — | ❌ | Página imprimível com dados existentes. |
 | Evento adverso estruturado | `intercorrencias` texto livre | ⚠️ | Categoria enumerada. |
 | Boletim diário | `GET /portal/resumo` | ⚠️ 🔒 | Humor e fotos (#303). |
-| Auditoria LGPD append-only | `auditoria` + `add_audit()`; gatilho no banco (039), trilha no cadastro (#337) e `prontuario.acesso` por abertura do prontuário (#339) | ✅ | — |
+| Auditoria LGPD append-only | `auditoria` + `add_audit()`; gatilho no banco (039), trilha no cadastro (#337) e `prontuario.acesso` em cada consulta à primeira página do prontuário (#339) | ✅ | — |
 | Indicadores ANVISA | Dashboard por contagem | ❌ | Taxas de queda, LPP, infecção e mortalidade. |
 
 ## Riscos críticos
@@ -120,7 +120,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | 5 | Escore das escalas digitado pelo cliente | Médio | Aberto: Sprint 2. |
 | 6 | Sem operação offline | Médio | Aberto: Sprint 7. |
 | 7 | Performance: projeção de alertas, escrita em GET (`garantir_horizonte`), rate limit em memória | Médio | Aberto; rate limit em #313. |
-| 8 | Leitura do prontuário não auditada | Médio | Resolvido (#339): uma linha `prontuario.acesso` por abertura (primeira página), sem valores clínicos; 403/404 não geram linha. |
+| 8 | Leitura do prontuário não auditada | Médio | Resolvido (#339): uma linha `prontuario.acesso` por consulta à primeira página (a tela, com abas e filtros, pode gerar mais de uma), sem valores clínicos; 403/404 não geram linha. |
 
 ## Roteiro
 
