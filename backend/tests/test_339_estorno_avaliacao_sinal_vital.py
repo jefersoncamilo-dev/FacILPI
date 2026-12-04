@@ -26,7 +26,7 @@ from .test_d3_admissao_migration import _connection, _migrate, _ref, _url
 from src.infrastructure import models as m
 
 ANTES = "039_auditoria_append_only"
-HEAD = "040_estorno_avaliacao_sinal_vital"
+HEAD = "040_estorno_avaliacao_sinal"
 CHAVES = ("avaliacoes:corrigir", "sinais_vitais:corrigir")
 CLINICO = {
     "residentes:ler", "avaliacoes:ler", "avaliacoes:criar", "avaliacoes:atualizar", "avaliacoes:corrigir",
@@ -274,3 +274,18 @@ def test_040_downgrade_recusa_estorno_e_reaplica(migration_db):
             "UPDATE sinais_vitais SET estornado_em = CURRENT_TIMESTAMP, estornado_por = 'u-339', motivo_estorno = 'erro' WHERE id = 's-339'"))
     asyncio.run(_connection(migration_db, estornar))
     _migrate(migration_db, ANTES, "downgrade", success=False)
+
+
+def test_ids_de_revisao_cabem_no_alembic_version():
+    # alembic_version.version_num e VARCHAR(32) no PostgreSQL; o SQLite nao
+    # impoe o limite, entao so o CI em PostgreSQL pegaria um id maior (#339).
+    import pathlib
+    import re
+    pasta = pathlib.Path(__file__).resolve().parents[1] / "alembic" / "versions"
+    longos = {
+        rev: arquivo.name
+        for arquivo in pasta.glob("*.py")
+        for rev in re.findall(r'^revision: str = "([^"]+)"', arquivo.read_text(encoding="utf-8"), re.M)
+        if len(rev) > 32
+    }
+    assert longos == {}

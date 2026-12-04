@@ -18,7 +18,7 @@ Nenhum dado existente e lido ou reescrito: todos nascem "nao estornados".
 Downgrade recusa se ja houver estorno (historico nao e apagado) ou vinculo
 externo das chaves novas.
 
-Revision ID: 040_estorno_avaliacao_sinal_vital
+Revision ID: 040_estorno_avaliacao_sinal
 Revises: 039_auditoria_append_only
 """
 
@@ -27,7 +27,7 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "040_estorno_avaliacao_sinal_vital"
+revision: str = "040_estorno_avaliacao_sinal"
 down_revision: Union[str, None] = "039_auditoria_append_only"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
