@@ -1,3 +1,4 @@
+import functools
 import hashlib
 import math
 import os
@@ -9,7 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import false, select, func, update
+from sqlalchemy import false, select, func, text, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 import pathlib
 from contextlib import asynccontextmanager
@@ -158,9 +159,40 @@ async def _validacao_invalida(request: Request, exc: RequestValidationError) -> 
 # ===== Health (no auth) =====
 health_router = APIRouter()
 
+@functools.lru_cache(maxsize=1)
+def _revisoes_do_codigo() -> tuple[frozenset[str], frozenset[str]]:
+    """(heads, todas as revisoes) das migrations que acompanham este codigo."""
+    from alembic.script import ScriptDirectory
+
+    script = ScriptDirectory(str(pathlib.Path(__file__).resolve().parents[1] / "alembic"))
+    return frozenset(script.get_heads()), frozenset(r.revision for r in script.walk_revisions())
+
+
 @health_router.get("/health")
-async def health():
-    return {"status": "ok", "service": "FáciLPI", "database": "connected"}
+async def health(db: AsyncSession = Depends(get_db)):
+    # #342: a homologacao ficou 5 migrations atras do codigo publicado sem
+    # ninguem notar, porque este endpoint respondia "connected" fixo. Agora ele
+    # consulta o banco e compara o schema com o head do codigo. Banco atras ->
+    # 503 (healthcheck reprova ate migrar). Banco a frente (o runbook migra
+    # antes do merge) -> 200 "adiantado". Endpoint publico: sem ids de revisao.
+    base = {"service": "FáciLPI"}
+    try:
+        await db.execute(text("SELECT 1"))
+    except Exception:
+        return JSONResponse(status_code=503, content={**base, "status": "degraded", "database": "indisponivel"})
+    try:
+        versoes = set((await db.execute(text("SELECT version_num FROM alembic_version"))).scalars())
+    except Exception:
+        await db.rollback()
+        versoes = set()  # banco sem alembic_version: nunca migrado
+    heads, conhecidas = _revisoes_do_codigo()
+    if versoes and versoes <= heads:
+        schema = "ok"
+    elif versoes and not versoes <= conhecidas:
+        schema = "adiantado"
+    else:
+        return JSONResponse(status_code=503, content={**base, "status": "degraded", "database": "ok", "schema": "atrasado"})
+    return {**base, "status": "ok", "database": "ok", "schema": schema}
 
 # ===== Auth routes (rate-limited, no auth for register/token) =====
 auth_router = APIRouter(prefix="/auth", tags=["auth"])

@@ -253,4 +253,43 @@ describe('Avaliações — estorno (#339)', () => {
     const dialogo = await screen.findByRole('dialog')
     expect(within(dialogo).queryByRole('button', { name: 'Estornar avaliação' })).toBeNull()
   })
+
+  it('versão correta: campos vêm preenchidos e vão no mesmo pedido, sem residente nem data', async () => {
+    const user = userEvent.setup()
+    mockPost.mockResolvedValue({ data: { estornado: {}, substituto: {} } } as any)
+    renderEm('/avaliacoes', [...TUDO, 'avaliacoes:corrigir'])
+    await user.click(await cartao('Funcional · Katz'))
+    const dialogo = within(await screen.findByRole('dialog'))
+    await user.click(dialogo.getByRole('button', { name: 'Estornar avaliação' }))
+    await user.type(dialogo.getByLabelText('Motivo do estorno'), 'Pontuação errada')
+    await user.click(dialogo.getByRole('checkbox', { name: /Registrar também a avaliação correta/ }))
+    const pontuacao = dialogo.getByLabelText('Pontuação')
+    expect(pontuacao).toHaveValue('4')
+    expect(dialogo.getByLabelText('Tipo')).toHaveValue('Funcional')
+    await user.clear(pontuacao)
+    await user.type(pontuacao, '5,5')
+    await user.click(dialogo.getByRole('button', { name: 'Estornar' }))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/avaliacoes/a1/estornar', {
+      motivo: 'Pontuação errada',
+      substituto: {
+        tipo: 'Funcional', instrumento: 'Katz', pontuacao: 5.5, classificacao: 'Grau II', validade: '2999-12-31',
+        respostas: AVALIACOES[0].respostas,
+      },
+    }))
+    expect(await screen.findByText(/Avaliação estornada e versão correta registrada/)).toBeInTheDocument()
+  })
+
+  it('versão correta inválida não chama a API', async () => {
+    const user = userEvent.setup()
+    renderEm('/avaliacoes', [...TUDO, 'avaliacoes:corrigir'])
+    await user.click(await cartao('Funcional · Katz'))
+    const dialogo = within(await screen.findByRole('dialog'))
+    await user.click(dialogo.getByRole('button', { name: 'Estornar avaliação' }))
+    await user.type(dialogo.getByLabelText('Motivo do estorno'), 'x')
+    await user.click(dialogo.getByRole('checkbox', { name: /Registrar também/ }))
+    await user.clear(dialogo.getByLabelText('Tipo'))
+    await user.click(dialogo.getByRole('button', { name: 'Estornar' }))
+    expect(await dialogo.findByText('Informe o tipo da avaliação.')).toBeInTheDocument()
+    expect(mockPost).not.toHaveBeenCalled()
+  })
 })

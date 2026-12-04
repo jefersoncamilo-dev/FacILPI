@@ -126,7 +126,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 
 | Sprint | Objetivo | Situação |
 |---|---|---|
-| 0 | Integridade e trilha LGPD | Concluída no código: #337 (cadastro + 039); #339 PR A (estorno de avaliação e sinal vital, 040) e PR B (estorno de intercorrência, 041, e auditoria de leitura do prontuário). |
+| 0 | Integridade e trilha LGPD | Concluída e homologada (039–041 no Neon em 04/12/2026): #337 (cadastro + 039); #339 PR A (estorno de avaliação e sinal vital, 040) e PR B (estorno de intercorrência, 041, e auditoria de leitura do prontuário); #342 (versão correta registrada pela tela no próprio estorno, testes dos leitores e health que acusa schema atrasado). |
 | 1 | Segurança medicamentosa | Não iniciada |
 | 2 | Escalas com escore automático | Não iniciada |
 | 3 | Dimensionamento RDC 502 e leitos | Não iniciada |

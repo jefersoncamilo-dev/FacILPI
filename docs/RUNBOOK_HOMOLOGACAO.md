@@ -46,7 +46,11 @@ Os passos abaixo aplicam o critério D4 (`docs/PROJECT_STATUS.md`, revisto em
    em Events) deve mostrar o commit do merge como `live`. Cada serviço tem
    diretório raiz (`backend/` na API, `frontend/` no site) e só publica quando
    algo dentro dele mudou.
-6. **Verificar:** `GET https://facilpi-api.onrender.com/api/health` → 200; os
+6. **Verificar:** `GET https://facilpi-api.onrender.com/api/health` → 200 com
+   `"schema": "ok"`. **503 com `"schema": "atrasado"`** (#342) quer dizer que
+   o banco está atrás do código publicado: aplicar a migration (passo 3) antes
+   de qualquer outra coisa. `"adiantado"` (200) é o estado esperado entre o
+   passo 3 e o deploy. Os
    cabeçalhos abaixo presentes em `https://facilpi-web.onrender.com/`. Se o PR
    muda telas ou regras: login e telas afetadas com contas sintéticas, sem
    violação de CSP no console. Se algo falhar, reverter o merge (publica sozinho)

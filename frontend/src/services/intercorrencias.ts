@@ -107,9 +107,11 @@ export async function getIntercorrencias(
 export async function estornarIntercorrencia(
   id: string,
   motivo: string,
+  substituto?: IntercorrenciaDados,
 ): Promise<{ estornado: Intercorrencia; substituto: Intercorrencia | null }> {
+  // Substituto vai no MESMO pedido: depois do estorno não há como anexá-lo (409).
   const { data } = await api.post<{ estornado: Intercorrencia; substituto: Intercorrencia | null }>(
-    `/intercorrencias/${id}/estornar`, { motivo })
+    `/intercorrencias/${id}/estornar`, substituto ? { motivo, substituto } : { motivo })
   return data
 }
 
@@ -160,6 +162,56 @@ export interface ResultadoPayload {
   payload: IntercorrenciaPayload | null
 }
 
+/**
+ * Conteúdo da intercorrência sem residente nem hora (#339: é o `substituto` do
+ * estorno, `IntercorrenciaDados` no backend). Residente, ILPI e autor vêm do
+ * original e da sessão; sem hora, vale a do original (mesmo fato).
+ */
+export type IntercorrenciaDados = Omit<IntercorrenciaPayload, 'residente_id' | 'ocorrido_em'>
+
+/** Formulário do substituto: sem hora; gravidade pode vir vazia de registro legado. */
+export type FormularioDadosIntercorrencia =
+  Omit<FormularioIntercorrencia, 'ocorridoEm' | 'gravidade'> & { gravidade: Gravidade | '' }
+
+const ehGravidade = (valor: unknown): valor is Gravidade => GRAVIDADES.some(g => g.value === valor)
+
+/** Formulário do substituto preenchido com o registro que será estornado. */
+export function formularioDeIntercorrencia(registro: Intercorrencia): FormularioDadosIntercorrencia {
+  return {
+    tipo: registro.tipo ?? '',
+    gravidade: ehGravidade(registro.gravidade) ? registro.gravidade : '',
+    sbarSituacao: registro.sbar_situacao ?? '',
+    sbarContexto: registro.sbar_contexto ?? '',
+    sbarAvaliacao: registro.sbar_avaliacao ?? '',
+    sbarRecomendacao: registro.sbar_recomendacao ?? '',
+    providencia: registro.providencia ?? '',
+  }
+}
+
+export function montarDadosIntercorrencia(
+  form: FormularioDadosIntercorrencia,
+): { erro: string | null; dados: IntercorrenciaDados | null } {
+  const tipo = form.tipo.trim()
+  // Espelha `tipo_nao_vazio` e `Field(min_length=1, max_length=100)`.
+  if (!tipo) return { erro: 'Informe o tipo da intercorrência.', dados: null }
+  if (tipo.length > 100) return { erro: 'O tipo deve ter no máximo 100 caracteres.', dados: null }
+  if (!ehGravidade(form.gravidade)) return { erro: 'Informe a gravidade.', dados: null }
+
+  const dados: IntercorrenciaDados = { tipo, gravidade: form.gravidade }
+  const opcionais: [keyof IntercorrenciaDados, string][] = [
+    ['sbar_situacao', form.sbarSituacao],
+    ['sbar_contexto', form.sbarContexto],
+    ['sbar_avaliacao', form.sbarAvaliacao],
+    ['sbar_recomendacao', form.sbarRecomendacao],
+    ['providencia', form.providencia],
+  ]
+  for (const [campo, valor] of opcionais) {
+    const limpo = valor.trim()
+    if (limpo) dados[campo] = limpo as never
+  }
+  return { erro: null, dados }
+}
+
 export function montarPayload(
   residenteId: string,
   form: FormularioIntercorrencia,
@@ -167,10 +219,8 @@ export function montarPayload(
 ): ResultadoPayload {
   if (!residenteId) return { erro: 'Selecione o residente.', payload: null }
 
-  const tipo = form.tipo.trim()
-  // Espelha `tipo_nao_vazio` e `Field(min_length=1, max_length=100)`.
-  if (!tipo) return { erro: 'Informe o tipo da intercorrência.', payload: null }
-  if (tipo.length > 100) return { erro: 'O tipo deve ter no máximo 100 caracteres.', payload: null }
+  const { erro, dados } = montarDadosIntercorrencia(form)
+  if (erro || !dados) return { erro, payload: null }
 
   if (!form.ocorridoEm.trim()) {
     return { erro: 'Informe a data e hora da ocorrência.', payload: null }
@@ -187,22 +237,9 @@ export function montarPayload(
 
   const payload: IntercorrenciaPayload = {
     residente_id: residenteId,
-    tipo,
-    gravidade: form.gravidade,
+    ...dados,
     // toISOString sempre emite UTC com sufixo Z — o backend exige fuso.
     ocorrido_em: instante.toISOString(),
-  }
-
-  const opcionais: [keyof IntercorrenciaPayload, string][] = [
-    ['sbar_situacao', form.sbarSituacao],
-    ['sbar_contexto', form.sbarContexto],
-    ['sbar_avaliacao', form.sbarAvaliacao],
-    ['sbar_recomendacao', form.sbarRecomendacao],
-    ['providencia', form.providencia],
-  ]
-  for (const [campo, valor] of opcionais) {
-    const limpo = valor.trim()
-    if (limpo) payload[campo] = limpo as never
   }
 
   return { erro: null, payload }

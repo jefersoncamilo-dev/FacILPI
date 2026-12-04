@@ -682,4 +682,39 @@ describe('Intercorrências — estorno (#339)', () => {
     fireEvent.submit(form)
     expect(mockPost).not.toHaveBeenCalled()
   })
+
+  it('39. versão correta preenchida vai no mesmo pedido, sem residente nem hora', async () => {
+    const user = userEvent.setup()
+    respondeCom({ registros: [REGISTRO] })
+    mockPost.mockResolvedValue({ data: { estornado: REGISTRO, substituto: REGISTRO } } as any)
+    renderPagina()
+    await user.click(await screen.findByRole('button', { name: 'Estornar' }))
+    await user.type(screen.getByLabelText('Motivo do estorno'), 'Gravidade errada')
+    await user.click(screen.getByRole('checkbox', { name: /Registrar também a intercorrência correta/ }))
+    expect(screen.getByLabelText('Tipo')).toHaveValue('Queda no banheiro')
+    expect(screen.getByLabelText('Providência')).toHaveValue('Avaliada, sem lesão aparente')
+    await user.selectOptions(screen.getByLabelText('Gravidade'), 'grave')
+    await user.click(screen.getByRole('button', { name: /^Estornar$/ }))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/intercorrencias/int-1/estornar', {
+      motivo: 'Gravidade errada',
+      substituto: {
+        tipo: 'Queda no banheiro', gravidade: 'grave',
+        sbar_situacao: 'Encontrada sentada no chão', providencia: 'Avaliada, sem lesão aparente',
+      },
+    }))
+    expect(await screen.findByText('Intercorrência estornada e versão correta registrada.')).toBeInTheDocument()
+  })
+
+  it('40. gravidade legada vazia precisa ser escolhida antes de enviar', async () => {
+    const user = userEvent.setup()
+    respondeCom({ registros: [{ ...REGISTRO, gravidade: null }] })
+    renderPagina()
+    await user.click(await screen.findByRole('button', { name: 'Estornar' }))
+    await user.type(screen.getByLabelText('Motivo do estorno'), 'x')
+    await user.click(screen.getByRole('checkbox', { name: /Registrar também/ }))
+    expect(screen.getByLabelText('Gravidade')).toHaveValue('')
+    await user.click(screen.getByRole('button', { name: /^Estornar$/ }))
+    expect(await screen.findByText('Informe a gravidade.')).toBeInTheDocument()
+    expect(mockPost).not.toHaveBeenCalled()
+  })
 })
