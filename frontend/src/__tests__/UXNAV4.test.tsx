@@ -78,7 +78,7 @@ describe('UX-NAV-4 — aba Monitoramento', () => {
   it('busca um lote maior, só do residente da ficha', async () => {
     renderMonitoramento()
     await waitFor(() => expect(medidas()).toHaveLength(4))
-    expect(mockGet).toHaveBeenCalledWith('/sinais-vitais/', { params: { residente_id: 'r1', limit: MONITORAMENTO_LIMIT } })
+    expect(mockGet).toHaveBeenCalledWith('/sinais-vitais/', { params: { residente_id: 'r1', limit: MONITORAMENTO_LIMIT, vigentes: true } })
   })
 
   it('abre a primeira medida e troca pelo clique, guardando ?medida= na URL', async () => {
