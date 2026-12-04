@@ -22,7 +22,11 @@ from .test_fase5a3b_sinais_vitais_rbac_tenant import (
 REV_010 = "010_f5a3a2_grau_dependencia"
 REV_011 = "011_f5a4a_intercorrencias_rbac"
 KEYS = {f"intercorrencias:{action}" for action in ("ler", "criar", "atualizar")}
+# #339 (D4): corrigir = estornar com substituto; chave propria, fora de KEYS.
+CORRIGIR = "intercorrencias:corrigir"
 BASE = "/api/intercorrencias/"
+# #339 (D1 = b): PATCH nao sobrescreve mais; responde 410 para qualquer corpo.
+PATCH_SUBSTITUIDO = 410
 
 
 def _migrate(ref, command="upgrade", target="head", success=True):
@@ -111,7 +115,8 @@ def test_permissions_are_separate(c4_db, permission, allowed):
         headers = _auth_headers(user, scope="ilpi", ilpi_id=ilpi.id)
         for index, (method, path, payload) in enumerate(_operations(row["id"], resident.id)):
             response = await client.request(method, path, headers=headers, json=payload)
-            assert response.status_code == ((201 if index == 2 else 200) if index in allowed else 403), response.text
+            ok = PATCH_SUBSTITUIDO if index == 3 else (201 if index == 2 else 200)
+            assert response.status_code == (ok if index in allowed else 403), response.text
     asyncio.run(_with_client(c4_db, scenario))
 
 
@@ -135,6 +140,10 @@ def test_tenant_parent_and_cross_tenant_404(c4_db):
                 if path == BASE:
                     continue
                 response = await client.request(method, path, headers=headers, json=payload)
+                if method == "PATCH":
+                    # 410 para qualquer id: nao consulta o registro, nao revela existencia.
+                    assert response.status_code == PATCH_SUBSTITUIDO
+                    continue
                 assert response.status_code == 404
                 assert _detail_code(response) == "RESOURCE_NOT_FOUND"
         stored = (await db.execute(select(m.Intercorrencia).where(m.Intercorrencia.id == other_row["id"]))).scalar_one()
@@ -185,34 +194,45 @@ def test_hostile_payload_authorship_correction_close_audit(c4_db):
         assert row["responsavel"] == employee.nome
         assert row["autor_id"] == creator.id
         assert row["id"] != hostile["id"] and row["data"][:4] != "1900"
-        editor = await _create_ilpi_user(db, ilpi, permissions=KEYS, profile_key="c4_editor", nome="Editor")
+        editor = await _create_ilpi_user(db, ilpi, permissions=KEYS | {CORRIGIR}, profile_key="c4_editor", nome="Editor")
         await db.commit()
+        editor_employee = (await db.execute(select(m.Funcionario).where(m.Funcionario.usuario_id == editor.id))).scalar_one()
         editor_headers = _auth_headers(editor, scope="ilpi", ilpi_id=ilpi.id)
-        correction = await client.patch(BASE + row["id"], headers=editor_headers, json={"tipo": " queda corrigida ", "gravidade": "moderada", "providencia": "Observacao", **hostile})
+        # #339: correcao = estorno com substituto. O original fica intacto, com o autor
+        # dele; o substituto e um registro novo, de quem corrigiu (sessao, nao payload).
+        # No corpo do estorno, campo de identidade e recusado (extra_forbidden), sem efeito.
+        refused = await client.post(BASE + row["id"] + "/estornar", headers=editor_headers,
+                                    json={"motivo": "Tipo registrado errado", **hostile})
+        assert refused.status_code == 422, refused.text
+        correction = await client.post(BASE + row["id"] + "/estornar", headers=editor_headers, json={
+            "motivo": "Tipo registrado errado",
+            "substituto": {"tipo": " queda corrigida ", "gravidade": "moderada", "providencia": "Observacao", **hostile}})
         assert correction.status_code == 200, correction.text
-        assert correction.json()["responsavel"] == employee.nome
-        assert correction.json()["tipo"] == "queda corrigida"
-        assert correction.json()["data"] == row["data"]
-        closed = await client.post(BASE + row["id"] + "/encerrar", headers=editor_headers, json={"desfecho": " Registro concluido ", "tipo": "nao sobrescrever", **hostile})
+        estornado, substituto = correction.json()["estornado"], correction.json()["substituto"]
+        assert estornado["tipo"] == "queda" and estornado["responsavel"] == employee.nome
+        assert estornado["autor_id"] == creator.id and estornado["estornado_por"] == editor.id
+        assert substituto["tipo"] == "queda corrigida" and substituto["substitui_id"] == row["id"]
+        assert substituto["responsavel"] == editor_employee.nome and substituto["autor_id"] == editor.id
+        assert substituto["ocorrido_em"] == row["ocorrido_em"] and substituto["id"] not in hostile.values()
+        closed = await client.post(BASE + substituto["id"] + "/encerrar", headers=editor_headers, json={"desfecho": " Registro concluido ", "tipo": "nao sobrescrever", **hostile})
         assert closed.status_code == 200, closed.text
         assert closed.json()["situacao"] == "encerrada"
         assert closed.json()["desfecho"] == "Registro concluido"
-        assert closed.json()["responsavel"] == employee.nome
-        assert correction.json()["autor_id"] == creator.id and closed.json()["autor_id"] == creator.id
+        assert closed.json()["responsavel"] == editor_employee.nome and closed.json()["autor_id"] == editor.id
         assert closed.json()["tipo"] == "queda corrigida"
-        audit = (await db.execute(select(m.Auditoria).where(m.Auditoria.registro_id == row["id"]))).scalars().all()
-        by_action = {item.acao: item for item in audit}
-        assert set(by_action) == {"intercorrencias.criar", "intercorrencias.corrigir", "intercorrencias.encerrar"}
-        for item in audit:
+        audit = (await db.execute(select(m.Auditoria).where(m.Auditoria.registro_id.in_((row["id"], substituto["id"]))))).scalars().all()
+        by_action = {(item.registro_id, item.acao): item for item in audit}
+        assert set(by_action) == {(row["id"], "intercorrencias.criar"), (row["id"], "intercorrencias.estornar"),
+                                  (substituto["id"], "intercorrencias.criar"), (substituto["id"], "intercorrencias.encerrar")}
+        for (registro_id, acao), item in by_action.items():
             assert item.ilpi_id == ilpi.id and item.entidade == "intercorrencias"
             assert item.created_at is not None
-            assert item.usuario_id == (creator.id if item.acao.endswith("criar") else editor.id)
-        before = json.loads(by_action["intercorrencias.corrigir"].valores_anteriores)
-        after = json.loads(by_action["intercorrencias.corrigir"].valores_posteriores)
-        assert before["tipo"] == "queda" and after["tipo"] == "queda corrigida"
-        assert json.loads(by_action["intercorrencias.encerrar"].valores_anteriores)["situacao"] == "aberta"
-        stored = (await db.execute(select(m.Intercorrencia).where(m.Intercorrencia.id == row["id"]))).scalar_one()
-        assert stored.ilpi_id == ilpi.id and stored.residente_id == resident.id
+            assert item.usuario_id == (creator.id if registro_id == row["id"] and acao.endswith("criar") else editor.id)
+        assert json.loads(by_action[(row["id"], "intercorrencias.estornar")].valores_posteriores)["motivo_estorno"] == "Tipo registrado errado"
+        assert json.loads(by_action[(substituto["id"], "intercorrencias.encerrar")].valores_anteriores)["situacao"] == "aberta"
+        for row_id in (row["id"], substituto["id"]):
+            stored = (await db.execute(select(m.Intercorrencia).where(m.Intercorrencia.id == row_id))).scalar_one()
+            assert stored.ilpi_id == ilpi.id and stored.residente_id == resident.id
     asyncio.run(_with_client(c4_db, scenario))
 
 
@@ -237,7 +257,7 @@ def test_controlled_correction(c4_db, fields):
         _, _, resident, headers = await _setup(db)
         row = await _create(client, resident, headers)
         response = await client.patch(BASE + row["id"], headers=headers, json=fields)
-        assert response.status_code == 422
+        assert response.status_code == PATCH_SUBSTITUIDO
         current = await client.get(BASE + row["id"], headers=headers)
         assert current.json() == row
     asyncio.run(_with_client(c4_db, scenario))
@@ -265,11 +285,11 @@ def test_closed_record_immutable_no_delete_or_side_effects(c4_db):
         response = await client.post(BASE + row["id"] + "/encerrar", headers=headers, json={"desfecho": "Concluido"})
         assert response.status_code == 200
         closed = response.json()
-        for method, path, payload in (
-            ("PATCH", BASE + row["id"], {"providencia": "Silenciosa"}),
-            ("POST", BASE + row["id"] + "/encerrar", {"desfecho": "Sobrescrever"}),
+        for method, path, payload, status in (
+            ("PATCH", BASE + row["id"], {"providencia": "Silenciosa"}, PATCH_SUBSTITUIDO),
+            ("POST", BASE + row["id"] + "/encerrar", {"desfecho": "Sobrescrever"}, 409),
         ):
-            assert (await client.request(method, path, headers=headers, json=payload)).status_code == 409
+            assert (await client.request(method, path, headers=headers, json=payload)).status_code == status
         assert (await client.delete(BASE + row["id"], headers=headers)).status_code == 405
         assert (await client.put(BASE + row["id"], headers=headers, json={"tipo": "Sobrescrever"})).status_code == 405
         assert (await client.get(BASE + row["id"], headers=headers)).json() == closed
@@ -278,10 +298,12 @@ def test_closed_record_immutable_no_delete_or_side_effects(c4_db):
     asyncio.run(_with_client(c4_db, scenario))
 
 
-@pytest.mark.parametrize("competitor", ["correction", "close"])
-def test_stale_correction_cannot_overwrite(c4_db, monkeypatch, competitor):
+@pytest.mark.parametrize("competitor", ["estorno", "close"])
+def test_stale_close_cannot_overwrite(c4_db, monkeypatch, competitor):
+    # #339: o PATCH saiu; a corrida que sobra e encerrar uma intercorrencia lida
+    # aberta que, no meio, foi encerrada ou estornada por outra pessoa.
     async def scenario(client, db):
-        _, _, resident, headers = await _setup(db)
+        _, _, resident, headers = await _setup(db, permissions=KEYS | {CORRIGIR})
         row = await _create(client, resident, headers)
         original = main.get_intercorrencia
         intercepted = False
@@ -293,23 +315,24 @@ def test_stale_correction_cannot_overwrite(c4_db, monkeypatch, competitor):
                 if competitor == "close":
                     response = await client.post(BASE + row["id"] + "/encerrar", headers=headers, json={"desfecho": "Concluido"})
                 else:
-                    response = await client.patch(BASE + row["id"], headers=headers, json={"tipo": "Correcao concorrente"})
+                    response = await client.post(BASE + row["id"] + "/estornar", headers=headers, json={"motivo": "Lancada errada"})
                 assert response.status_code == 200, response.text
             return obj
         monkeypatch.setattr(main, "get_intercorrencia", read_then_compete)
-        response = await client.patch(BASE + row["id"], headers=headers, json={"tipo": "Correcao obsoleta"})
+        response = await client.post(BASE + row["id"] + "/encerrar", headers=headers, json={"desfecho": "Encerramento obsoleto"})
         assert response.status_code == 409, response.text
         current = (await client.get(BASE + row["id"], headers=headers)).json()
-        assert current["tipo"] != "Correcao obsoleta"
+        assert current["desfecho"] != "Encerramento obsoleto"
         assert current["situacao"] == ("encerrada" if competitor == "close" else "aberta")
+        assert (current["estornado_em"] is not None) == (competitor == "estorno")
         assert (await db.execute(select(func.count()).select_from(m.Auditoria).where(m.Auditoria.registro_id == row["id"]))).scalar_one() == 2
     asyncio.run(_with_client(c4_db, scenario))
 
 
-@pytest.mark.parametrize("operation", ["create", "correct", "close"])
+@pytest.mark.parametrize("operation", ["create", "estorno", "close"])
 def test_audit_failure_rolls_back(c4_db, monkeypatch, operation):
     async def scenario(client, db):
-        _, _, resident, headers = await _setup(db)
+        _, _, resident, headers = await _setup(db, permissions=KEYS | {CORRIGIR})
         row = await _create(client, resident, headers)
         def fail_audit(*args, **kwargs):
             raise RuntimeError("audit failure fixture")
@@ -317,8 +340,9 @@ def test_audit_failure_rolls_back(c4_db, monkeypatch, operation):
         with pytest.raises(RuntimeError, match="audit failure fixture"):
             if operation == "create":
                 await _create(client, resident, headers)
-            elif operation == "correct":
-                await client.patch(BASE + row["id"], headers=headers, json={"tipo": "Nao persistir"})
+            elif operation == "estorno":
+                await client.post(BASE + row["id"] + "/estornar", headers=headers, json={
+                    "motivo": "Nao persistir", "substituto": {"tipo": "Nao persistir", "gravidade": "leve"}})
             else:
                 await client.post(BASE + row["id"] + "/encerrar", headers=headers, json={"desfecho": "Nao persistir"})
         assert (await client.get(BASE + row["id"], headers=headers)).json() == row
@@ -428,9 +452,9 @@ def test_legacy_null_severity_correction_and_close_respond(c4_db):
     async def scenario(client, db):
         ilpi, _, resident, headers = await _setup(db)
         legacy_id = await _insert_legacy(db, ilpi, resident, None)
+        # #339: PATCH nao sobrescreve (410); encerrar segue respondendo sem 500.
         corrected = await client.patch(BASE + legacy_id, headers=headers, json={"providencia": "Observacao"})
-        assert corrected.status_code == 200, corrected.text
-        assert corrected.json()["gravidade"] is None and corrected.json()["providencia"] == "Observacao"
+        assert corrected.status_code == PATCH_SUBSTITUIDO, corrected.text
         closed = await client.post(BASE + legacy_id + "/encerrar", headers=headers, json={"desfecho": "Registro concluido"})
         assert closed.status_code == 200, closed.text
         assert closed.json()["situacao"] == "encerrada" and closed.json()["gravidade"] is None
@@ -444,15 +468,19 @@ def test_input_still_requires_severity(c4_db):
     # A leitura tolerante nao abre a entrada: gravidade segue obrigatoria na
     # criacao e nao pode ser apagada na correcao, nem de registro legado.
     async def scenario(client, db):
-        ilpi, _, resident, headers = await _setup(db)
+        ilpi, _, resident, headers = await _setup(db, permissions=KEYS | {CORRIGIR})
         missing = await client.post(BASE, headers=headers, json={"residente_id": resident.id, "tipo": "queda"})
         assert missing.status_code == 422
         assert (await db.execute(select(func.count()).select_from(m.Intercorrencia))).scalar_one() == 0
         legacy_id = await _insert_legacy(db, ilpi, resident, None)
-        for fields in ({"gravidade": None}, {"gravidade": "Alta"}):
-            response = await client.patch(BASE + legacy_id, headers=headers, json=fields)
-            assert response.status_code == 422
-        assert (await client.get(BASE + legacy_id, headers=headers)).json()["gravidade"] is None
+        # #339: a correcao agora e o substituto do estorno, que tambem exige gravidade valida.
+        for fields in ({"gravidade": None}, {"gravidade": "Alta"}, {}):
+            response = await client.post(BASE + legacy_id + "/estornar", headers=headers,
+                                         json={"motivo": "Corrigir", "substituto": {"tipo": "queda", **fields}})
+            assert response.status_code == 422, (fields, response.text)
+        assert (await client.patch(BASE + legacy_id, headers=headers, json={"gravidade": None})).status_code == PATCH_SUBSTITUIDO
+        legado = (await client.get(BASE + legacy_id, headers=headers)).json()
+        assert legado["gravidade"] is None and legado["estornado_em"] is None
     asyncio.run(_with_client(c4_db, scenario))
 
 
@@ -467,6 +495,8 @@ RESPONSE_KEYS = {
     "sbar_avaliacao", "sbar_recomendacao", "providencia", "desfecho", "ocorrido_em",
     "id", "responsavel", "data",
     "autor_id",  # 029: autoria por usuario (contrato aditivo)
+    # 041 (#339): marcas de estorno (contrato aditivo, nulas no registro vigente).
+    "estornado_em", "estornado_por", "motivo_estorno", "substitui_id",
 }
 LEGACY_SITUACOES = ["Aberta", None, "Encerrada"]
 LEGACY_TIPOS = ["", "   "]
@@ -518,13 +548,13 @@ def test_legacy_situacao_reads_as_stored_and_stays_locked(c4_db, situacao):
         current = await _create(client, resident, headers)
         legacy_id = await _insert_raw(db, ilpi, resident, situacao=situacao)
         await _assert_reads_as_stored(client, headers, resident, legacy_id, current["id"], situacao=situacao)
-        # A regra operacional nao muda: fora de `aberta`, correcao e encerramento seguem 409.
-        for response in (
-            await client.patch(BASE + legacy_id, headers=headers, json={"providencia": "Observacao"}),
-            await client.post(BASE + legacy_id + "/encerrar", headers=headers, json={"desfecho": "Concluido"}),
-        ):
-            assert response.status_code == 409, response.text
-            assert _detail_code(response) == "INTERCORRENCIA_NAO_ABERTA"
+        # A regra operacional nao muda: fora de `aberta`, encerramento segue 409.
+        # #339: PATCH nao edita nada (410), qualquer que seja a situacao.
+        response = await client.patch(BASE + legacy_id, headers=headers, json={"providencia": "Observacao"})
+        assert response.status_code == PATCH_SUBSTITUIDO, response.text
+        response = await client.post(BASE + legacy_id + "/encerrar", headers=headers, json={"desfecho": "Concluido"})
+        assert response.status_code == 409, response.text
+        assert _detail_code(response) == "INTERCORRENCIA_NAO_ABERTA"
         stored = (await db.execute(
             select(m.Intercorrencia.situacao, m.Intercorrencia.providencia, m.Intercorrencia.desfecho)
             .where(m.Intercorrencia.id == legacy_id)
@@ -543,8 +573,7 @@ def test_legacy_blank_tipo_reads_corrects_and_closes(c4_db, tipo):
         legacy_id = await _insert_raw(db, ilpi, resident, tipo=tipo)
         await _assert_reads_as_stored(client, headers, resident, legacy_id, current["id"], tipo=tipo)
         corrected = await client.patch(BASE + legacy_id, headers=headers, json={"providencia": "Observacao"})
-        assert corrected.status_code == 200, corrected.text
-        assert corrected.json()["tipo"] == tipo and corrected.json()["providencia"] == "Observacao"
+        assert corrected.status_code == PATCH_SUBSTITUIDO, corrected.text  # #339
         closed = await client.post(BASE + legacy_id + "/encerrar", headers=headers, json={"desfecho": "Concluido"})
         assert closed.status_code == 200, closed.text
         assert closed.json()["situacao"] == "encerrada" and closed.json()["tipo"] == tipo
@@ -599,7 +628,7 @@ def test_input_contract_unchanged_by_tolerant_read(c4_db):
         current = await _create(client, resident, headers)
         for fields in ({"situacao": "encerrada"}, {"tipo": " "}):
             response = await client.patch(BASE + current["id"], headers=headers, json=fields)
-            assert response.status_code == 422, (fields, response.text)
+            assert response.status_code == PATCH_SUBSTITUIDO, (fields, response.text)  # #339
     asyncio.run(_with_client(c4_db, scenario))
 
 

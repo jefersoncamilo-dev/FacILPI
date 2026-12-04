@@ -73,7 +73,8 @@ async def resumo(
 
     if "intercorrencias:ler" in chaves:
         resposta["intercorrencias_abertas"] = await _contar(
-            db, m.Intercorrencia, m.Intercorrencia.ilpi_id == ilpi, m.Intercorrencia.situacao == "aberta"
+            db, m.Intercorrencia, m.Intercorrencia.ilpi_id == ilpi, m.Intercorrencia.situacao == "aberta",
+            m.Intercorrencia.estornado_em.is_(None),  # #339
         )
 
     if "admissoes:ler" in chaves:
@@ -126,6 +127,8 @@ async def intercorrencias_semanais(
             m.Intercorrencia.ilpi_id == context.ilpi_id,
             m.Intercorrencia.ocorrido_em >= de,
             m.Intercorrencia.ocorrido_em < ate,
+            # #339: registro estornado nao e evento; o substituto conta no lugar dele.
+            m.Intercorrencia.estornado_em.is_(None),
         )
     )
     for ocorrido in ocorridos.scalars():

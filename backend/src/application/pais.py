@@ -173,7 +173,9 @@ async def _validate_origem(db, payload, plano, context):
     elif payload.origem == "intercorrencia":
         found = (await db.execute(select(m.Intercorrencia.id).where(
             m.Intercorrencia.id == ref, m.Intercorrencia.ilpi_id == context.ilpi_id,
-            m.Intercorrencia.residente_id == plano.residente_id))).scalar_one_or_none() is not None
+            m.Intercorrencia.residente_id == plano.residente_id,
+            # #339 (D5): estornada nao vira evidencia nova; vinculos antigos ficam.
+            m.Intercorrencia.estornado_em.is_(None)))).scalar_one_or_none() is not None
     if not found:
         _fail("Evidencia de origem nao encontrada no tenant/residente", 422)
 

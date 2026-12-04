@@ -660,6 +660,7 @@ async def meu_plantao(a_partir_de: AwareDatetime | None = None, ate: AwareDateti
     abertas = (await db.scalars(select(m.Intercorrencia).where(
         m.Intercorrencia.ilpi_id == context.ilpi_id,
         m.Intercorrencia.situacao == "aberta",
+        m.Intercorrencia.estornado_em.is_(None),  # #339
         m.Intercorrencia.residente_id.not_in(saidos),
         *([m.Intercorrencia.residente_id == residente_id] if residente_id is not None else []),
     ).order_by(m.Intercorrencia.ocorrido_em.desc(), m.Intercorrencia.id).limit(limit))).all()

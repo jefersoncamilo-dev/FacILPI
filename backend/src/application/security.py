@@ -210,6 +210,8 @@ _ILPI_ONLY_PERMISSIONS = frozenset(
         "intercorrencias:ler",
         "intercorrencias:criar",
         "intercorrencias:atualizar",
+        # 041 (#339, D4): estorno de intercorrencia, so Enfermagem e RT.
+        "intercorrencias:corrigir",
         "planos_cuidados:ler",
         "planos_cuidados:criar",
         "planos_cuidados:atualizar",

@@ -17,6 +17,7 @@ const SITUACAO_ATUAL: Record<NonNullable<ItemPassagem['situacao_atual']>, { rotu
   aberto: { rotulo: 'Ainda aberto', classe: 'border-alerta/30 bg-alerta-soft text-alerta-forte' },
   resolvido: { rotulo: 'Resolvido desde então', classe: 'border-brand/30 bg-accent text-primary' },
   residente_saiu: { rotulo: 'Residente saiu', classe: 'border-border bg-muted text-muted-foreground' },
+  estornado: { rotulo: 'Registro estornado', classe: 'border-border bg-muted text-muted-foreground' },
 }
 
 function Item({ item }: { item: ItemPassagem }) {

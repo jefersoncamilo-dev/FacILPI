@@ -164,6 +164,7 @@ async def meu_plantao(request: Request, db: AsyncSession = Depends(get_db), cont
         if "intercorrencias:ler" in chaves and escopo:
             for i in (await db.scalars(select(m.Intercorrencia).where(
                     m.Intercorrencia.ilpi_id == ilpi, m.Intercorrencia.situacao == "aberta",
+                    m.Intercorrencia.estornado_em.is_(None),  # #339
                     m.Intercorrencia.residente_id.in_(escopo)))).all():
                 if i.id not in ja_em_alerta:
                     motivos[i.residente_id].append(f"Intercorrência aberta: {i.tipo}")

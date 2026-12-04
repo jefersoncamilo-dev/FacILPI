@@ -224,7 +224,8 @@ def test_01_templates_e_baseline(s1_db):
         # -> 99 (alertas:assumir/026, #123) -> 101 (passagem_plantao:ler/registrar/027, #125)
         # -> 103 (residentes:registrar_saida/estornar_saida/030, #171)
         # -> +2 (avaliacoes:corrigir, sinais_vitais:corrigir/040, #339)
-        assert (await db.execute(select(m.Permissao.id))).scalars().all().__len__() == 125
+        # -> +1 (intercorrencias:corrigir/041, #339)
+        assert (await db.execute(select(m.Permissao.id))).scalars().all().__len__() == 126
         templates = (await db.execute(select(m.Perfil).where(
             m.Perfil.ilpi_id.is_(None), m.Perfil.chave.in_(
                 ["cuidador", "enfermagem", "medico", "responsavel_tecnico", "administrativo"])))).scalars().all()

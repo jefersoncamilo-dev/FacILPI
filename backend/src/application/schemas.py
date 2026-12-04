@@ -1031,17 +1031,14 @@ class SinalVitalEstornoResponse(BaseModel):
     substituto: Optional[SinalVitalResponse] = None
 
 # ---- Intercorrencia ----
-class IntercorrenciaCreate(BaseModel):
-    residente_id: str = Field(min_length=1, max_length=36)
+class IntercorrenciaDados(BaseModel):
     tipo: str = Field(min_length=1, max_length=100)
     gravidade: Literal["leve", "moderada", "grave"]
-    situacao: Literal["aberta"] = "aberta"
     sbar_situacao: Optional[str] = None
     sbar_contexto: Optional[str] = None
     sbar_avaliacao: Optional[str] = None
     sbar_recomendacao: Optional[str] = None
     providencia: Optional[str] = None
-    desfecho: None = None
     # B1: quando o evento realmente aconteceu. Opcional — omitido, o backend
     # assume o instante atual. `AwareDatetime` recusa datetime sem fuso (422),
     # mesmo contrato de ExecucaoCreate/C5Resultado. O limite de futuro e
@@ -1056,29 +1053,17 @@ class IntercorrenciaCreate(BaseModel):
         return value.strip()
 
 
-class IntercorrenciaUpdate(BaseModel):
-    tipo: Optional[str] = Field(default=None, min_length=1, max_length=100)
-    gravidade: Optional[Literal["leve", "moderada", "grave"]] = None
-    sbar_situacao: Optional[str] = None
-    sbar_contexto: Optional[str] = None
-    sbar_avaliacao: Optional[str] = None
-    sbar_recomendacao: Optional[str] = None
-    providencia: Optional[str] = None
+class IntercorrenciaCreate(IntercorrenciaDados):
+    residente_id: str = Field(min_length=1, max_length=36)
+    situacao: Literal["aberta"] = "aberta"
+    desfecho: None = None
 
-    @model_validator(mode="before")
-    @classmethod
-    def correcao_controlada(cls, data):
-        if isinstance(data, dict):
-            if {"residente_id", "situacao", "desfecho"} & data.keys():
-                raise ValueError("Residente imutavel; encerramento exige operacao explicita")
-            # Recusa explicita em vez de ignorar em silencio: o cliente saberia
-            # que a correcao nao aconteceu.
-            if "ocorrido_em" in data:
-                raise ValueError("Hora da ocorrencia nao e corrigivel neste contrato")
-            for key in ("tipo", "gravidade"):
-                if key in data and (data[key] is None or not str(data[key]).strip()):
-                    raise ValueError(f"{key} nao pode ser vazio")
-        return data
+
+class IntercorrenciaEstorno(EstornoClinico):
+    # #339 (D1 = b): intercorrencia nao e editada. O substituto e uma
+    # intercorrencia nova, aberta, do mesmo residente; sem hora informada, vale a
+    # do original (mesmo fato).
+    substituto: Optional[IntercorrenciaDados] = None
 
 
 class IntercorrenciaEncerrar(BaseModel):
@@ -1113,10 +1098,20 @@ class IntercorrenciaResponse(BaseModel):
     id: str
     responsavel: Optional[str] = None
     autor_id: Optional[str] = None
+    # #339: estorno com substituto (041); vazio enquanto o registro vale.
+    estornado_em: Optional[datetime] = None
+    estornado_por: Optional[str] = None
+    motivo_estorno: Optional[str] = None
+    substitui_id: Optional[str] = None
     # Timestamp tecnico de criacao do registro.
     data: Optional[datetime] = None
     class Config:
         from_attributes = True
+
+
+class IntercorrenciaEstornoResponse(BaseModel):
+    estornado: IntercorrenciaResponse
+    substituto: Optional[IntercorrenciaResponse] = None
 
 # ---- Documento (F5A-2C) ----
 # A3/Issue #45: `arquivo` saiu da superfície gravável. É chave relativa de

@@ -8,6 +8,7 @@ import { formatDateTime, mensagemDeErro } from '../services/api'
 import { getResidentesResumo, type ResidenteResumo } from '../services/plantao'
 import {
   INTERCORRENCIAS_LIMIT_PADRAO,
+  estornarIntercorrencia,
   getIntercorrencias,
   rotuloSituacao,
   rotuloTipo,
@@ -17,6 +18,7 @@ import {
 } from '../services/intercorrencias'
 import { RegistrarIntercorrenciaModal } from '../components/intercorrencias/RegistrarIntercorrenciaModal'
 import { Badge } from '../components/ui/feedback'
+import { AvisoEstornado, EstornarRegistro } from '../components/registro/EstornarRegistro'
 
 const TODOS = ''
 
@@ -68,6 +70,8 @@ export function Intercorrencias() {
     }
   }, [modalAberto, params, setParams])
   const [sucesso, setSucesso] = useState('')
+  // #339: id do card com o formulário de estorno aberto (um por vez).
+  const [estornando, setEstornando] = useState<string | null>(null)
   // O token não carrega permissões e nenhum endpoint expõe as chaves efetivas,
   // então a tela só descobre a incapacidade pela resposta do backend. Depois do
   // primeiro 403 a ação deixa de ser oferecida.
@@ -109,7 +113,8 @@ export function Intercorrencias() {
   }
 
   const residenteSelecionado = residentes.find(r => r.id === residenteId) ?? null
-  const abertas = registros.filter(r => r.situacao === 'aberta').length
+  // #339: estornada não vale como atual; o backend também a tira do plantão e dos alertas.
+  const abertas = registros.filter(r => r.situacao === 'aberta' && !r.estornado_em).length
 
   return (
     <div className="space-y-6">
@@ -217,13 +222,15 @@ export function Intercorrencias() {
             // Registro legado com situação fora do contrato: nunca aparece como
             // encerrado, nem conta como aberto (#110).
             const foraDoContrato = situacaoForaDoContrato(registro.situacao)
+            const estornada = Boolean(registro.estornado_em)
             return (
             <article
               key={registro.id}
               id={`intercorrencia-${registro.id}`}
               aria-current={registro.id === destacado ? 'true' : undefined}
               className={`card min-w-0 border-l-4 ${registro.id === destacado ? 'ring-2 ring-primary ' : ''}${
-                registro.situacao === 'aberta' ? 'border-l-warning' : foraDoContrato ? 'border-l-border' : 'border-l-success'
+                estornada ? 'border-l-border opacity-80'
+                  : registro.situacao === 'aberta' ? 'border-l-warning' : foraDoContrato ? 'border-l-border' : 'border-l-success'
               }`}
             >
               <div className="flex items-start justify-between gap-2">
@@ -272,6 +279,27 @@ export function Intercorrencias() {
                 <p className="mt-2 text-xs text-textMuted">
                   Registro antigo com situação fora do padrão atual: não entra no plantão nem nos alertas.
                 </p>
+              )}
+              {estornada ? (
+                <div className="mt-3">
+                  <AvisoEstornado estornadoEm={registro.estornado_em} motivo={registro.motivo_estorno} formatar={formatDateTime} />
+                </div>
+              ) : estornando === registro.id ? (
+                <div className="mt-3">
+                  <EstornarRegistro
+                    id={`intercorrencia-estorno-${registro.id}`}
+                    rotulo="a intercorrência"
+                    estornar={motivo => estornarIntercorrencia(registro.id, motivo)}
+                    aoEstornar={() => { setEstornando(null); setSucesso('Intercorrência estornada.'); carregar(residenteId) }}
+                    aoCancelar={() => setEstornando(null)}
+                  />
+                </div>
+              ) : pode('intercorrencias:corrigir') && (
+                // O backend continua a autoridade (403 sem a chave).
+                <button type="button" className="btn-secondary mt-3 text-sm"
+                  onClick={() => { setSucesso(''); setEstornando(registro.id) }}>
+                  Estornar
+                </button>
               )}
             </article>
             )

@@ -3,9 +3,8 @@ import { api } from './api'
 // Espelha IntercorrenciaCreate/IntercorrenciaResponse (backend/src/application/schemas.py:832-900)
 // e o roteador de backend/src/main.py:1209-1340.
 //
-// Contrato do módulo neste ciclo: apenas leitura e criação. Correção (PATCH) e
-// encerramento existem no backend mas ficam fora do B2 — o encerramento já é
-// feito pelo Meu Plantão e não deve ser duplicado aqui.
+// Contrato do módulo: leitura, criação e estorno (#339). Não há edição: o PATCH
+// responde 410. O encerramento é feito pelo Meu Plantão e não é duplicado aqui.
 //
 // Tenant (`ilpi_id`), autoria (`responsavel`), `situacao`, `desfecho` e o
 // timestamp técnico `data` são resolvidos pelo backend. O cliente nunca os envia.
@@ -56,6 +55,11 @@ export interface Intercorrencia {
   sbar_avaliacao?: string | null
   sbar_recomendacao?: string | null
   providencia?: string | null
+  /** #339: estorno. Registro estornado continua no histórico e não vale como atual. */
+  estornado_em?: string | null
+  estornado_por?: string | null
+  motivo_estorno?: string | null
+  substitui_id?: string | null
 }
 
 /**
@@ -93,6 +97,19 @@ export async function getIntercorrencias(
   params: IntercorrenciasConsultaParams = {},
 ): Promise<Intercorrencia[]> {
   const { data } = await api.get<Intercorrencia[]>('/intercorrencias/', { params })
+  return data
+}
+
+/**
+ * #339: intercorrência não é editada. O estorno marca o registro com o motivo e
+ * quem estornou (da sessão, no backend); exige `intercorrencias:corrigir`.
+ */
+export async function estornarIntercorrencia(
+  id: string,
+  motivo: string,
+): Promise<{ estornado: Intercorrencia; substituto: Intercorrencia | null }> {
+  const { data } = await api.post<{ estornado: Intercorrencia; substituto: Intercorrencia | null }>(
+    `/intercorrencias/${id}/estornar`, { motivo })
   return data
 }
 

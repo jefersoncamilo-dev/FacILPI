@@ -323,8 +323,10 @@ describe('Intercorrências — ocorrido_em', () => {
     respondeCom({ registros: [REGISTRO] })
     renderPagina()
     const cartao = await screen.findByRole('article')
-    expect(within(cartao).queryByRole('button')).toBeNull()
+    // #339: a única ação no card é estornar (não edita campo nenhum).
+    expect(within(cartao).getAllByRole('button').map(b => b.textContent)).toEqual(['Estornar'])
     expect(within(cartao).queryByRole('textbox')).toBeNull()
+    expect(cartao.querySelector('input[type="datetime-local"]')).toBeNull()
   })
 })
 
@@ -641,5 +643,43 @@ describe('Prontuário — registro no contexto do residente', () => {
     expect(screen.queryByRole('menuitem', { name: 'Intercorrência' })).toBeNull()
     // A capacidade de sinais vitais é independente e continua oferecida.
     expect(screen.getByRole('menuitem', { name: 'Sinais vitais' })).toBeTruthy()
+  })
+})
+
+describe('Intercorrências — estorno (#339)', () => {
+  it('37. estornar envia só o motivo, recarrega e mostra a marca no lugar da ação', async () => {
+    const user = userEvent.setup()
+    const estornado = { ...REGISTRO, estornado_em: '2026-09-16T09:00:00Z', estornado_por: 'u-1', motivo_estorno: 'Residente errado' }
+    let lista: unknown[] = [REGISTRO]
+    mockGet.mockImplementation((url: string) => {
+      if (url === '/intercorrencias/') return Promise.resolve({ data: lista } as any)
+      if (url === '/residentes/') return Promise.resolve({ data: RESIDENTES } as any)
+      throw new Error(`URL inesperada: ${url}`)
+    })
+    mockPost.mockImplementation(async () => { lista = [estornado]; return { data: { estornado, substituto: null } } as any })
+    renderPagina()
+
+    await user.click(await screen.findByRole('button', { name: 'Estornar' }))
+    const motivo = screen.getByLabelText('Motivo do estorno')
+    await user.type(motivo, '  Residente errado ')
+    await user.click(screen.getByRole('button', { name: /Estornar/ }))
+
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/intercorrencias/int-1/estornar', { motivo: 'Residente errado' }))
+    expect(await screen.findByText(/Motivo: Residente errado/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Estornar' })).not.toBeInTheDocument()
+    // Estornada não conta como aberta.
+    expect(screen.queryByText(/intercorrência aberta/)).not.toBeInTheDocument()
+    expect(mockPatch).not.toHaveBeenCalled()
+  })
+
+  it('38. motivo vazio não chama a API', async () => {
+    const user = userEvent.setup()
+    respondeCom({ registros: [REGISTRO] })
+    renderPagina()
+    await user.click(await screen.findByRole('button', { name: 'Estornar' }))
+    const form = screen.getByLabelText('Motivo do estorno').closest('form')!
+    expect(within(form).getByRole('button', { name: /Estornar/ })).toBeDisabled()
+    fireEvent.submit(form)
+    expect(mockPost).not.toHaveBeenCalled()
   })
 })

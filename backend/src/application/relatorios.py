@@ -70,7 +70,8 @@ async def resumo(
         corpo.intercorrencias_por_gravidade = _contagens((await db.execute(
             select(m.Intercorrencia.gravidade, func.count())
             .where(m.Intercorrencia.ilpi_id == context.ilpi_id,
-                   m.Intercorrencia.ocorrido_em >= inicio, m.Intercorrencia.ocorrido_em < fim)
+                   m.Intercorrencia.ocorrido_em >= inicio, m.Intercorrencia.ocorrido_em < fim,
+                   m.Intercorrencia.estornado_em.is_(None))  # #339
             .group_by(m.Intercorrencia.gravidade).order_by(m.Intercorrencia.gravidade)
         )).all())
     if "administracoes:ler" in chaves:
