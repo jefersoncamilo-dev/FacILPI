@@ -222,6 +222,30 @@ def _event(
     }
 
 
+async def _substituidos_por(db, model, tenant, residente_id, ids):
+    """#339: id do substituto de cada registro estornado da pagina (avaliacao, sinal vital).
+
+    So registro estornado tem substituto: sem estornado na pagina, nao consulta.
+    """
+    if not ids:
+        return {}
+    succ = (await db.execute(select(model.id, model.substitui_id).where(
+        model.ilpi_id == tenant, model.residente_id == residente_id, model.substitui_id.in_(ids),
+    ))).all()
+    return {x.substitui_id: x.id for x in succ}
+
+
+def _marcas_estorno(r, substituido_por_map):
+    return dict(
+        estornado=r.estornado_em is not None,
+        motivo_estorno=r.motivo_estorno,
+        substituto=r.substitui_id is not None,
+        substitui_id=r.substitui_id,
+        substituido=r.id in substituido_por_map,
+        substituido_por=substituido_por_map.get(r.id),
+    )
+
+
 def _apply_keyset(q, ocorr_col, reg_col, id_col, origem_const, tipo_const, cursor_tuple, limit):
     if cursor_tuple is not None:
         q = q.where(_keyset_predicate(ocorr_col, reg_col, id_col, origem_const, tipo_const, cursor_tuple))
@@ -308,6 +332,7 @@ async def get_prontuario(
             q = q.where(or_(m.Avaliacao.tipo == situacao, m.Avaliacao.classificacao == situacao))
         q = _apply_keyset(q, data_col, data_col, m.Avaliacao.id, "avaliacao", "avaliacao", cursor_tuple, limit)
         rows = (await db.execute(q)).scalars().all()
+        substituido_por_map = await _substituidos_por(db, m.Avaliacao, tenant, residente_id, [r.id for r in rows if r.estornado_em is not None])
         for r in rows:
             ocorr = _utc(r.data) or DATA_AUSENTE
             events.append(_event(
@@ -322,6 +347,7 @@ async def get_prontuario(
                 autor_texto=r.profissional,
                 resumo=f"Avaliacao {r.tipo}" + (f" - {r.classificacao}" if r.classificacao else ""),
                 situacao=r.classificacao or r.tipo,
+                **_marcas_estorno(r, substituido_por_map),
             ))
 
     # Grau dependencia
@@ -367,6 +393,7 @@ async def get_prontuario(
             q = q.where(m.SinalVital.id == "__none__")
         q = _apply_keyset(q, data_col, data_col, m.SinalVital.id, "sinal_vital", "sinal_vital", cursor_tuple, limit)
         rows = (await db.execute(q)).scalars().all()
+        substituido_por_map = await _substituidos_por(db, m.SinalVital, tenant, residente_id, [r.id for r in rows if r.estornado_em is not None])
         for r in rows:
             ocorr = _utc(r.data) or DATA_AUSENTE
             parts = []
@@ -387,6 +414,7 @@ async def get_prontuario(
                 autor_texto=r.profissional,
                 resumo=resumo,
                 situacao=None,
+                **_marcas_estorno(r, substituido_por_map),
             ))
 
     # Intercorrencias

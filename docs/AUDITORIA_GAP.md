@@ -87,7 +87,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | Checagem por QR | — | ❌ | Depende do offline. |
 | Justificativa de recusa/omissão | Obrigatória | ✅ | — |
 | Justificativa de atraso | Atraso não persistido | ⚠️ 🔒 | Janela configurável e visível. |
-| Imutabilidade e errata | Estorno + substituto; versionamento | ⚠️ | `PUT /avaliacoes` e `PATCH /intercorrencias` sobrescrevem; sinais vitais sem estorno. |
+| Imutabilidade e errata | Estorno + substituto em doses, avaliações e sinais vitais (#339, migration 040); versionamento | ⚠️ | `PATCH /intercorrencias` ainda sobrescreve (#339, PR B). |
 
 ### 5. Farmácia, estoque e faturamento
 
@@ -114,7 +114,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | # | Risco | Gravidade | Situação |
 |---|---|---|---|
 | 1 | Cadastros sem auditoria: POST/PUT de residentes, familiares e documentos sem trilha | Alto | ✅ Resolvido (#337): `make_crud_router` grava antes/depois, autor e tenant da sessão. |
-| 2 | Registro clínico sobrescrito: `PUT /avaliacoes/{id}` e `PATCH /intercorrencias/{id}` | Alto | Aberto: segunda Issue da Sprint 0. |
+| 2 | Registro clínico sobrescrito: `PUT /avaliacoes/{id}` e `PATCH /intercorrencias/{id}` | Alto | Parcial (#339): avaliação e sinal vital corrigem por estorno + substituto e o PUT responde 410; falta intercorrência (PR B). |
 | 3 | `auditoria` sem proteção no banco | Alto | ✅ Resolvido (#337): migration 039 bloqueia UPDATE, DELETE, TRUNCATE e substituição. |
 | 4 | Alergia nunca confrontada com a prescrição; sem SOS | Médio | Aberto: Sprint 1. |
 | 5 | Escore das escalas digitado pelo cliente | Médio | Aberto: Sprint 2. |
@@ -126,7 +126,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 
 | Sprint | Objetivo | Situação |
 |---|---|---|
-| 0 | Integridade e trilha LGPD | Em andamento: #337 (cadastro + 039); falta estorno/adendo e auditoria de leitura. |
+| 0 | Integridade e trilha LGPD | Em andamento: #337 (cadastro + 039); #339 PR A (estorno de avaliação e sinal vital, 040); falta intercorrência e auditoria de leitura (#339 PR B). |
 | 1 | Segurança medicamentosa | Não iniciada |
 | 2 | Escalas com escore automático | Não iniciada |
 | 3 | Dimensionamento RDC 502 e leitos | Não iniciada |

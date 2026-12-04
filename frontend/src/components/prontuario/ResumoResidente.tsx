@@ -123,7 +123,7 @@ function CardPrescricoes({ residenteId }: { residenteId: string }) {
 
 function CardSinais({ residenteId }: { residenteId: string }) {
   // O backend ordena por data decrescente: o primeiro é a última aferição.
-  const fonte = useFonte<SinalVital[]>('sinais_vitais:ler', '/sinais-vitais/', { residente_id: residenteId, limit: 1 }, `sv:${residenteId}`)
+  const fonte = useFonte<SinalVital[]>('sinais_vitais:ler', '/sinais-vitais/', { residente_id: residenteId, limit: 1, vigentes: true }, `sv:${residenteId}`)
   if (!fonte) return null
   return (
     <Card titulo="Última aferição">

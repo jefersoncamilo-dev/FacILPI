@@ -8,11 +8,15 @@ import { formatDateTime, mensagemDeErro } from '../services/api'
 import { getResidentesResumo, type ResidenteResumo } from '../services/plantao'
 import {
   SINAIS_VITAIS_LIMIT_PADRAO,
+  estornarSinalVital,
   getSinaisVitais,
   sinaisMedidos,
   type SinalVital,
 } from '../services/sinaisVitais'
 import { RegistrarSinalVitalModal } from '../components/sinaisVitais/RegistrarSinalVitalModal'
+import { AvisoEstornado, EstornarRegistro } from '../components/registro/EstornarRegistro'
+import { Badge } from '../components/ui/feedback'
+import { Button } from '../components/ui/button'
 import { PaginaModulo, type LinkVerTambem } from '../components/modulo/PaginaModulo'
 import { AbasModulo, idAba, idPainel } from '../components/modulo/AbasModulo'
 import { BarraFiltros } from '../components/modulo/BarraFiltros'
@@ -66,6 +70,8 @@ export function SinaisVitais() {
     }
   }, [modalAberto, params, setParams])
   const [sucesso, setSucesso] = useState('')
+  // #339: id da aferição com o formulário de estorno aberto.
+  const [estornandoId, setEstornandoId] = useState<string | null>(null)
   // O token não carrega permissões, então a tela só descobre a incapacidade
   // pela resposta do backend. Depois do primeiro 403 a ação deixa de ser
   // oferecida, em vez de repetir uma recusa previsível.
@@ -211,7 +217,8 @@ export function SinaisVitais() {
       ) : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {visiveis.map(registro => (
-            <article key={registro.id} className="card min-w-0">
+            <article key={registro.id} className={`card min-w-0${registro.estornado_em ? ' opacity-80' : ''}`}>
+              {registro.estornado_em && <Badge variant="danger" className="mb-2">Estornada</Badge>}
               <LinkResidente
                 id={registro.residente_id}
                 nome={nomes[registro.residente_id]}
@@ -229,6 +236,22 @@ export function SinaisVitais() {
                 <p className="mt-3 text-sm text-textMuted wrap-break-word">{registro.observacao}</p>
               )}
               <p className="mt-3 text-xs text-textMuted">Registrado por {registro.profissional || '—'}</p>
+              {registro.estornado_em ? (
+                <div className="mt-3"><AvisoEstornado estornadoEm={registro.estornado_em} motivo={registro.motivo_estorno} formatar={formatDateTime} /></div>
+              ) : pode('sinais_vitais:corrigir') && (
+                estornandoId === registro.id ? (
+                  <div className="mt-3">
+                    <EstornarRegistro id={`estorno-sv-${registro.id}`} rotulo="a aferição"
+                      estornar={motivo => estornarSinalVital(registro.id, motivo)}
+                      aoEstornar={() => { setEstornandoId(null); setSucesso('Aferição estornada. Ela continua no histórico.'); carregar(residenteId) }}
+                      aoCancelar={() => setEstornandoId(null)} />
+                  </div>
+                ) : (
+                  <Button variant="outline" size="sm" className="mt-3 h-10" onClick={() => { setSucesso(''); setEstornandoId(registro.id) }}>
+                    Estornar
+                  </Button>
+                )
+              )}
             </article>
           ))}
         </div>

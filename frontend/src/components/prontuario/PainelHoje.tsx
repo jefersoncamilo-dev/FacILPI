@@ -52,7 +52,7 @@ export function PainelHoje({ residenteId, pode, versao = 0 }: { residenteId: str
     }
     if (podeSinais) {
       setUltimo({ status: 'carregando' })
-      getSinaisVitais({ residente_id: residenteId })
+      getSinaisVitais({ residente_id: residenteId, vigentes: true })
         .then(d => {
           const recente = [...(d || [])].filter(r => r.data).sort((a, b) => new Date(b.data!).getTime() - new Date(a.data!).getTime())[0] ?? null
           setUltimo({ status: 'ok', dados: recente })

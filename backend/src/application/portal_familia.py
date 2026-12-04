@@ -328,6 +328,7 @@ async def resumo_do_familiar(request: Request, db: AsyncSession = Depends(get_db
         resposta.peso = [PontoPeso(data=_aware(d), peso=p) for d, p in (await db.execute(
             select(m.SinalVital.data, m.SinalVital.peso).where(
                 m.SinalVital.ilpi_id == iid, m.SinalVital.residente_id == rid, m.SinalVital.peso.is_not(None),
+                m.SinalVital.estornado_em.is_(None),
                 m.SinalVital.data >= desde).order_by(m.SinalVital.data))).all()]
     if "agenda" in ver:
         eventos = (await db.scalars(select(m.AgendaEvento).where(

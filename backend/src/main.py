@@ -1074,51 +1074,93 @@ async def get_avaliacao(
     return obj
 
 
-@avaliacoes_router.put("/{avaliacao_id}", response_model=s.AvaliacaoResponse)
-async def update_avaliacao(
-    avaliacao_id: str,
-    payload: s.AvaliacaoUpdate,
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-    context: SecurityContext = Depends(require_permission("avaliacoes:atualizar")),
-):
-    result = await db.execute(
-        select(m.Avaliacao).where(
-            m.Avaliacao.id == avaliacao_id,
-            m.Avaliacao.ilpi_id == context.ilpi_id,
-        )
-    )
-    obj = result.scalar_one_or_none()
-    if not obj:
+REGISTRO_JA_ESTORNADO = "REGISTRO_JA_ESTORNADO"
+ROTA_SUBSTITUIDA_POR_ESTORNO = "ROTA_SUBSTITUIDA_POR_ESTORNO"
+
+
+def _dados_estorno(obj) -> dict:
+    return {"estornado_em": obj.estornado_em, "estornado_por": obj.estornado_por, "motivo_estorno": obj.motivo_estorno}
+
+
+async def _estornar_registro_clinico(db: AsyncSession, model, registro_id: str, payload, request: Request,
+                                     context: SecurityContext):
+    """#339: estorno com substituto opcional (contrato de administracoes, #11).
+
+    O original nunca muda de conteudo: ganha so quando, quem e por que foi
+    estornado. O substituto e um registro novo, do mesmo residente e da ILPI da
+    sessao, com autor da sessao e ``substitui_id`` apontando para o original.
+    """
+    tabela = model.__tablename__
+    obj = (await db.execute(select(model).where(
+        model.id == registro_id, model.ilpi_id == context.ilpi_id,
+    ))).scalar_one_or_none()
+    if obj is None:
         raise HTTPException(status_code=404, detail={"code": RESOURCE_NOT_FOUND, "message": "Recurso não encontrado"})
-    data = payload.model_dump(exclude_unset=True)
-    data.pop("residente_id", None)
-    data.pop("ilpi_id", None)
-    data.pop("profissional", None)
-    # P1-2: a edição sobrescreve o registro; o valor anterior de cada campo
-    # alterado fica na auditoria para o histórico clínico não se perder.
-    anteriores = {}
-    for k, v in data.items():
-        if isinstance(v, str):
-            v = v.strip()
-            if v == "":
-                continue
-        anteriores[k] = getattr(obj, k)
-        setattr(obj, k, v)
-    add_audit(
-        db,
-        acao="avaliacoes.atualizar",
-        entidade="avaliacoes",
-        registro_id=obj.id,
-        usuario_id=context.user.id,
-        ilpi_id=context.ilpi_id,
-        valores_anteriores=anteriores,
-        valores_posteriores=data,
-        request=request,
+    conflito = HTTPException(status_code=409, detail={"code": REGISTRO_JA_ESTORNADO, "message": "Registro já estornado"})
+    if obj.estornado_em is not None:
+        raise conflito
+    agora = datetime.now(timezone.utc)
+    # UPDATE condicional: dois estornos simultaneos nao passam ambos.
+    marcado = await db.execute(
+        update(model)
+        .where(model.id == obj.id, model.ilpi_id == context.ilpi_id, model.estornado_em.is_(None))
+        .values(estornado_em=agora, estornado_por=context.user.id, motivo_estorno=payload.motivo)
+        .execution_options(synchronize_session=False)
     )
+    if marcado.rowcount != 1:
+        await db.rollback()
+        raise conflito
+    await db.refresh(obj)
+    add_audit(db, acao=f"{tabela}.estornar", entidade=tabela, registro_id=obj.id,
+              usuario_id=context.user.id, ilpi_id=context.ilpi_id,
+              valores_anteriores={"estornado_em": None}, valores_posteriores=_dados_estorno(obj), request=request)
+    substituto = None
+    if payload.substituto is not None:
+        data = payload.substituto.model_dump(exclude_unset=True)
+        for k, v in list(data.items()):
+            if isinstance(v, str):
+                data[k] = v.strip()
+        if data.get("data") is None:
+            # Correcao do mesmo fato: sem data informada, vale a do original.
+            data["data"] = obj.data
+        data.update(
+            residente_id=obj.residente_id, ilpi_id=context.ilpi_id, substitui_id=obj.id,
+            profissional=await _resolve_profissional(db, context), autor_id=context.user.id,
+        )
+        substituto = model(**data)
+        db.add(substituto)
+        await db.flush()
+        add_audit(db, acao=f"{tabela}.criar", entidade=tabela, registro_id=substituto.id,
+                  usuario_id=context.user.id, ilpi_id=context.ilpi_id,
+                  valores_posteriores={"residente_id": obj.residente_id, "substitui_id": obj.id}, request=request)
     await db.commit()
     await db.refresh(obj)
-    return obj
+    if substituto is not None:
+        await db.refresh(substituto)
+    return {"estornado": obj, "substituto": substituto}
+
+
+@avaliacoes_router.put("/{avaliacao_id}")
+async def update_avaliacao(
+    avaliacao_id: str,
+    context: SecurityContext = Depends(require_permission("avaliacoes:atualizar")),
+):
+    # #339: avaliacao nao e sobrescrita. A correcao e o estorno com substituto.
+    raise HTTPException(status_code=410, detail={
+        "code": ROTA_SUBSTITUIDA_POR_ESTORNO,
+        "message": "Avaliação não é editada: use POST /avaliacoes/{id}/estornar com o motivo e a avaliação corrigida.",
+    })
+
+
+@avaliacoes_router.post("/{avaliacao_id}/estornar", response_model=s.AvaliacaoEstornoResponse)
+async def estornar_avaliacao(
+    avaliacao_id: str,
+    payload: s.AvaliacaoEstorno,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    context: SecurityContext = Depends(require_permission("avaliacoes:corrigir")),
+):
+    return await _estornar_registro_clinico(db, m.Avaliacao, avaliacao_id, payload, request, context)
 
 
 # ===== Graus de Dependencia (F5A-3A2: fonte única oficial) =====
@@ -1211,6 +1253,9 @@ async def confirm_grau(
         ).scalar_one_or_none()
         if avaliacao is None:
             raise HTTPException(status_code=404, detail={"code": RESOURCE_NOT_FOUND, "message": "Recurso não encontrado"})
+        if avaliacao.estornado_em is not None:
+            # #339 (D5): avaliacao estornada nao origina grau novo.
+            raise HTTPException(status_code=422, detail={"code": REGISTRO_JA_ESTORNADO, "message": "Avaliação estornada não pode originar grau"})
         sugestao = avaliacao.classificacao
     obj = m.GrauDependencia(
         ilpi_id=context.ilpi_id,
@@ -1338,12 +1383,16 @@ async def _ensure_sinal_parent(db: AsyncSession, residente_id: str, context: Sec
 @sinais_router.get("/", response_model=list[s.SinalVitalResponse])
 async def list_sinais_vitais(
     residente_id: str | None = None,
+    vigentes: bool = Query(False),
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("sinais_vitais:ler")),
 ):
     query = select(m.SinalVital).where(m.SinalVital.ilpi_id == context.ilpi_id)
+    if vigentes:
+        # #339: ultima afericao, graficos e painel ignoram afericao estornada.
+        query = query.where(m.SinalVital.estornado_em.is_(None))
     if residente_id is not None:
         await _ensure_sinal_parent(db, residente_id, context)
         query = query.where(m.SinalVital.residente_id == residente_id)
@@ -1410,6 +1459,17 @@ async def get_sinal_vital(
     if not obj:
         raise HTTPException(status_code=404, detail={"code": RESOURCE_NOT_FOUND, "message": "Recurso não encontrado"})
     return obj
+
+
+@sinais_router.post("/{sinal_id}/estornar", response_model=s.SinalVitalEstornoResponse)
+async def estornar_sinal_vital(
+    sinal_id: str,
+    payload: s.SinalVitalEstorno,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    context: SecurityContext = Depends(require_permission("sinais_vitais:corrigir")),
+):
+    return await _estornar_registro_clinico(db, m.SinalVital, sinal_id, payload, request, context)
 
 
 intercorrencias_router = APIRouter(prefix="/intercorrencias", tags=["intercorrencias"])

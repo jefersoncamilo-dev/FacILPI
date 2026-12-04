@@ -161,7 +161,9 @@ async def _validate_origem(db, payload, plano, context):
     if payload.origem == "avaliacao":
         found = (await db.execute(select(m.Avaliacao.id).where(
             m.Avaliacao.id == ref, m.Avaliacao.ilpi_id == context.ilpi_id,
-            m.Avaliacao.residente_id == plano.residente_id))).scalar_one_or_none() is not None
+            m.Avaliacao.residente_id == plano.residente_id,
+            # #339 (D5): avaliacao estornada nao vira evidencia nova; vinculos antigos ficam.
+            m.Avaliacao.estornado_em.is_(None)))).scalar_one_or_none() is not None
     elif payload.origem == "grau_dependencia":
         # Fonte oficial: graus_dependencia ativo (nunca Residente.grau_dependencia).
         found = (await db.execute(select(m.GrauDependencia.id).where(

@@ -182,6 +182,8 @@ async def _pendencias(db, obj, context, lock=False):
                                "referencia_id": doc.id, "motivo": "documento_nao_validado"})
     query = select(m.Avaliacao).where(
         m.Avaliacao.residente_id == obj.residente_id, m.Avaliacao.ilpi_id == context.ilpi_id,
+        # #339: avaliacao estornada nao cumpre requisito de admissao.
+        m.Avaliacao.estornado_em.is_(None),
     ).order_by(m.Avaliacao.id)
     avaliacoes = (await db.scalars(query.with_for_update() if lock else query)).all()
     requisitos = []

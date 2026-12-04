@@ -507,3 +507,31 @@ describe('SinaisVitais — atalho do Início (UX-11 / #101)', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
+
+describe('SinaisVitais — estorno (#339)', () => {
+  it('estorna com motivo e recarrega; estornada mostra a marca e não oferece nova ação', async () => {
+    const user = userEvent.setup()
+    respondeCom({ registros: [REGISTRO, { ...REGISTRO, id: 'sv-2', estornado_em: '2026-09-16T12:00:00Z', motivo_estorno: 'Residente errado' }] })
+    mockPost.mockResolvedValue({ data: {} } as any)
+    renderPagina()
+
+    // Só a aferição vigente oferece Estornar.
+    const botoes = await screen.findAllByRole('button', { name: 'Estornar' })
+    expect(botoes).toHaveLength(1)
+    expect(screen.getByText(/Motivo: Residente errado/)).toBeInTheDocument()
+
+    await user.click(botoes[0])
+    const confirmar = screen.getByRole('button', { name: 'Estornar' })
+    expect(confirmar).toBeDisabled()
+    await user.type(screen.getByLabelText('Motivo do estorno'), '  Termômetro errado ')
+    const antes = chamadasDaLista().length
+    await user.click(confirmar)
+
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/sinais-vitais/sv-1/estornar', { motivo: 'Termômetro errado' }))
+    expect(await screen.findByText('Aferição estornada. Ela continua no histórico.')).toBeInTheDocument()
+    expect(chamadasDaLista().length).toBeGreaterThan(antes)
+    // Nunca edita nem apaga.
+    expect(mockPut).not.toHaveBeenCalled()
+    expect(mockDelete).not.toHaveBeenCalled()
+  })
+})

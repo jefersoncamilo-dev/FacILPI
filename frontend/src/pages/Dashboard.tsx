@@ -729,7 +729,7 @@ function AtividadeRecente({ nomes }: { nomes: Map<string, string> }) {
     const desde = Date.now() - JANELA_ATIVIDADE_H * HORA
     const quando = (iso?: string | null) => (iso ? Date.parse(iso) : NaN)
     Promise.allSettled([
-      podeSinais ? getSinaisVitais({ limit: 30 }) : Promise.resolve([] as SinalVital[]),
+      podeSinais ? getSinaisVitais({ limit: 30, vigentes: true }) : Promise.resolve([] as SinalVital[]),
       podeIntercorrencias ? getIntercorrencias({ limit: 30 }) : Promise.resolve([] as Intercorrencia[]),
     ]).then(([sinais, intercorrencias]) => {
       if (!vigente) return

@@ -335,6 +335,11 @@ class Avaliacao(Base):
             ["residentes.id", "residentes.instituicao_id"],
             name="fk_avaliacoes_residente_ilpi",
         ),
+        # 040 (#339): estorno + substituto, no contrato de administracoes.
+        UniqueConstraint("id", "ilpi_id", "residente_id", name="uq_avaliacoes_cadeia"),
+        ForeignKeyConstraint(["substitui_id", "ilpi_id", "residente_id"], ["avaliacoes.id", "avaliacoes.ilpi_id", "avaliacoes.residente_id"], name="fk_avaliacoes_substitui", ondelete="RESTRICT"),
+        CheckConstraint("(estornado_em IS NULL AND estornado_por IS NULL AND motivo_estorno IS NULL) OR (estornado_em IS NOT NULL AND estornado_por IS NOT NULL AND motivo_estorno IS NOT NULL AND length(trim(motivo_estorno)) > 0)", name="ck_avaliacoes_estorno"),
+        Index("uq_avaliacoes_substitui", "substitui_id", unique=True, sqlite_where=sa.text("substitui_id IS NOT NULL"), postgresql_where=sa.text("substitui_id IS NOT NULL")),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
     residente_id: Mapped[str] = mapped_column(String(36), ForeignKey("residentes.id"), nullable=False, index=True)
@@ -350,6 +355,10 @@ class Avaliacao(Base):
     data: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now())
     validade: Mapped[date] = mapped_column(Date, nullable=True)
     observacoes: Mapped[str] = mapped_column(Text, nullable=True)
+    estornado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
+    estornado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    motivo_estorno: Mapped[str] = mapped_column(Text, nullable=True)
+    substitui_id: Mapped[str] = mapped_column(String(36), nullable=True)
 
 
 class GrauDependencia(Base):
@@ -883,6 +892,11 @@ class SinalVital(Base):
             ["residentes.id", "residentes.instituicao_id"],
             name="fk_sinais_residente_ilpi",
         ),
+        # 040 (#339): estorno + substituto, no contrato de administracoes.
+        UniqueConstraint("id", "ilpi_id", "residente_id", name="uq_sinais_vitais_cadeia"),
+        ForeignKeyConstraint(["substitui_id", "ilpi_id", "residente_id"], ["sinais_vitais.id", "sinais_vitais.ilpi_id", "sinais_vitais.residente_id"], name="fk_sinais_vitais_substitui", ondelete="RESTRICT"),
+        CheckConstraint("(estornado_em IS NULL AND estornado_por IS NULL AND motivo_estorno IS NULL) OR (estornado_em IS NOT NULL AND estornado_por IS NOT NULL AND motivo_estorno IS NOT NULL AND length(trim(motivo_estorno)) > 0)", name="ck_sinais_vitais_estorno"),
+        Index("uq_sinais_vitais_substitui", "substitui_id", unique=True, sqlite_where=sa.text("substitui_id IS NOT NULL"), postgresql_where=sa.text("substitui_id IS NOT NULL")),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
     residente_id: Mapped[str] = mapped_column(String(36), ForeignKey("residentes.id"), nullable=False, index=True)
@@ -900,6 +914,10 @@ class SinalVital(Base):
     autor_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True, index=True)
     data: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now())
     observacao: Mapped[str] = mapped_column(Text, nullable=True)
+    estornado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
+    estornado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    motivo_estorno: Mapped[str] = mapped_column(Text, nullable=True)
+    substitui_id: Mapped[str] = mapped_column(String(36), nullable=True)
 
 
 class Intercorrencia(Base):
