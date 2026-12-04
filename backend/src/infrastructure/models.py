@@ -930,6 +930,11 @@ class Intercorrencia(Base):
             ["residentes.id", "residentes.instituicao_id"],
             name="fk_intercorrencias_residente_ilpi",
         ),
+        # 041 (#339, D1 = b): estorno + substituto, no contrato de administracoes.
+        UniqueConstraint("id", "ilpi_id", "residente_id", name="uq_intercorrencias_cadeia"),
+        ForeignKeyConstraint(["substitui_id", "ilpi_id", "residente_id"], ["intercorrencias.id", "intercorrencias.ilpi_id", "intercorrencias.residente_id"], name="fk_intercorrencias_substitui", ondelete="RESTRICT"),
+        CheckConstraint("(estornado_em IS NULL AND estornado_por IS NULL AND motivo_estorno IS NULL) OR (estornado_em IS NOT NULL AND estornado_por IS NOT NULL AND motivo_estorno IS NOT NULL AND length(trim(motivo_estorno)) > 0)", name="ck_intercorrencias_estorno"),
+        Index("uq_intercorrencias_substitui", "substitui_id", unique=True, sqlite_where=sa.text("substitui_id IS NOT NULL"), postgresql_where=sa.text("substitui_id IS NOT NULL")),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
     residente_id: Mapped[str] = mapped_column(String(36), ForeignKey("residentes.id"), nullable=False, index=True)
@@ -951,6 +956,10 @@ class Intercorrencia(Base):
     # `data` nao foi renomeada para `registrado_em` neste BUILD.
     ocorrido_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=False)
     data: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now())
+    estornado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
+    estornado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    motivo_estorno: Mapped[str] = mapped_column(Text, nullable=True)
+    substitui_id: Mapped[str] = mapped_column(String(36), nullable=True)
 
 
 class Alerta(Base):

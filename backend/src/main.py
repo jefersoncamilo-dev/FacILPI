@@ -1082,8 +1082,16 @@ def _dados_estorno(obj) -> dict:
     return {"estornado_em": obj.estornado_em, "estornado_por": obj.estornado_por, "motivo_estorno": obj.motivo_estorno}
 
 
+async def _substituto_com_data_do_fato(db, data: dict, original, context, agora) -> dict:
+    # Avaliacao e sinal vital: `data` e a hora do fato; sem data informada, vale a do original.
+    if data.get("data") is None:
+        data["data"] = original.data
+    data["profissional"] = await _resolve_profissional(db, context)
+    return data
+
+
 async def _estornar_registro_clinico(db: AsyncSession, model, registro_id: str, payload, request: Request,
-                                     context: SecurityContext):
+                                     context: SecurityContext, preparar=_substituto_com_data_do_fato):
     """#339: estorno com substituto opcional (contrato de administracoes, #11).
 
     O original nunca muda de conteudo: ganha so quando, quem e por que foi
@@ -1100,6 +1108,15 @@ async def _estornar_registro_clinico(db: AsyncSession, model, registro_id: str, 
     if obj.estornado_em is not None:
         raise conflito
     agora = datetime.now(timezone.utc)
+    dados_substituto = None
+    if payload.substituto is not None:
+        # Validado antes de marcar o estorno: substituto recusado nao deixa estorno pela metade.
+        dados_substituto = payload.substituto.model_dump(exclude_unset=True)
+        for k, v in list(dados_substituto.items()):
+            if isinstance(v, str):
+                dados_substituto[k] = v.strip()
+        # Correcao do mesmo fato: cada modelo decide a hora e o campo de nome.
+        dados_substituto = await preparar(db, dados_substituto, obj, context, agora)
     # UPDATE condicional: dois estornos simultaneos nao passam ambos.
     marcado = await db.execute(
         update(model)
@@ -1115,17 +1132,10 @@ async def _estornar_registro_clinico(db: AsyncSession, model, registro_id: str, 
               usuario_id=context.user.id, ilpi_id=context.ilpi_id,
               valores_anteriores={"estornado_em": None}, valores_posteriores=_dados_estorno(obj), request=request)
     substituto = None
-    if payload.substituto is not None:
-        data = payload.substituto.model_dump(exclude_unset=True)
-        for k, v in list(data.items()):
-            if isinstance(v, str):
-                data[k] = v.strip()
-        if data.get("data") is None:
-            # Correcao do mesmo fato: sem data informada, vale a do original.
-            data["data"] = obj.data
+    if dados_substituto is not None:
+        data = dados_substituto
         data.update(
-            residente_id=obj.residente_id, ilpi_id=context.ilpi_id, substitui_id=obj.id,
-            profissional=await _resolve_profissional(db, context), autor_id=context.user.id,
+            residente_id=obj.residente_id, ilpi_id=context.ilpi_id, substitui_id=obj.id, autor_id=context.user.id,
         )
         substituto = model(**data)
         db.add(substituto)
@@ -1565,6 +1575,9 @@ async def get_intercorrencia(
 
 async def _change_intercorrencia(db, context, intercorrencia_id, changes, action, request):
     obj = await get_intercorrencia(intercorrencia_id, db, context)
+    if obj.estornado_em is not None:
+        # #339: intercorrencia estornada nao vale mais; nao se encerra o que foi corrigido.
+        raise HTTPException(status_code=409, detail={"code": REGISTRO_JA_ESTORNADO, "message": "Intercorrencia estornada"})
     if obj.situacao != "aberta":
         raise HTTPException(status_code=409, detail={"code": "INTERCORRENCIA_NAO_ABERTA", "message": "Intercorrencia nao esta aberta"})
     if not changes:
@@ -1576,6 +1589,7 @@ async def _change_intercorrencia(db, context, intercorrencia_id, changes, action
         m.Intercorrencia.id == obj.id,
         m.Intercorrencia.ilpi_id == context.ilpi_id,
         m.Intercorrencia.situacao == "aberta",
+        m.Intercorrencia.estornado_em.is_(None),
         *(getattr(m.Intercorrencia, key) == value for key, value in before.items()),
     ).values(**changes).execution_options(synchronize_session=False)
     try:
@@ -1596,18 +1610,41 @@ async def _change_intercorrencia(db, context, intercorrencia_id, changes, action
     return obj
 
 
-@intercorrencias_router.patch("/{intercorrencia_id}", response_model=s.IntercorrenciaResponse)
+@intercorrencias_router.patch("/{intercorrencia_id}")
 async def correct_intercorrencia(
     intercorrencia_id: str,
-    payload: s.IntercorrenciaUpdate,
-    request: Request,
-    db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("intercorrencias:atualizar")),
 ):
-    changes = payload.model_dump(exclude_unset=True)
-    if "tipo" in changes:
-        changes["tipo"] = changes["tipo"].strip()
-    return await _change_intercorrencia(db, context, intercorrencia_id, changes, "intercorrencias.corrigir", request)
+    # #339 (D1 = b): intercorrencia nao e sobrescrita. A correcao e o estorno com
+    # substituto; o original continua no historico com quem estornou e o motivo.
+    raise HTTPException(status_code=410, detail={
+        "code": ROTA_SUBSTITUIDA_POR_ESTORNO,
+        "message": "Intercorrência não é editada: use POST /intercorrencias/{id}/estornar com o motivo e a intercorrência corrigida.",
+    })
+
+
+async def _substituto_de_intercorrencia(db, data: dict, original, context, agora) -> dict:
+    # `ocorrido_em` e a hora do fato (sem hora informada, vale a do original) e
+    # `data` e quando o registro foi feito. O substituto nasce aberto.
+    ocorrido = data.get("ocorrido_em")
+    ocorrido = ocorrido.astimezone(timezone.utc) if ocorrido is not None else original.ocorrido_em
+    if ocorrido > agora:
+        raise HTTPException(status_code=422, detail="Ocorrido em nao pode estar no futuro")
+    data.update(ocorrido_em=ocorrido, data=agora, situacao="aberta",
+                responsavel=await _resolve_profissional(db, context))
+    return data
+
+
+@intercorrencias_router.post("/{intercorrencia_id}/estornar", response_model=s.IntercorrenciaEstornoResponse)
+async def estornar_intercorrencia(
+    intercorrencia_id: str,
+    payload: s.IntercorrenciaEstorno,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    context: SecurityContext = Depends(require_permission("intercorrencias:corrigir")),
+):
+    return await _estornar_registro_clinico(db, m.Intercorrencia, intercorrencia_id, payload, request, context,
+                                            preparar=_substituto_de_intercorrencia)
 
 
 @intercorrencias_router.post("/{intercorrencia_id}/encerrar", response_model=s.IntercorrenciaResponse)

@@ -26,7 +26,8 @@ export interface ItemPassagem {
   categoria: CategoriaObservacao | null
   texto: string | null
   // #327: `residente_saiu` quando o alerta sumiu porque o residente tem saída vigente.
-  situacao_atual: 'aberto' | 'resolvido' | 'residente_saiu' | null
+  // #339: `estornado` quando a intercorrência de origem foi estornada (corrigida, não resolvida).
+  situacao_atual: 'aberto' | 'resolvido' | 'residente_saiu' | 'estornado' | null
 }
 
 export interface Previa {

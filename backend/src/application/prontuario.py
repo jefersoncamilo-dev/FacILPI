@@ -31,6 +31,7 @@ from .security import (
     get_security_context,
     require_ilpi_context,
 )
+from .audit import add_audit
 
 prontuario_router = APIRouter(prefix="/residentes", tags=["prontuario"], dependencies=[Depends(require_ilpi_context)])
 
@@ -431,6 +432,8 @@ async def get_prontuario(
             q = q.where(m.Intercorrencia.situacao == situacao)
         q = _apply_keyset(q, m.Intercorrencia.ocorrido_em, m.Intercorrencia.data, m.Intercorrencia.id, "intercorrencia", "intercorrencia", cursor_tuple, limit)
         rows = (await db.execute(q)).scalars().all()
+        # #339: estornada continua no historico, marcada; o substituto aparece como registro proprio.
+        substituido_por_map = await _substituidos_por(db, m.Intercorrencia, tenant, residente_id, [r.id for r in rows if r.estornado_em is not None])
         for r in rows:
             events.append(_event(
                 ocorrido_em=_utc(r.ocorrido_em),
@@ -444,6 +447,7 @@ async def get_prontuario(
                 autor_texto=r.responsavel,
                 resumo=f"Intercorrencia {r.tipo} ({r.situacao})",
                 situacao=r.situacao,
+                **_marcas_estorno(r, substituido_por_map),
             ))
 
     # Prescricoes: um evento por transicao realmente persistida (nao por linha).
@@ -737,4 +741,11 @@ async def get_prontuario(
         e["autor_nome"] = nomes.get(e["autor_id"]) or texto
 
     items = [ProntuarioEvento(**e) for e in page]
+    # #339 (D3): uma linha de auditoria por abertura do prontuario (primeira pagina).
+    # Paginas seguintes (com cursor) sao a mesma leitura. Sem valores clinicos.
+    if cursor is None:
+        add_audit(db, acao="prontuario.acesso", entidade="residentes", registro_id=residente.id,
+                  usuario_id=context.user.id, ilpi_id=context.ilpi_id,
+                  valores_posteriores={"origens": sorted(allowed)}, request=request)
+        await db.commit()
     return ProntuarioResponse(items=items, next_cursor=next_cursor, has_more=has_more)

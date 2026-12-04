@@ -100,7 +100,7 @@ class ItemPassagem(BaseModel):
     texto: Optional[str] = None
     # Situacao ATUAL da fonte para quem consulta (nulo em observacao).
     # #327: ``residente_saiu`` quando o alerta sumiu porque o residente tem saida vigente.
-    situacao_atual: Optional[Literal["aberto", "resolvido", "residente_saiu"]] = None
+    situacao_atual: Optional[Literal["aberto", "resolvido", "residente_saiu", "estornado"]] = None
 
 
 class Previa(BaseModel):
@@ -227,7 +227,8 @@ async def montar_previa(db: AsyncSession, context: SecurityContext, areas: list[
     if "intercorrencias:ler" in chaves:
         # Direto da fonte (sem teto): toda intercorrencia aberta do escopo que ainda nao veio como alerta.
         for x in (await db.scalars(select(m.Intercorrencia).where(
-                m.Intercorrencia.ilpi_id == context.ilpi_id, m.Intercorrencia.situacao == "aberta")
+                m.Intercorrencia.ilpi_id == context.ilpi_id, m.Intercorrencia.situacao == "aberta",
+                m.Intercorrencia.estornado_em.is_(None))  # #339
                 .order_by(m.Intercorrencia.ocorrido_em.desc(), m.Intercorrencia.id))).all():
             if no_escopo(x.residente_id) and x.id not in com_alerta:
                 itens.append({"origem": "intercorrencia", "referencia_id": x.id, "residente_id": x.residente_id,
@@ -291,7 +292,11 @@ async def _situacao_atual(db, context, itens: list[dict]) -> None:
             chave = f"{chave}:" if chave else i["origem"] + ":" + (i.get("regra") or "")
             por_origem.setdefault(chave, set()).add(i["referencia_id"])
     abertas_inter = await _em_lotes(db, select(m.Intercorrencia.id).where(
-        m.Intercorrencia.ilpi_id == ilpi, m.Intercorrencia.situacao == "aberta"),
+        m.Intercorrencia.ilpi_id == ilpi, m.Intercorrencia.situacao == "aberta", m.Intercorrencia.estornado_em.is_(None)),
+        m.Intercorrencia.id, por_origem.get("intercorrencia:", set()))
+    # #339: intercorrencia estornada nao "resolveu": foi corrigida; a passagem diz isso.
+    estornadas_inter = await _em_lotes(db, select(m.Intercorrencia.id).where(
+        m.Intercorrencia.ilpi_id == ilpi, m.Intercorrencia.estornado_em.is_not(None)),
         m.Intercorrencia.id, por_origem.get("intercorrencia:", set()))
     cuidados_pendentes = await _em_lotes(db, select(m.OcorrenciaCuidado.id).where(
         m.OcorrenciaCuidado.ilpi_id == ilpi, m.OcorrenciaCuidado.situacao == "prevista", ~_has_execucao_vigente()),
@@ -309,6 +314,9 @@ async def _situacao_atual(db, context, itens: list[dict]) -> None:
             continue
         fonte = FONTE_DO_ALERTA.get(i.get("regra") or "") if origem == "alerta" else None
         if fonte is not None:
+            if fonte == "intercorrencia" and ref in estornadas_inter:
+                i["situacao_atual"] = "estornado"
+                continue
             aberto = ref in (abertas_inter if fonte == "intercorrencia" else ausencias_abertas)
             i["situacao_atual"] = "aberto" if aberto else "resolvido"
             continue
@@ -321,6 +329,9 @@ async def _situacao_atual(db, context, itens: list[dict]) -> None:
                 i["situacao_atual"] = "resolvido"
             else:
                 i["situacao_atual"] = None  # nao da para afirmar
+            continue
+        if origem == "intercorrencia" and ref in estornadas_inter:
+            i["situacao_atual"] = "estornado"
             continue
         aberto = {
             "intercorrencia": ref in abertas_inter,

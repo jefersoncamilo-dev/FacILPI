@@ -311,6 +311,8 @@ async def _plantao(db, ilpi, agora, c: _Coletor, *, doses: bool):
 async def _intercorrencias(db, ilpi, agora, c: _Coletor):
     abertas = (await db.scalars(select(m.Intercorrencia).where(
         m.Intercorrencia.ilpi_id == ilpi, m.Intercorrencia.situacao == "aberta",
+        # #339: estornada nao vale mais; o substituto (id novo) gera o proprio alerta.
+        m.Intercorrencia.estornado_em.is_(None),
     ).order_by(m.Intercorrencia.ocorrido_em, m.Intercorrencia.id))).all()
     limite = agora - timedelta(hours=HORAS_INTERCORRENCIA_PROLONGADA)
     for i in abertas:

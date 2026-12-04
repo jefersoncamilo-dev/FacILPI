@@ -359,6 +359,7 @@ def test_fase3b_perfis_list_backend(perfis_db, monkeypatch):
         # (security.ESCRITAS_CLINICAS_ADMIN); a transicao de 30 dias e por ILPI, fora do template.
         # +2 permissoes e +4 vinculos: a 040 (#339, D2) cria avaliacoes:corrigir e
         # sinais_vitais:corrigir e concede as duas a enfermagem e responsavel_tecnico.
-        assert counts == {"permissoes": 125, "template_perfis": 12, "template_permissoes": 271}
+        # +1 permissao e +2 vinculos: a 041 (#339, D4) cria intercorrencias:corrigir para os mesmos dois.
+        assert counts == {"permissoes": 126, "template_perfis": 12, "template_permissoes": 273}
 
     asyncio.run(_with_client(perfis_db, monkeypatch, scenario))

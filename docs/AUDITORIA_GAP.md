@@ -13,10 +13,10 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | 1. Institucional, hotelaria e RDC 502 | 1 | 4 | 2 | 0 |
 | 2. Admissão, avaliação multidimensional e PIA | 0 | 4 | 3 | 2 |
 | 3. Rotina assistencial beira-leito | 1 | 1 | 5 | 2 |
-| 4. Prontuário e segurança medicamentosa | 1 | 3 | 3 | 1 |
+| 4. Prontuário e segurança medicamentosa | 2 | 2 | 3 | 1 |
 | 5. Farmácia, estoque e faturamento | 1 | 0 | 3 | 2 |
-| 6. Urgência, família e compliance | 0 | 4 | 2 | 1 |
-| **Total** | **4** | **16** | **18** | **8** |
+| 6. Urgência, família e compliance | 1 | 3 | 2 | 1 |
+| **Total** | **6** | **14** | **18** | **8** |
 
 ## De-para
 
@@ -87,7 +87,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | Checagem por QR | — | ❌ | Depende do offline. |
 | Justificativa de recusa/omissão | Obrigatória | ✅ | — |
 | Justificativa de atraso | Atraso não persistido | ⚠️ 🔒 | Janela configurável e visível. |
-| Imutabilidade e errata | Estorno + substituto em doses, avaliações e sinais vitais (#339, migration 040); versionamento | ⚠️ | `PATCH /intercorrencias` ainda sobrescreve (#339, PR B). |
+| Imutabilidade e errata | Estorno + substituto em doses, avaliações, sinais vitais (#339, 040) e intercorrências (#339, 041); `PUT`/`PATCH` respondem 410; versionamento | ✅ | — |
 
 ### 5. Farmácia, estoque e faturamento
 
@@ -106,7 +106,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | Ficha de transferência (SAMU) | — | ❌ | Página imprimível com dados existentes. |
 | Evento adverso estruturado | `intercorrencias` texto livre | ⚠️ | Categoria enumerada. |
 | Boletim diário | `GET /portal/resumo` | ⚠️ 🔒 | Humor e fotos (#303). |
-| Auditoria LGPD append-only | `auditoria` + `add_audit()`; gatilho no banco (039) e trilha no cadastro (#337) | ⚠️ | Falta auditar leitura do prontuário. |
+| Auditoria LGPD append-only | `auditoria` + `add_audit()`; gatilho no banco (039), trilha no cadastro (#337) e `prontuario.acesso` por abertura do prontuário (#339) | ✅ | — |
 | Indicadores ANVISA | Dashboard por contagem | ❌ | Taxas de queda, LPP, infecção e mortalidade. |
 
 ## Riscos críticos
@@ -114,19 +114,19 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | # | Risco | Gravidade | Situação |
 |---|---|---|---|
 | 1 | Cadastros sem auditoria: POST/PUT de residentes, familiares e documentos sem trilha | Alto | ✅ Resolvido (#337): `make_crud_router` grava antes/depois, autor e tenant da sessão. |
-| 2 | Registro clínico sobrescrito: `PUT /avaliacoes/{id}` e `PATCH /intercorrencias/{id}` | Alto | Parcial (#339): avaliação e sinal vital corrigem por estorno + substituto e o PUT responde 410; falta intercorrência (PR B). |
+| 2 | Registro clínico sobrescrito: `PUT /avaliacoes/{id}` e `PATCH /intercorrencias/{id}` | Alto | Resolvido (#339): avaliação, sinal vital e intercorrência corrigem por estorno + substituto; `PUT /avaliacoes` e `PATCH /intercorrencias` respondem 410. |
 | 3 | `auditoria` sem proteção no banco | Alto | ✅ Resolvido (#337): migration 039 bloqueia UPDATE, DELETE, TRUNCATE e substituição. |
 | 4 | Alergia nunca confrontada com a prescrição; sem SOS | Médio | Aberto: Sprint 1. |
 | 5 | Escore das escalas digitado pelo cliente | Médio | Aberto: Sprint 2. |
 | 6 | Sem operação offline | Médio | Aberto: Sprint 7. |
 | 7 | Performance: projeção de alertas, escrita em GET (`garantir_horizonte`), rate limit em memória | Médio | Aberto; rate limit em #313. |
-| 8 | Leitura do prontuário não auditada | Médio | Aberto: segunda Issue da Sprint 0. |
+| 8 | Leitura do prontuário não auditada | Médio | Resolvido (#339): uma linha `prontuario.acesso` por abertura (primeira página), sem valores clínicos; 403/404 não geram linha. |
 
 ## Roteiro
 
 | Sprint | Objetivo | Situação |
 |---|---|---|
-| 0 | Integridade e trilha LGPD | Em andamento: #337 (cadastro + 039); #339 PR A (estorno de avaliação e sinal vital, 040); falta intercorrência e auditoria de leitura (#339 PR B). |
+| 0 | Integridade e trilha LGPD | Concluída no código: #337 (cadastro + 039); #339 PR A (estorno de avaliação e sinal vital, 040) e PR B (estorno de intercorrência, 041, e auditoria de leitura do prontuário). |
 | 1 | Segurança medicamentosa | Não iniciada |
 | 2 | Escalas com escore automático | Não iniciada |
 | 3 | Dimensionamento RDC 502 e leitos | Não iniciada |

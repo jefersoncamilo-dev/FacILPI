@@ -124,7 +124,8 @@ def test_patch_recusa_corrigir_ocorrido_em(c4_db):
         response = await client.patch(BASE + row["id"], headers=headers, json={
             "ocorrido_em": _iso(datetime.now(timezone.utc) - timedelta(days=1)),
         })
-        assert response.status_code == 422, response.text
+        # #339: PATCH nao edita mais nada (410); a hora certa vai no substituto do estorno.
+        assert response.status_code == 410, response.text
         # Recusa explicita, nao no-op silencioso: o valor continua o mesmo.
         assert (await client.get(BASE + row["id"], headers=headers)).json()["ocorrido_em"] == original
     asyncio.run(_with_client(c4_db, scenario))
@@ -249,8 +250,9 @@ def test_019_concede_ao_template_cuidador_sem_atualizar(c4_db):
         # HEAD: 94 + 1 da 022 (#107, alertas:ler) + 3 da 024 (#120, escala e plantao:registrar)
         # + 1 da 026 (#123, alertas:assumir) + 2 da 027 (#125, passagem_plantao)
         # + 2 da 030 (#171, residentes:registrar_saida/estornar_saida)
-        # + 2 da 040 (#339, avaliacoes:corrigir e sinais_vitais:corrigir).
-        assert (await db.execute(select(func.count()).select_from(m.Permissao))).scalar_one() == 125
+        # + 2 da 040 (#339, avaliacoes:corrigir e sinais_vitais:corrigir)
+        # + 1 da 041 (#339, intercorrencias:corrigir).
+        assert (await db.execute(select(func.count()).select_from(m.Permissao))).scalar_one() == 126
     asyncio.run(_with_client(c4_db, scenario))
 
 
