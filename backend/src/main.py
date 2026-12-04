@@ -401,6 +401,24 @@ def make_crud_router(
         if parent is None:
             raise HTTPException(status_code=404, detail={"code": RESOURCE_NOT_FOUND, "message": "Recurso não encontrado"})
 
+    entidade = model.__tablename__
+
+    def registrar_auditoria(db, context, request: Request, acao: str, registro_id: str, anteriores, posteriores) -> None:
+        # #337: todo cadastro alterado pela factory deixa trilha (quem, quando,
+        # antes e depois). Tenant e autor vem da sessao, nunca do payload.
+        seguranca = context if isinstance(context, SecurityContext) else None
+        add_audit(
+            db,
+            acao=f"{entidade}.{acao}",
+            entidade=entidade,
+            registro_id=registro_id,
+            usuario_id=seguranca.user.id if seguranca else getattr(context, "id", None),
+            ilpi_id=seguranca.ilpi_id if seguranca else None,
+            valores_anteriores=anteriores,
+            valores_posteriores=posteriores,
+            request=request,
+        )
+
     async def listar(db, context, skip: int, limit: int, parent_id: str | None):
         query = scoped_query(select(model), context)
         if parent_id is not None:
@@ -425,7 +443,7 @@ def make_crud_router(
             return await listar(db, context, skip, limit, None)
 
     @router.post("/", response_model=response_schema, status_code=201)
-    async def create_item(payload: create_schema, db: AsyncSession = Depends(get_db), context = Depends(guard("create"))):
+    async def create_item(payload: create_schema, request: Request, db: AsyncSession = Depends(get_db), context = Depends(guard("create"))):
         data = payload.model_dump(exclude_unset=True)
         session_tenant: str | None = None
         if tenant_column is not None:
@@ -451,6 +469,10 @@ def make_crud_router(
                 data[k] = v.strip()
         obj = model(**data)
         db.add(obj)
+        # flush para o id gerado pelo default existir antes da auditoria; o
+        # registro e a trilha sao gravados no mesmo commit.
+        await db.flush()
+        registrar_auditoria(db, context, request, "criar", obj.id, None, data)
         await db.commit()
         await db.refresh(obj)
         return obj
@@ -468,7 +490,7 @@ def make_crud_router(
         return obj
 
     @router.put("/{item_id}", response_model=response_schema)
-    async def update_item(item_id: str, payload: update_schema, db: AsyncSession = Depends(get_db), context = Depends(guard("update"))):
+    async def update_item(item_id: str, payload: update_schema, request: Request, db: AsyncSession = Depends(get_db), context = Depends(guard("update"))):
         ensure_resource_scope(context, item_id)
         data = payload.model_dump(exclude_unset=True)
         query = scoped_query(select(model).where(model.id == item_id), context)
@@ -513,6 +535,9 @@ def make_crud_router(
                 if v == "":
                     continue
             update_values[k] = v
+        # Lidos antes de qualquer escrita: o UPDATE condicional dos documentos
+        # nao passa pelo objeto, entao `obj` ainda guarda os valores anteriores.
+        anteriores = {k: getattr(obj, k) for k in update_values}
         if situacao_e_documento:
             if update_values:
                 # Persistência atômica: se uma validação concorrente
@@ -534,6 +559,8 @@ def make_crud_router(
         else:
             for k, v in update_values.items():
                 setattr(obj, k, v)
+        if update_values:
+            registrar_auditoria(db, context, request, "atualizar", obj.id, anteriores, update_values)
         await db.commit()
         await db.refresh(obj)
         return obj
