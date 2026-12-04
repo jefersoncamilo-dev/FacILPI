@@ -21,6 +21,8 @@ import { EstornarSaidaModal } from '../components/residentes/EstornarSaidaModal'
 import { saiu } from '../services/saidaResidente'
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
 import { useContextoResidente } from '../hooks/useContextoResidente'
+import { useAlergiasResidente } from '../hooks/useAlergias'
+import { AlergiasResidente } from '../components/prontuario/AlergiasResidente'
 import { PRONTUARIO_ORIGENS, type ProntuarioOrigem } from '../services/prontuario'
 import { cn } from '../lib/utils'
 import { AbasModulo, idAba, idPainel } from '../components/modulo/AbasModulo'
@@ -38,7 +40,8 @@ const ABAS_FICHA: { id: AbaFicha; rotulo: string; chaves: string[] | null }[] = 
   { id: 'hoje', rotulo: 'Hoje', chaves: ['plantao:ler', 'sinais_vitais:ler'] },
   { id: 'resumo', rotulo: 'Resumo', chaves: null },
   { id: 'medicacao', rotulo: 'Medicação', chaves: ['prescricoes:ler', 'administracoes:ler'] },
-  { id: 'saude', rotulo: 'Saúde', chaves: ['sinais_vitais:ler', 'intercorrencias:ler', 'avaliacoes:ler'] },
+  // #344: alergias estruturadas ficam na aba Saúde.
+  { id: 'saude', rotulo: 'Saúde', chaves: ['sinais_vitais:ler', 'intercorrencias:ler', 'avaliacoes:ler', 'alergias:ler'] },
   // UX-NAV-4 (#298): evolução dos sinais vitais por medida.
   { id: 'monitoramento', rotulo: 'Monitoramento', chaves: ['sinais_vitais:ler'] },
   { id: 'cuidados', rotulo: 'Cuidados e PAIS', chaves: ['planos_cuidados:ler', 'programacoes:ler', 'execucoes:ler', 'grau_dependencia:ler', 'avaliacoes:ler'] },
@@ -86,6 +89,7 @@ export function ResidenteProntuario() {
   const { id } = useParams<{ id: string }>()
   const { pode, status: statusPermissoes } = usePermissoesOuPadrao()
   const contexto = useContextoResidente(id)
+  const alergias = useAlergiasResidente(id)
   // UX-NAV-3: aba na URL (`?aba=`). Inválida ou sem permissão cai na primeira
   // permitida, sem entrada no histórico, com aviso dispensável.
   const abas = abasPermitidas(pode)
@@ -294,7 +298,7 @@ export function ResidenteProntuario() {
         <ProntuarioErro mensagem={residenteErro} onRetry={() => window.location.reload()} />
       ) : (
         <div className="space-y-4">
-          <ResidenteCabecalho residente={residente} contexto={contexto} acoes={acoesFicha} />
+          <ResidenteCabecalho residente={residente} contexto={contexto} alergias={alergias.ativas} acoes={acoesFicha} />
 
           <div className="space-y-4 min-w-0">
 
@@ -353,6 +357,11 @@ export function ResidenteProntuario() {
               </>
             ) : aba === 'saude' ? (
               <>
+                {alergias.podeLer && (
+                  <AlergiasResidente residenteId={id} todas={alergias.todas} erro={alergias.erro} legado={residente?.alergias}
+                                     podeRegistrar={pode('alergias:registrar')} podeInativar={pode('alergias:inativar')}
+                                     aoMudar={alergias.recarregar} />
+                )}
                 <LinhaDoTempoCategoria residenteId={id} categoria="clinico" titulo="Avaliações, sinais e intercorrências" vazio="Nenhum registro de saúde ainda." versao={versaoDados} />
               </>
             ) : aba === 'monitoramento' ? (

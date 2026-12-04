@@ -7,6 +7,7 @@ import { AvatarResidente } from '../residente/AvatarResidente'
 import { rotuloSituacaoResidente } from '../../lib/rotulos'
 import { cn } from '../../lib/utils'
 import { SELO_GRAU, SELO_SEM_GRAU, ehGrau, grauDaApi } from '../../lib/grau'
+import { resumoAlergias, type Alergia } from '../../services/alergias'
 
 // GET /api/residentes/{id} não traz leito, ausência nem grau oficial: esses vêm
 // de useContextoResidente (cada um da sua fonte, só com permissão). O campo
@@ -36,18 +37,24 @@ const SEM_CONTEXTO: ContextoResidente = { leito: undefined, ausencia: undefined,
 export function ResidenteCabecalho({
   residente,
   contexto = SEM_CONTEXTO,
+  alergias,
   acoes,
 }: {
   residente: ResidenteResumo | null
   contexto?: ContextoResidente
+  /** #344: alergias ATIVAS (fonte oficial). undefined = sem `alergias:ler` ou não consultado. */
+  alergias?: Alergia[]
   acoes?: ReactNode
 }) {
   if (!residente) {
     return <div className="card h-40 animate-pulse p-4 lg:p-6" aria-hidden="true" />
   }
   const anos = idade(residente.data_nascimento)
+  // #344: a alergia vem da fonte estruturada. O texto antigo do cadastro só
+  // aparece rotulado como anotação, e só quando não há registro estruturado.
+  const estruturadas = alergias && alergias.length > 0 ? resumoAlergias(alergias) : ''
   const alertas = [
-    ['Alergias', residente.alergias],
+    estruturadas ? ['Alergias', estruturadas] : ['Alergias (anotação anterior)', residente.alergias],
     ['Restrições', residente.restricoes],
     ['Necessidades especiais', residente.necessidades_especiais],
   ].filter(([, valor]) => valor && String(valor).trim()) as [string, string][]

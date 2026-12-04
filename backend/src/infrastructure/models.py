@@ -107,6 +107,8 @@ class Residente(Base):
     situacao: Mapped[str] = mapped_column(String(50), default="Em admissao")
     grau_dependencia: Mapped[str] = mapped_column(String(50), nullable=True)
     restricoes: Mapped[str] = mapped_column(Text, nullable=True)
+    # #344 (D6): texto legado, so leitura (fora do contrato de escrita). Fonte
+    # oficial: AlergiaResidente (042).
     alergias: Mapped[str] = mapped_column(Text, nullable=True)
     necessidades_especiais: Mapped[str] = mapped_column(Text, nullable=True)
     observacoes: Mapped[str] = mapped_column(Text, nullable=True)
@@ -1669,6 +1671,45 @@ class PortalRecado(Base):
     autor_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     autor_nome: Mapped[str] = mapped_column(String(255), nullable=False)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), nullable=False)
+
+
+class AlergiaResidente(Base):
+    """042 (#344): alergia estruturada do residente; fonte oficial (o texto `residentes.alergias` e legado).
+
+    Sem edicao: corrigir = inativar com motivo e registrar de novo. ``nenhuma_conhecida``
+    e o estado explicito "nega alergias conhecidas" (sem substancia).
+    """
+    __tablename__ = "alergias_residente"
+    __table_args__ = (
+        ForeignKeyConstraint(["residente_id", "ilpi_id"], ["residentes.id", "residentes.instituicao_id"],
+                             name="fk_alergias_residente_ilpi", ondelete="RESTRICT"),
+        CheckConstraint(
+            "(tipo = 'nenhuma_conhecida' AND substancia IS NULL AND gravidade IS NULL AND reacao IS NULL) OR "
+            "(tipo IN ('medicamento','alimento','outro') AND substancia IS NOT NULL AND length(trim(substancia)) > 0 "
+            "AND gravidade IN ('leve','moderada','grave','desconhecida'))",
+            name="ck_alergias_conteudo"),
+        CheckConstraint(
+            "(inativada_em IS NULL AND inativada_por IS NULL AND motivo_inativacao IS NULL) OR "
+            "(inativada_em IS NOT NULL AND inativada_por IS NOT NULL AND motivo_inativacao IS NOT NULL "
+            "AND length(trim(motivo_inativacao)) > 0)",
+            name="ck_alergias_inativacao"),
+        Index("ix_alergias_ilpi_residente", "ilpi_id", "residente_id"),
+        Index("uq_alergias_nenhuma_ativa", "residente_id", unique=True,
+              sqlite_where=sa.text("tipo = 'nenhuma_conhecida' AND inativada_em IS NULL"),
+              postgresql_where=sa.text("tipo = 'nenhuma_conhecida' AND inativada_em IS NULL")),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
+    ilpi_id: Mapped[str] = mapped_column(String(36), ForeignKey("instituicoes.id", ondelete="RESTRICT"), nullable=False)
+    residente_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    tipo: Mapped[str] = mapped_column(String(30), nullable=False)
+    substancia: Mapped[str] = mapped_column(String(255), nullable=True)
+    gravidade: Mapped[str] = mapped_column(String(20), nullable=True)
+    reacao: Mapped[str] = mapped_column(Text, nullable=True)
+    autor_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), nullable=False)
+    inativada_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
+    inativada_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    motivo_inativacao: Mapped[str] = mapped_column(Text, nullable=True)
 
 
 class PortalFamiliaConfig(Base):

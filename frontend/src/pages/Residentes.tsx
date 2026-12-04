@@ -15,6 +15,8 @@ import { rotuloSituacaoResidente } from '../lib/rotulos'
 import { AvatarResidente } from '../components/residente/AvatarResidente'
 import { SeloGrau } from '../components/residente/SeloGrau'
 import { useGrausAtivos } from '../hooks/useGrausAtivos'
+import { useAlergiasAtivas } from '../hooks/useAlergias'
+import { resumoAlergias } from '../services/alergias'
 import { SELO_GRAU, compararPorGrau, ehGrau, type GrauNaTela } from '../lib/grau'
 
 const FORM_VAZIO = { nome: '', data_nascimento: '', cpf: '', cns: '', sexo: 'M' }
@@ -41,6 +43,8 @@ export function Residentes() {
   // UX-GRAU: grau OFICIAL ativo (nunca o campo legado), só com grau_dependencia:ler.
   const { grauDe, status: statusGraus } = useGrausAtivos()
   const comGrau = statusGraus === 'ok'
+  // #344: alergias da fonte oficial (só com alergias:ler); o texto antigo é anotação.
+  const { alergiasDe } = useAlergiasAtivas()
   const [filtroGrau, setFiltroGrau] = useState<'todos' | 'sem' | 'Grau III' | 'Grau II' | 'Grau I'>('todos')
   // PH-01: antes `load()` não tinha catch. Um 403 (perfil sem `residentes:ler`,
   // ou ILPI ainda em configuração) virava promise rejeitada em silêncio, a lista
@@ -245,6 +249,10 @@ export function Residentes() {
         {filtered.map(r => {
           const anos = idade(r.data_nascimento)
           const leito = leitos?.get(r.id)
+          const estruturadas = alergiasDe(r.id)
+          const atencao = estruturadas && estruturadas.length > 0
+            ? `Alergias: ${resumoAlergias(estruturadas)}`
+            : r.alergias ? `Alergias (anotação anterior): ${r.alergias}` : r.restricoes
           return (
           // relative: é o bloco de contenção do overlay do link (after:inset-0). min-w-0 impede
           // que o `truncate` do nome (white-space: nowrap) eleve o min-content da coluna, estique
@@ -272,10 +280,10 @@ export function Residentes() {
                 </div>
               </div>
             </Link>
-            {(r.alergias || r.restricoes) && (
+            {atencao && (
               <div className="mt-3 flex gap-2 rounded-lg border border-critico/20 bg-critico-soft p-2 text-xs text-critico-texto">
                 <TriangleAlert data-icone="alerta" className="size-4 shrink-0" aria-hidden="true" />
-                <span className="truncate">{r.alergias || r.restricoes}</span>
+                <span className="truncate">{atencao}</span>
               </div>
             )}
             <div className="mt-3 flex flex-wrap gap-2 text-xs">

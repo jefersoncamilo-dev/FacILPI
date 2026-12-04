@@ -28,6 +28,14 @@ Procure uma única fonte de verdade para estados críticos, especialmente:
 
 O Residente é o centro da arquitetura funcional. Processos como Admissão não substituem a entidade Residente nem devem criar uma segunda pessoa para representar o mesmo indivíduo.
 
+### Alergias (#344, migration 042)
+
+A fonte oficial da alergia é `alergias_residente` (`/api/alergias`): substância, tipo (medicamento, alimento, outro), gravidade (leve, moderada, grave, não se sabe) e reação opcional, com ILPI e autor da sessão. "Nega alergias conhecidas" é um registro explícito (`nenhuma_conhecida`), diferente de "não informado" (nenhum registro ativo); os dois não convivem: para mudar de um para o outro, inativa-se o atual. Nada é editado nem apagado: corrigir = inativar com motivo e registrar de novo; o histórico fica. A mesma substância (sem acento, maiúsculas ou espaços extras) não pode estar ativa duas vezes.
+
+O texto antigo `residentes.alergias` saiu do contrato de escrita (D6): continua na leitura e aparece na tela rotulado como "anotação anterior, não estruturada". Não há migração automática do texto (seria inferência clínica).
+
+Permissões (D7): `alergias:ler` para Cuidador, Enfermagem, Médico, Responsável Técnico e `ilpi_admin`; `alergias:registrar` e `alergias:inativar` só para Enfermagem, Médico e RT. Administrativo e Platform Superuser não recebem. A conferência da alergia contra a prescrição é da Issue #345.
+
 ## Avaliações e grau de dependência
 
 Avaliação é um fato/instrumento registrado. Grau de dependência oficial exige confirmação humana e histórico próprio. Não automatize decisão clínica nem use o campo legado de Residente como nova fonte oficial.

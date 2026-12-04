@@ -81,7 +81,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 
 | Referência | No FacILPI | Status | O que falta |
 |---|---|---|---|
-| Alerta de alergia na prescrição | `residentes.alergias` texto livre | ❌ | Alergias estruturadas + confirmação dupla. |
+| Alerta de alergia na prescrição | Alergias estruturadas em `alergias_residente` (#344, 042); texto legado só leitura | ⚠️ | Conferência na prescrição (#345). |
 | Interações graves | — | ❌ | Começar por duplicidade terapêutica. |
 | Aprazamento | Horários fixos → `doses_previstas` | ⚠️ | SOS e "a cada X h" recusados. |
 | Checagem por QR | — | ❌ | Depende do offline. |
@@ -116,7 +116,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | 1 | Cadastros sem auditoria: POST/PUT de residentes, familiares e documentos sem trilha | Alto | ✅ Resolvido (#337): `make_crud_router` grava antes/depois, autor e tenant da sessão. |
 | 2 | Registro clínico sobrescrito: `PUT /avaliacoes/{id}` e `PATCH /intercorrencias/{id}` | Alto | Resolvido (#339): avaliação, sinal vital e intercorrência corrigem por estorno + substituto; `PUT /avaliacoes` e `PATCH /intercorrencias` respondem 410. |
 | 3 | `auditoria` sem proteção no banco | Alto | ✅ Resolvido (#337): migration 039 bloqueia UPDATE, DELETE, TRUNCATE e substituição. |
-| 4 | Alergia nunca confrontada com a prescrição; sem SOS | Médio | Aberto: Sprint 1. |
+| 4 | Alergia nunca confrontada com a prescrição; sem SOS | Médio | Em andamento (Sprint 1): alergias estruturadas (#344, 042); conferência na prescrição em #345; SOS com PLAN próprio. |
 | 5 | Escore das escalas digitado pelo cliente | Médio | Aberto: Sprint 2. |
 | 6 | Sem operação offline | Médio | Aberto: Sprint 7. |
 | 7 | Performance: projeção de alertas, escrita em GET (`garantir_horizonte`), rate limit em memória | Médio | Aberto; rate limit em #313. |
@@ -127,7 +127,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | Sprint | Objetivo | Situação |
 |---|---|---|
 | 0 | Integridade e trilha LGPD | Concluída e homologada (039–041 no Neon em 04/12/2026): #337 (cadastro + 039); #339 PR A (estorno de avaliação e sinal vital, 040) e PR B (estorno de intercorrência, 041, e auditoria de leitura do prontuário); #342 (versão correta registrada pela tela no próprio estorno, testes dos leitores e health que acusa schema atrasado). |
-| 1 | Segurança medicamentosa | Não iniciada |
+| 1 | Segurança medicamentosa | Em andamento: #344 (alergias estruturadas, 042) e #345 (alerta de alergia e duplicidade na prescrição). |
 | 2 | Escalas com escore automático | Não iniciada |
 | 3 | Dimensionamento RDC 502 e leitos | Não iniciada |
 | 4 | Urgência, eventos adversos e indicadores | Não iniciada |

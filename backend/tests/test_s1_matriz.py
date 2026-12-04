@@ -225,7 +225,8 @@ def test_01_templates_e_baseline(s1_db):
         # -> 103 (residentes:registrar_saida/estornar_saida/030, #171)
         # -> +2 (avaliacoes:corrigir, sinais_vitais:corrigir/040, #339)
         # -> +1 (intercorrencias:corrigir/041, #339)
-        assert (await db.execute(select(m.Permissao.id))).scalars().all().__len__() == 126
+        # -> +3 (alergias:ler/registrar/inativar/042, #344)
+        assert (await db.execute(select(m.Permissao.id))).scalars().all().__len__() == 129
         templates = (await db.execute(select(m.Perfil).where(
             m.Perfil.ilpi_id.is_(None), m.Perfil.chave.in_(
                 ["cuidador", "enfermagem", "medico", "responsavel_tecnico", "administrativo"])))).scalars().all()
@@ -333,7 +334,9 @@ def test_04_escalation_bloqueada(s1_db):
                      # 027 (#125): passagem de plantao.
                      "passagem_plantao:ler", "passagem_plantao:registrar",
                      # 035: agenda e PIA.
-                     "agenda:ler", "pia:ler"})
+                     "agenda:ler", "pia:ler",
+                     # 042 (#344): o cuidador le alergias.
+                     "alergias:ler"})
         await db.commit()
         hc = _headers(chefe, ilpi_id=ilpi.id)
         r = await client.post("/api/matriz/atribuicoes",

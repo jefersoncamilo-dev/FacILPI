@@ -564,8 +564,9 @@ class ResidenteCreate(BaseModel):
     # F5A-3A2: grau_dependencia REMOVIDO do contrato de escrita. O campo
     # legado em Residente é congelado (sem escrita, sem sincronização);
     # a fonte oficial é GrauDependencia. Extras enviados são ignorados.
+    # #344 (D6): alergias REMOVIDO do contrato de escrita. O texto legado é
+    # congelado; a fonte oficial é AlergiaResidente (/alergias). Extras ignorados.
     restricoes: Optional[str] = None
-    alergias: Optional[str] = None
     necessidades_especiais: Optional[str] = None
     observacoes: Optional[str] = None
 
@@ -605,8 +606,8 @@ class ResidenteUpdate(BaseModel):
     foto: Optional[str] = None
     # M14 (#172): sem situacao e data_admissao no update (Admissao e saida decidem).
     # F5A-3A2: sem grau_dependencia no update (legado congelado).
+    # #344 (D6): sem alergias no update (legado congelado).
     restricoes: Optional[str] = None
-    alergias: Optional[str] = None
     necessidades_especiais: Optional[str] = None
     observacoes: Optional[str] = None
 
@@ -618,6 +619,8 @@ class ResidenteResponse(ResidenteCreate):
     # F5A-3A2: leitura do legado mantida por compatibilidade; escrita
     # bloqueada (ausente em Create/Update). Fonte oficial: GrauDependencia.
     grau_dependencia: Optional[str] = None
+    # #344 (D6): texto legado de alergias, so leitura. Fonte oficial: /alergias.
+    alergias: Optional[str] = None
     created_at: Optional[datetime] = None
     class Config:
         from_attributes = True
@@ -1817,3 +1820,49 @@ class MapaRotina(BaseModel):
     ve_medicacao: bool
     residentes: list[MapaResidente]
     itens: list[MapaItem]
+
+
+# ---- #344: alergias estruturadas do residente ----
+AlergiaTipo = Literal["medicamento", "alimento", "outro", "nenhuma_conhecida"]
+AlergiaGravidade = Literal["leve", "moderada", "grave", "desconhecida"]
+
+
+class AlergiaCreate(C5Input):
+    """Tenant e autor vem da sessao; extras sao recusados (422)."""
+    residente_id: C5ShortText
+    tipo: AlergiaTipo
+    substancia: Optional[C5Text] = None
+    gravidade: Optional[AlergiaGravidade] = None
+    reacao: Optional[Annotated[str, Field(min_length=1, max_length=2000)]] = None
+
+    @model_validator(mode="after")
+    def conteudo(self):
+        if self.tipo == "nenhuma_conhecida":
+            if self.substancia is not None or self.gravidade is not None or self.reacao is not None:
+                raise ValueError("'Nega alergias conhecidas' nao leva substancia, gravidade nem reacao")
+        else:
+            if self.substancia is None:
+                raise ValueError("Substancia obrigatoria")
+            if self.gravidade is None:
+                raise ValueError("Gravidade obrigatoria (use 'desconhecida' se nao souber)")
+        return self
+
+
+class AlergiaInativacao(C5Input):
+    motivo: Annotated[str, Field(min_length=1, max_length=2000)]
+
+
+class AlergiaResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: str
+    residente_id: str
+    tipo: str
+    substancia: Optional[str]
+    gravidade: Optional[str]
+    reacao: Optional[str]
+    autor_id: str
+    created_at: Optional[datetime]
+    inativada_em: Optional[datetime]
+    inativada_por: Optional[str]
+    motivo_inativacao: Optional[str]
+    ativa: bool

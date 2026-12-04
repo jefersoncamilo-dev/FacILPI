@@ -14,6 +14,7 @@ A linha integrada do projeto é a `main` (antes era `fase-3b/funcionarios-usuari
 - Isolamento multi-tenant.
 - Funcionários, usuários e vínculos.
 - Residentes.
+- Alergias estruturadas do residente (#344, migration 042), quando integrado na `main`.
 - Familiares/responsáveis.
 - Documentos.
 - Quarto/leito, ocupação, ausências e histórico.

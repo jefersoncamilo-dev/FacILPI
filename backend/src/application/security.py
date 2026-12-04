@@ -239,6 +239,10 @@ _ILPI_ONLY_PERMISSIONS = frozenset(
         "escala:ler",
         "escala:gerenciar",
         "plantao:registrar",
+        # 042 (#344): alergias estruturadas do residente.
+        "alergias:ler",
+        "alergias:registrar",
+        "alergias:inativar",
         "medicamentos:ler",
         "medicamentos:criar",
         "medicamentos:atualizar",
@@ -289,6 +293,7 @@ _CLINICAL_MODULES = frozenset(
         "plantao",
         "tarefas",
         "cuidados_diarios",
+        "alergias",
         "medicamentos",
         "prescricoes",
         "doses_previstas",
