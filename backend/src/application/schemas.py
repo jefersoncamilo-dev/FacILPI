@@ -960,8 +960,7 @@ class C5AdministracaoResponse(BaseModel):
 # Modelo colunar mantido (temperatura, pressao_*, frequencias, saturacao,
 # glicemia, peso). Unidades implícitas por campo. Correção = novo INSERT;
 # sem PUT, sem DELETE. Tenant/autoria vêm da sessão; o payload nunca decide.
-class SinalVitalCreate(BaseModel):
-    residente_id: str
+class SinalVitalDados(BaseModel):
     # NaN/Infinity recusados na entrada (allow_inf_nan=False): o parser JSON do
     # Python os aceita; `ge=0` sozinho deixa passar +Infinity. Faixa clinica
     # nao e regra definida aqui.
@@ -992,7 +991,28 @@ class SinalVitalCreate(BaseModel):
             raise ValueError("Informe pelo menos um sinal vital")
         return self
 
-class SinalVitalResponse(SinalVitalCreate):
+
+class SinalVitalCreate(SinalVitalDados):
+    residente_id: str
+
+
+class EstornoClinico(BaseModel):
+    # #339: motivo obrigatorio; tenant, autor e residente vem do original e da sessao.
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    motivo: str = Field(min_length=1, max_length=2000)
+
+
+class SinalVitalEstorno(EstornoClinico):
+    substituto: Optional[SinalVitalDados] = None
+
+
+class _EstornoLeitura(BaseModel):
+    estornado_em: Optional[datetime] = None
+    estornado_por: Optional[str] = None
+    motivo_estorno: Optional[str] = None
+    substitui_id: Optional[str] = None
+
+class SinalVitalResponse(_EstornoLeitura, SinalVitalCreate):
     autor_id: Optional[str] = None
     # Leitura sem a restricao nova da entrada: registro gravado antes dela nao
     # pode derrubar a listagem.
@@ -1004,6 +1024,11 @@ class SinalVitalResponse(SinalVitalCreate):
     data: Optional[datetime] = None
     class Config:
         from_attributes = True
+
+
+class SinalVitalEstornoResponse(BaseModel):
+    estornado: SinalVitalResponse
+    substituto: Optional[SinalVitalResponse] = None
 
 # ---- Intercorrencia ----
 class IntercorrenciaCreate(BaseModel):
@@ -1289,8 +1314,7 @@ class AusenciaResponse(BaseModel):
 
 
 # ---- Avaliacao (F5A-3A1) ----
-class AvaliacaoCreate(BaseModel):
-    residente_id: str
+class AvaliacaoDados(BaseModel):
     tipo: str = Field(..., min_length=1)
     instrumento: Optional[str] = None
     respostas: Optional[str] = None
@@ -1304,16 +1328,16 @@ class AvaliacaoCreate(BaseModel):
     observacoes: Optional[str] = None
 
 
-class AvaliacaoUpdate(BaseModel):
-    instrumento: Optional[str] = None
-    respostas: Optional[str] = None
-    pontuacao: Optional[float] = Field(None, allow_inf_nan=False)
-    classificacao: Optional[str] = None
-    validade: Optional[date] = None
-    observacoes: Optional[str] = None
+class AvaliacaoCreate(AvaliacaoDados):
+    residente_id: str
 
 
-class AvaliacaoResponse(AvaliacaoCreate):
+class AvaliacaoEstorno(EstornoClinico):
+    # #339: avaliacao nao e editada; o substituto e uma avaliacao nova.
+    substituto: Optional[AvaliacaoDados] = None
+
+
+class AvaliacaoResponse(_EstornoLeitura, AvaliacaoCreate):
     autor_id: Optional[str] = None
     # Leitura sem a restricao da entrada: registro gravado antes dela nao pode
     # derrubar a listagem.
@@ -1324,6 +1348,11 @@ class AvaliacaoResponse(AvaliacaoCreate):
     created_at: Optional[datetime] = None
     class Config:
         from_attributes = True
+
+
+class AvaliacaoEstornoResponse(BaseModel):
+    estornado: AvaliacaoResponse
+    substituto: Optional[AvaliacaoResponse] = None
 
 
 # ---- GrauDependencia (F5A-3A2: fonte única oficial) ----

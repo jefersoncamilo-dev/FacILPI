@@ -12,6 +12,7 @@ import { Input, Label } from '../components/ui/input'
 import { Alert, Badge, Skeleton } from '../components/ui/feedback'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { EmptyState, ErrorState } from '../components/ui/states'
+import { AvisoEstornado, EstornarRegistro } from '../components/registro/EstornarRegistro'
 
 type ResidenteRef = { id: string; nome: string }
 const SELECT = 'flex h-12 w-full rounded-lg border border-input bg-card px-3 text-[16px] text-foreground focus-visible:border-brand-strong focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40'
@@ -132,8 +133,9 @@ export function Avaliacoes() {
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="font-medium text-foreground">{a.tipo}{a.instrumento ? ` · ${a.instrumento}` : ''}</p>
-                          {validade === 'vencida' && <Badge variant="warning">Vencida em {formatDate(a.validade)}</Badge>}
-                          {validade === 'vigente' && <Badge variant="success">Válida até {formatDate(a.validade)}</Badge>}
+                          {a.estornado_em && <Badge variant="danger">Estornada</Badge>}
+                          {!a.estornado_em && validade === 'vencida' && <Badge variant="warning">Vencida em {formatDate(a.validade)}</Badge>}
+                          {!a.estornado_em && validade === 'vigente' && <Badge variant="success">Válida até {formatDate(a.validade)}</Badge>}
                         </div>
                         <p className="text-sm text-foreground">{nomes.get(a.residente_id) || 'Residente'}</p>
                         <p className="text-xs text-muted-foreground">
@@ -161,7 +163,8 @@ export function Avaliacoes() {
             carregar()
           }} />
       )}
-      {aberta && <DetalheAvaliacao avaliacao={aberta} nome={nomes.get(aberta.residente_id) || 'Residente'} aoFechar={() => setAberta(null)} />}
+      {aberta && <DetalheAvaliacao avaliacao={aberta} nome={nomes.get(aberta.residente_id) || 'Residente'} aoFechar={() => setAberta(null)}
+        aoEstornar={() => { setAberta(null); setAviso('Avaliação estornada. Ela continua no histórico; registre a avaliação correta se for o caso.'); carregar() }} />}
     </div>
   )
 }
@@ -259,8 +262,11 @@ function NovaAvaliacaoDialogo({ inicial, residentes, usados, aoFechar, aoCriar }
   )
 }
 
-function DetalheAvaliacao({ avaliacao: a, nome, aoFechar }: { avaliacao: Avaliacao; nome: string; aoFechar: () => void }) {
+function DetalheAvaliacao({ avaliacao: a, nome, aoFechar, aoEstornar }: {
+  avaliacao: Avaliacao; nome: string; aoFechar: () => void; aoEstornar: () => void
+}) {
   const { pode } = usePermissoesOuPadrao()
+  const [estornando, setEstornando] = useState(false)
   const respostas = lerRespostas(a.respostas)
   const validade = situacaoValidade(a.validade)
   const [graus, setGraus] = useState<GrauDependencia[] | null | 'sem_acesso'>(null)
@@ -306,7 +312,18 @@ function DetalheAvaliacao({ avaliacao: a, nome, aoFechar }: { avaliacao: Avaliac
           )}
           {a.observacoes && <p className="whitespace-pre-wrap rounded-lg bg-muted px-3 py-2 text-sm"><strong className="font-semibold">Observações:</strong> {a.observacoes}</p>}
 
-          {graus !== 'sem_acesso' && (
+          {a.estornado_em ? (
+            <AvisoEstornado estornadoEm={a.estornado_em} motivo={a.motivo_estorno} formatar={formatDateTime} />
+          ) : pode('avaliacoes:corrigir') && (
+            estornando ? (
+              <EstornarRegistro id="estorno-avaliacao" rotulo="a avaliação" estornar={motivo => avaliacoesApi.estornar(a.id, motivo)}
+                aoEstornar={aoEstornar} aoCancelar={() => setEstornando(false)} />
+            ) : (
+              <Button variant="outline" size="sm" className="h-10" onClick={() => setEstornando(true)}>Estornar avaliação</Button>
+            )
+          )}
+
+          {graus !== 'sem_acesso' && !a.estornado_em && (
             <section aria-label="Grau de dependência" className="space-y-2 rounded-lg border border-border p-3">
               <h3 className="flex items-center gap-2 text-titulo-cartao text-brand-ink"><ShieldCheck className="size-4 text-primary" aria-hidden="true" /> Grau de dependência oficial</h3>
               {graus === null ? <Skeleton className="h-5 w-40" /> : (

@@ -98,7 +98,7 @@ export function MonitoramentoSinais({ residenteId, versao = 0 }: { residenteId: 
   const carregar = useCallback(() => {
     setRegistros(null)
     setErro('')
-    getSinaisVitais({ residente_id: residenteId, limit: MONITORAMENTO_LIMIT })
+    getSinaisVitais({ residente_id: residenteId, limit: MONITORAMENTO_LIMIT, vigentes: true })
       .then(setRegistros)
       .catch(e => setErro(mensagemDeErro(e, 'Não foi possível carregar os sinais vitais.')))
   }, [residenteId])

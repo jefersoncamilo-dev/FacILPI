@@ -224,7 +224,8 @@ async def _documentos(db, ilpi, cal: _Calendario, c: _Coletor):
 
 
 async def _avaliacoes(db, ilpi, cal: _Calendario, c: _Coletor):
-    avaliacoes = (await db.scalars(select(m.Avaliacao).where(m.Avaliacao.ilpi_id == ilpi)
+    # #339: avaliacao estornada nao cumpre validade; o substituto (registro novo) cumpre.
+    avaliacoes = (await db.scalars(select(m.Avaliacao).where(m.Avaliacao.ilpi_id == ilpi, m.Avaliacao.estornado_em.is_(None))
                                    .order_by(m.Avaliacao.data, m.Avaliacao.id))).all()
     grupos: dict[tuple, list] = defaultdict(list)
     for a in avaliacoes:

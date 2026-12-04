@@ -202,6 +202,9 @@ _ILPI_ONLY_PERMISSIONS = frozenset(
         "avaliacoes:ler",
         "avaliacoes:criar",
         "avaliacoes:atualizar",
+        # 040 (#339): estorno com substituto, so Enfermagem e RT.
+        "avaliacoes:corrigir",
+        "sinais_vitais:corrigir",
         "grau_dependencia:ler",
         "grau_dependencia:criar",
         "intercorrencias:ler",

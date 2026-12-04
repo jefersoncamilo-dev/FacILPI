@@ -217,3 +217,40 @@ describe('Avaliações — detalhe e grau de dependência', () => {
     expect(mockGet).not.toHaveBeenCalledWith('/graus-dependencia/', expect.anything())
   })
 })
+
+describe('Avaliações — estorno (#339)', () => {
+  it('estorna com motivo só com avaliacoes:corrigir; estornada fica marcada e sem confirmar grau', async () => {
+    const user = userEvent.setup()
+    mockPost.mockResolvedValue({ data: { estornado: {}, substituto: null } } as any)
+    renderEm('/avaliacoes', [...TUDO, 'avaliacoes:corrigir'])
+    await user.click(await cartao('Funcional · Katz'))
+    const dialogo = await screen.findByRole('dialog')
+    await user.click(within(dialogo).getByRole('button', { name: 'Estornar avaliação' }))
+    await user.type(within(dialogo).getByLabelText('Motivo do estorno'), ' Pontuação errada ')
+    await user.click(within(dialogo).getByRole('button', { name: 'Estornar' }))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/avaliacoes/a1/estornar', { motivo: 'Pontuação errada' }))
+    expect(await screen.findByText(/Avaliação estornada/)).toBeInTheDocument()
+  })
+
+  it('sem a permissão não oferece estorno; já estornada mostra motivo e esconde o grau', async () => {
+    const user = userEvent.setup()
+    responde({ avaliacoes: [{ ...AVALIACOES[0], estornado_em: '2026-09-21T10:00:00Z', motivo_estorno: 'Residente errado' }] })
+    renderEm('/avaliacoes', [...TUDO, 'avaliacoes:corrigir'])
+    const card = await cartao('Funcional · Katz')
+    expect(within(card).getByText('Estornada')).toBeInTheDocument()
+    expect(within(card).queryByText(/Válida até/)).toBeNull()
+    await user.click(card)
+    const dialogo = await screen.findByRole('dialog')
+    expect(within(dialogo).getByText(/Motivo: Residente errado/)).toBeInTheDocument()
+    expect(within(dialogo).queryByRole('button', { name: 'Estornar avaliação' })).toBeNull()
+    expect(within(dialogo).queryByText('Grau de dependência oficial')).toBeNull()
+  })
+
+  it('sem avaliacoes:corrigir não há botão de estorno', async () => {
+    const user = userEvent.setup()
+    renderEm()
+    await user.click(await cartao('Funcional · Katz'))
+    const dialogo = await screen.findByRole('dialog')
+    expect(within(dialogo).queryByRole('button', { name: 'Estornar avaliação' })).toBeNull()
+  })
+})

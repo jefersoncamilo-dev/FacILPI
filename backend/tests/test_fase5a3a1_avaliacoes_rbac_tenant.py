@@ -590,7 +590,7 @@ def test_14_payload_hostile_professionals(avaliacoes_db):
 
 
 def test_15_put_authorized(avaliacoes_db):
-    """User with avaliacoes:atualizar can update avaliação."""
+    """#339: PUT nao sobrescreve mais (410); a correcao e o estorno."""
     async def scenario(client: httpx.AsyncClient, db: AsyncSession):
         ilpi = _new_institution()
         db.add(ilpi)
@@ -601,8 +601,10 @@ def test_15_put_authorized(avaliacoes_db):
         await db.commit()
         headers = _auth_headers(user, scope="ilpi", ilpi_id=ilpi.id)
         r = await client.put(f"/api/avaliacoes/{av.id}", json={"observacoes": "Atualizado"}, headers=headers)
-        assert r.status_code == 200
-        assert r.json()["observacoes"] == "Atualizado"
+        assert r.status_code == 410
+        assert _detail_code(r) == "ROTA_SUBSTITUIDA_POR_ESTORNO"
+        await db.refresh(av)
+        assert av.observacoes != "Atualizado" and av.pontuacao == 25.0
     asyncio.run(_with_client(avaliacoes_db, scenario))
 
 
@@ -636,8 +638,11 @@ def test_17_put_cross_tenant_404(avaliacoes_db):
         await db.commit()
         headers = _auth_headers(user, scope="ilpi", ilpi_id=ilpi_a.id)
         r = await client.put(f"/api/avaliacoes/{av.id}", json={"observacoes": "Hacked"}, headers=headers)
-        assert r.status_code == 404
-        assert _detail_code(r) == RESOURCE_NOT_FOUND
+        # #339: o PUT responde 410 para qualquer id, sem consultar o registro:
+        # nao revela existencia em outra ILPI e nao altera nada.
+        assert r.status_code == 410
+        await db.refresh(av)
+        assert av.observacoes != "Hacked"
     asyncio.run(_with_client(avaliacoes_db, scenario))
 
 
@@ -654,13 +659,16 @@ def test_18_put_cross_tenant_via_session_tenant(avaliacoes_db):
         await db.commit()
         headers = _auth_headers(user, scope="ilpi", ilpi_id=ilpi_a.id)
         r = await client.put(f"/api/avaliacoes/{av.id}", json={"observacoes": "Hacked"}, headers=headers)
-        assert r.status_code == 404
-        assert _detail_code(r) == RESOURCE_NOT_FOUND
+        # #339: o PUT responde 410 para qualquer id, sem consultar o registro:
+        # nao revela existencia em outra ILPI e nao altera nada.
+        assert r.status_code == 410
+        await db.refresh(av)
+        assert av.observacoes != "Hacked"
     asyncio.run(_with_client(avaliacoes_db, scenario))
 
 
 def test_19_put_residente_id_immutable(avaliacoes_db):
-    """residente_id cannot be changed via PUT."""
+    """residente_id cannot be changed via PUT (#339: PUT responde 410)."""
     async def scenario(client: httpx.AsyncClient, db: AsyncSession):
         ilpi = _new_institution()
         db.add(ilpi)
@@ -673,9 +681,9 @@ def test_19_put_residente_id_immutable(avaliacoes_db):
         new_residente = await _create_residente(db, ilpi.id, nome="Outro Residente")
         await db.commit()
         r = await client.put(f"/api/avaliacoes/{av.id}", json={"residente_id": new_residente.id}, headers=headers)
-        assert r.status_code == 200
-        data = r.json()
-        assert data["residente_id"] == residente.id
+        assert r.status_code == 410
+        await db.refresh(av)
+        assert av.residente_id == residente.id
     asyncio.run(_with_client(avaliacoes_db, scenario))
 
 
@@ -899,9 +907,10 @@ def test_31_pontuacao_nao_finita_recusada_no_put(avaliacoes_db):
         av = await _create_avaliacao_in_db(db, residente.id, ilpi.id, pontuacao=25.0)
         await db.commit()
         headers = {**_auth_headers(user, scope="ilpi", ilpi_id=ilpi.id), "Content-Type": "application/json"}
+        # #339: o PUT nao grava mais nada (410), nem valor nao finito.
         for valor in _NAO_FINITOS:
             r = await client.put(f"/api/avaliacoes/{av.id}", content=f'{{"pontuacao": {valor}}}', headers=headers)
-            assert r.status_code == 422, (valor, r.status_code, r.text)
+            assert r.status_code == 410, (valor, r.status_code, r.text)
         r = await client.get(f"/api/avaliacoes/{av.id}", headers=headers)
         assert r.status_code == 200
         assert r.json()["pontuacao"] == 25.0
@@ -909,8 +918,10 @@ def test_31_pontuacao_nao_finita_recusada_no_put(avaliacoes_db):
 
 
 def test_32_put_audita_valores_anteriores(avaliacoes_db):
-    """P1-2: a edição sobrescreve a avaliação; o valor anterior fica na auditoria."""
-    import json
+    """#339 (substitui P1-2): o PUT nao sobrescreve nem gera trilha de edicao.
+
+    A correcao e o estorno, com trilha propria (test_339_estorno_avaliacao_sinal_vital).
+    """
 
     async def scenario(client: httpx.AsyncClient, db: AsyncSession):
         ilpi = _new_institution()
@@ -922,14 +933,13 @@ def test_32_put_audita_valores_anteriores(avaliacoes_db):
         await db.commit()
         headers = _auth_headers(user, scope="ilpi", ilpi_id=ilpi.id)
         r = await client.put(f"/api/avaliacoes/{av.id}", json={"pontuacao": 30.0, "classificacao": "Moderada"}, headers=headers)
-        assert r.status_code == 200, r.text
+        assert r.status_code == 410, r.text
+        await db.refresh(av)
+        assert av.pontuacao == 25.0
         audit = (await db.execute(
             select(m.Auditoria).where(m.Auditoria.acao == "avaliacoes.atualizar", m.Auditoria.registro_id == av.id)
-        )).scalar_one()
-        anteriores = json.loads(audit.valores_anteriores)
-        assert anteriores["pontuacao"] == 25.0
-        assert "classificacao" in anteriores
-        assert json.loads(audit.valores_posteriores)["pontuacao"] == 30.0
+        )).scalars().all()
+        assert audit == []
     asyncio.run(_with_client(avaliacoes_db, scenario))
 
 

@@ -96,7 +96,7 @@ describe('M4 — Resumo do residente', () => {
     expect(await within(alertas).findByText('Grau de dependência vencido')).toBeTruthy()
     expect(within(alertas).queryByText('Alerta de outro residente')).toBeNull()
 
-    expect(mockGet).toHaveBeenCalledWith('/sinais-vitais/', { params: { residente_id: 'r1', limit: 1 } })
+    expect(mockGet).toHaveBeenCalledWith('/sinais-vitais/', { params: { residente_id: 'r1', limit: 1, vigentes: true } })
     expect(mockGet).toHaveBeenCalledWith('/planos-cuidados/', { params: { residente_id: 'r1' } })
   })
 

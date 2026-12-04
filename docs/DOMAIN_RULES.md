@@ -32,6 +32,9 @@ O Residente é o centro da arquitetura funcional. Processos como Admissão não 
 
 Avaliação é um fato/instrumento registrado. Grau de dependência oficial exige confirmação humana e histórico próprio. Não automatize decisão clínica nem use o campo legado de Residente como nova fonte oficial.
 
+- **Correção de avaliação e sinal vital (#339, decisão D2, migration 040):** nenhum dos dois é editado. `PUT /avaliacoes/{id}` responde 410. A correção é o estorno, no modelo do estorno de dose: motivo obrigatório, substituto opcional (registro novo, do mesmo residente, que aponta para o original e herda a data do fato se outra não for informada), nada apagado, original visível como estornado. Permissões próprias `avaliacoes:corrigir` e `sinais_vitais:corrigir`, só para Enfermagem e Responsável Técnico (templates e clones por chave); Cuidador, Médico, `ilpi_admin` e Platform Superuser não estornam. Quem estorna e o autor do substituto vêm da sessão.
+- Registro estornado não vale como atual: avaliação estornada não cumpre validade (alerta de avaliação vencida) nem requisito de admissão, e não serve de origem nova para grau de dependência ou PAIS (D5; vínculos já existentes ficam). Sinal vital estornado sai da última aferição, dos gráficos, do painel e do portal da família. O Prontuário mostra os dois com o motivo e o vínculo com o substituto.
+
 
 ### Autoria de avaliações, sinais vitais e intercorrências (029)
 O autor é o usuário da sessão, gravado em `autor_id` (FK para `users`). O nome em texto (`profissional` / `responsavel`) continua sendo gravado como foto do nome no momento do registro e nunca vem do payload. Registros anteriores à 029 receberam `autor_id` só a partir da auditoria de criação; o que não casou sem ambiguidade ficou sem autor, com o nome em texto preservado. Corrigir uma intercorrência não troca o autor.

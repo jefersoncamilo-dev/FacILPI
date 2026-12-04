@@ -3,8 +3,8 @@ import { api } from './api'
 // Espelha SinalVitalCreate/SinalVitalResponse (backend/src/application/schemas.py:795-829)
 // e o roteador de backend/src/main.py:1102-1194.
 //
-// Contrato do módulo: correção é um NOVO INSERT. O backend não expõe PUT nem
-// DELETE de sinal vital, e este serviço não os inventa.
+// Contrato do módulo: sinal vital não é editado nem apagado. Correção é o
+// estorno (#339): o registro errado fica no histórico marcado como estornado.
 // Tenant e autoria (`profissional`) vêm da sessão — o payload nunca os envia.
 
 export type CampoSinal =
@@ -30,6 +30,9 @@ export interface SinalVital extends Partial<Record<CampoSinal, number | null>> {
   profissional?: string | null
   data?: string | null
   observacao?: string | null
+  estornado_em?: string | null
+  motivo_estorno?: string | null
+  substitui_id?: string | null
 }
 
 export interface DefinicaoSinal {
@@ -64,6 +67,8 @@ export const SINAIS_VITAIS_LIMIT_PADRAO = 100
 
 export interface SinaisVitaisConsultaParams {
   residente_id?: string
+  /** #339: só aferições não estornadas (última aferição, gráficos, painéis). */
+  vigentes?: boolean
   skip?: number
   limit?: number
 }
@@ -71,6 +76,10 @@ export interface SinaisVitaisConsultaParams {
 export async function getSinaisVitais(params: SinaisVitaisConsultaParams = {}): Promise<SinalVital[]> {
   const { data } = await api.get<SinalVital[]>('/sinais-vitais/', { params })
   return data
+}
+
+export async function estornarSinalVital(id: string, motivo: string): Promise<void> {
+  await api.post(`/sinais-vitais/${id}/estornar`, { motivo })
 }
 
 export async function registrarSinalVital(payload: SinalVitalPayload): Promise<SinalVital> {

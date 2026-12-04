@@ -26,6 +26,10 @@ export interface Avaliacao {
   observacoes: string | null
   profissional: string | null
   created_at: string | null
+  /** #339: avaliação não é editada; correção é estorno (com substituto opcional). */
+  estornado_em?: string | null
+  motivo_estorno?: string | null
+  substitui_id?: string | null
 }
 
 export interface NovaAvaliacao {
@@ -58,6 +62,8 @@ export interface GrauDependencia {
 export const avaliacoesApi = {
   listar: () => api.get<Avaliacao[]>('/avaliacoes/', { params: { limit: 500 } }).then(r => r.data),
   criar: (dados: NovaAvaliacao) => api.post<Avaliacao>('/avaliacoes/', dados).then(r => r.data),
+  estornar: (id: string, motivo: string) =>
+    api.post<{ estornado: Avaliacao; substituto: Avaliacao | null }>(`/avaliacoes/${id}/estornar`, { motivo }).then(r => r.data),
 }
 
 export const grausApi = {
