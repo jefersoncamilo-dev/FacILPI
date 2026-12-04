@@ -534,4 +534,40 @@ describe('SinaisVitais — estorno (#339)', () => {
     expect(mockPut).not.toHaveBeenCalled()
     expect(mockDelete).not.toHaveBeenCalled()
   })
+
+  it('versão correta preenchida com a aferição vai no mesmo pedido, sem residente nem hora', async () => {
+    const user = userEvent.setup()
+    respondeCom({ registros: [REGISTRO] })
+    mockPost.mockResolvedValue({ data: { estornado: {}, substituto: {} } } as any)
+    renderPagina()
+    await user.click(await screen.findByRole('button', { name: 'Estornar' }))
+    await user.type(screen.getByLabelText('Motivo do estorno'), 'Temperatura digitada errada')
+    await user.click(screen.getByRole('checkbox', { name: /Registrar também a aferição correta/ }))
+    const temperatura = screen.getByLabelText('Temperatura (°C)')
+    expect(temperatura).toHaveValue('36,8')
+    expect(screen.getByLabelText('Saturação (%)')).toHaveValue('97')
+    await user.clear(temperatura)
+    await user.type(temperatura, '37,4')
+    await user.click(screen.getByRole('button', { name: 'Estornar' }))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/sinais-vitais/sv-1/estornar', {
+      motivo: 'Temperatura digitada errada',
+      substituto: { temperatura: 37.4, pressao_sistolica: 120, pressao_diastolica: 80, saturacao: 97, observacao: 'Aferição de rotina' },
+    }))
+    expect(await screen.findByText('Aferição estornada e versão correta registrada.')).toBeInTheDocument()
+  })
+
+  it('versão correta sem nenhum sinal não chama a API', async () => {
+    const user = userEvent.setup()
+    respondeCom({ registros: [REGISTRO] })
+    renderPagina()
+    await user.click(await screen.findByRole('button', { name: 'Estornar' }))
+    await user.type(screen.getByLabelText('Motivo do estorno'), 'x')
+    await user.click(screen.getByRole('checkbox', { name: /Registrar também/ }))
+    for (const rotulo of ['Temperatura (°C)', 'Pressão sistólica (mmHg)', 'Pressão diastólica (mmHg)', 'Saturação (%)']) {
+      await user.clear(screen.getByLabelText(rotulo))
+    }
+    await user.click(screen.getByRole('button', { name: 'Estornar' }))
+    expect(await screen.findByText('Informe pelo menos um sinal vital.')).toBeInTheDocument()
+    expect(mockPost).not.toHaveBeenCalled()
+  })
 })

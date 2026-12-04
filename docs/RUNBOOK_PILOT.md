@@ -150,6 +150,13 @@ curl -s https://<PUBLIC_HOST>/api/health
 docker compose logs --tail=50 backend
 ```
 
+O health consulta o banco e compara o schema com o código (#342): `"schema": "ok"`
+responde 200. Banco atrás do código (migration não aplicada) responde **503**
+com `"schema": "atrasado"`, e o healthcheck do backend fica `unhealthy`, o que
+segura o Caddy (`depends_on: service_healthy`). Aplique a migration (seção de
+migração acima) e rode `docker compose up -d` de novo. Banco inacessível
+responde 503 com `"database": "indisponivel"`.
+
 ## 9. VERIFY PERSISTENCE
 
 ```bash

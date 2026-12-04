@@ -78,8 +78,21 @@ export async function getSinaisVitais(params: SinaisVitaisConsultaParams = {}): 
   return data
 }
 
-export async function estornarSinalVital(id: string, motivo: string): Promise<void> {
-  await api.post(`/sinais-vitais/${id}/estornar`, { motivo })
+/**
+ * Conteúdo da aferição sem residente nem hora (#339: `substituto` do estorno,
+ * `SinalVitalDados` no backend). Sem hora, vale a do original (mesmo fato).
+ */
+export type SinalVitalDados = Omit<SinalVitalPayload, 'residente_id' | 'data'>
+
+export async function estornarSinalVital(
+  id: string,
+  motivo: string,
+  substituto?: SinalVitalDados,
+): Promise<{ estornado: SinalVital; substituto: SinalVital | null }> {
+  // Substituto vai no MESMO pedido: depois do estorno não há como anexá-lo (409).
+  const { data } = await api.post<{ estornado: SinalVital; substituto: SinalVital | null }>(
+    `/sinais-vitais/${id}/estornar`, substituto ? { motivo, substituto } : { motivo })
+  return data
 }
 
 export async function registrarSinalVital(payload: SinalVitalPayload): Promise<SinalVital> {
@@ -141,9 +154,18 @@ export interface ResultadoPayload {
   payload: SinalVitalPayload | null
 }
 
-export function montarPayload(residenteId: string, form: FormularioSinais): ResultadoPayload {
-  if (!residenteId) return { erro: 'Selecione o residente.', payload: null }
+/** Formulário do substituto preenchido com a aferição que será estornada (vírgula decimal, como a equipe digita). */
+export function formularioDeSinal(registro: SinalVital): FormularioSinais {
+  const valores = { ...FORMULARIO_SINAIS_VAZIO.valores }
+  for (const def of SINAIS_VITAIS_CAMPOS) {
+    const v = registro[def.campo]
+    if (typeof v === 'number') valores[def.campo] = String(v).replace('.', ',')
+  }
+  return { valores, data: '', observacao: registro.observacao ?? '' }
+}
 
+/** Valida os sinais e a observação (sem residente nem hora). */
+export function montarDadosSinais(form: FormularioSinais): { erro: string | null; dados: SinalVitalDados | null } {
   const numeros: Partial<Record<CampoSinal, number>> = {}
   for (const def of SINAIS_VITAIS_CAMPOS) {
     const bruto = form.valores[def.campo] ?? ''
@@ -151,10 +173,10 @@ export function montarPayload(residenteId: string, form: FormularioSinais): Resu
 
     const valor = parseNumero(bruto)
     if (valor === null || Number.isNaN(valor)) {
-      return { erro: `${def.label} deve ser um número válido.`, payload: null }
+      return { erro: `${def.label} deve ser um número válido.`, dados: null }
     }
     if (def.inteiro && !Number.isInteger(valor)) {
-      return { erro: `${def.label} aceita apenas número inteiro.`, payload: null }
+      return { erro: `${def.label} aceita apenas número inteiro.`, dados: null }
     }
     const abaixo = def.min !== undefined && valor < def.min
     const acima = def.max !== undefined && valor > def.max
@@ -163,17 +185,26 @@ export function montarPayload(residenteId: string, form: FormularioSinais): Resu
       const mensagem = def.max !== undefined
         ? `${def.label} deve estar entre ${def.min ?? 0} e ${def.max} ${def.unidade}.`
         : `${def.label} não pode ser menor que ${def.min} ${def.unidade}.`
-      return { erro: mensagem, payload: null }
+      return { erro: mensagem, dados: null }
     }
     numeros[def.campo] = valor
   }
 
   // Espelha o validador `pelo_menos_um_sinal` (schemas.py:808-822).
   if (Object.keys(numeros).length === 0) {
-    return { erro: 'Informe pelo menos um sinal vital.', payload: null }
+    return { erro: 'Informe pelo menos um sinal vital.', dados: null }
   }
+  const dados: SinalVitalDados = { ...numeros }
+  if (form.observacao.trim()) dados.observacao = form.observacao.trim()
+  return { erro: null, dados }
+}
 
-  const payload: SinalVitalPayload = { residente_id: residenteId, ...numeros }
+export function montarPayload(residenteId: string, form: FormularioSinais): ResultadoPayload {
+  if (!residenteId) return { erro: 'Selecione o residente.', payload: null }
+  const { erro, dados } = montarDadosSinais(form)
+  if (erro || !dados) return { erro, payload: null }
+
+  const payload: SinalVitalPayload = { residente_id: residenteId, ...dados }
 
   // `data` só viaja quando preenchida: ausente, o backend carimba o instante atual.
   if (form.data.trim()) {
@@ -181,7 +212,6 @@ export function montarPayload(residenteId: string, form: FormularioSinais): Resu
     if (!iso) return { erro: 'Data e hora inválidas.', payload: null }
     payload.data = iso
   }
-  if (form.observacao.trim()) payload.observacao = form.observacao.trim()
 
   return { erro: null, payload }
 }

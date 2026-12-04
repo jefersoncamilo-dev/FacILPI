@@ -12,8 +12,10 @@ import {
   getSinaisVitais,
   sinaisMedidos,
   type SinalVital,
+  type SinalVitalDados,
 } from '../services/sinaisVitais'
 import { RegistrarSinalVitalModal } from '../components/sinaisVitais/RegistrarSinalVitalModal'
+import { CamposSubstitutoSinal } from '../components/registro/CamposSubstituto'
 import { AvisoEstornado, EstornarRegistro } from '../components/registro/EstornarRegistro'
 import { Badge } from '../components/ui/feedback'
 import { Button } from '../components/ui/button'
@@ -242,8 +244,16 @@ export function SinaisVitais() {
                 estornandoId === registro.id ? (
                   <div className="mt-3">
                     <EstornarRegistro id={`estorno-sv-${registro.id}`} rotulo="a aferição"
-                      estornar={motivo => estornarSinalVital(registro.id, motivo)}
-                      aoEstornar={() => { setEstornandoId(null); setSucesso('Aferição estornada. Ela continua no histórico.'); carregar(residenteId) }}
+                      estornar={(motivo, sub) => estornarSinalVital(registro.id, motivo, sub as SinalVitalDados | undefined)}
+                      aoEstornar={comSub => {
+                        setEstornandoId(null)
+                        setSucesso(comSub ? 'Aferição estornada e versão correta registrada.' : 'Aferição estornada. Ela continua no histórico.')
+                        carregar(residenteId)
+                      }}
+                      substituto={{
+                        rotulo: 'a aferição correta',
+                        campos: aoMudar => <CamposSubstitutoSinal id={`estorno-sv-sub-${registro.id}`} registro={registro} aoMudar={aoMudar} />,
+                      }}
                       aoCancelar={() => setEstornandoId(null)} />
                   </div>
                 ) : (

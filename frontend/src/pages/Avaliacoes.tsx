@@ -4,7 +4,7 @@ import { ClipboardCheck, Loader2, Plus, Search, ShieldCheck } from 'lucide-react
 import { api, formatDate, formatDateTime, mensagemDeErro } from '../services/api'
 import {
   avaliacoesApi, GRAUS, grausApi, lerRespostas, situacaoValidade,
-  type Avaliacao, type Grau, type GrauDependencia, type NovaAvaliacao,
+  type Avaliacao, type AvaliacaoDados, type Grau, type GrauDependencia, type NovaAvaliacao,
 } from '../services/avaliacoes'
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
 import { Button } from '../components/ui/button'
@@ -12,6 +12,7 @@ import { Input, Label } from '../components/ui/input'
 import { Alert, Badge, Skeleton } from '../components/ui/feedback'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { EmptyState, ErrorState } from '../components/ui/states'
+import { CamposSubstitutoAvaliacao } from '../components/registro/CamposSubstituto'
 import { AvisoEstornado, EstornarRegistro } from '../components/registro/EstornarRegistro'
 
 type ResidenteRef = { id: string; nome: string }
@@ -164,7 +165,13 @@ export function Avaliacoes() {
           }} />
       )}
       {aberta && <DetalheAvaliacao avaliacao={aberta} nome={nomes.get(aberta.residente_id) || 'Residente'} aoFechar={() => setAberta(null)}
-        aoEstornar={() => { setAberta(null); setAviso('Avaliação estornada. Ela continua no histórico; registre a avaliação correta se for o caso.'); carregar() }} />}
+        aoEstornar={comSub => {
+          setAberta(null)
+          setAviso(comSub
+            ? 'Avaliação estornada e versão correta registrada. A estornada continua no histórico.'
+            : 'Avaliação estornada. Ela continua no histórico; registre a avaliação correta se for o caso.')
+          carregar()
+        }} />}
     </div>
   )
 }
@@ -263,7 +270,7 @@ function NovaAvaliacaoDialogo({ inicial, residentes, usados, aoFechar, aoCriar }
 }
 
 function DetalheAvaliacao({ avaliacao: a, nome, aoFechar, aoEstornar }: {
-  avaliacao: Avaliacao; nome: string; aoFechar: () => void; aoEstornar: () => void
+  avaliacao: Avaliacao; nome: string; aoFechar: () => void; aoEstornar: (comSubstituto: boolean) => void
 }) {
   const { pode } = usePermissoesOuPadrao()
   const [estornando, setEstornando] = useState(false)
@@ -316,8 +323,13 @@ function DetalheAvaliacao({ avaliacao: a, nome, aoFechar, aoEstornar }: {
             <AvisoEstornado estornadoEm={a.estornado_em} motivo={a.motivo_estorno} formatar={formatDateTime} />
           ) : pode('avaliacoes:corrigir') && (
             estornando ? (
-              <EstornarRegistro id="estorno-avaliacao" rotulo="a avaliação" estornar={motivo => avaliacoesApi.estornar(a.id, motivo)}
-                aoEstornar={aoEstornar} aoCancelar={() => setEstornando(false)} />
+              <EstornarRegistro id="estorno-avaliacao" rotulo="a avaliação"
+                estornar={(motivo, sub) => avaliacoesApi.estornar(a.id, motivo, sub as AvaliacaoDados | undefined)}
+                aoEstornar={aoEstornar} aoCancelar={() => setEstornando(false)}
+                substituto={{
+                  rotulo: 'a avaliação correta',
+                  campos: aoMudar => <CamposSubstitutoAvaliacao id="estorno-avaliacao-sub" registro={a} aoMudar={aoMudar} />,
+                }} />
             ) : (
               <Button variant="outline" size="sm" className="h-10" onClick={() => setEstornando(true)}>Estornar avaliação</Button>
             )

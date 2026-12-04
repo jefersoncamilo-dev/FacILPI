@@ -19,6 +19,8 @@ import {
 import { RegistrarIntercorrenciaModal } from '../components/intercorrencias/RegistrarIntercorrenciaModal'
 import { Badge } from '../components/ui/feedback'
 import { AvisoEstornado, EstornarRegistro } from '../components/registro/EstornarRegistro'
+import { CamposSubstitutoIntercorrencia } from '../components/registro/CamposSubstituto'
+import type { IntercorrenciaDados } from '../services/intercorrencias'
 
 const TODOS = ''
 
@@ -289,8 +291,16 @@ export function Intercorrencias() {
                   <EstornarRegistro
                     id={`intercorrencia-estorno-${registro.id}`}
                     rotulo="a intercorrência"
-                    estornar={motivo => estornarIntercorrencia(registro.id, motivo)}
-                    aoEstornar={() => { setEstornando(null); setSucesso('Intercorrência estornada.'); carregar(residenteId) }}
+                    estornar={(motivo, sub) => estornarIntercorrencia(registro.id, motivo, sub as IntercorrenciaDados | undefined)}
+                    aoEstornar={comSub => {
+                      setEstornando(null)
+                      setSucesso(comSub ? 'Intercorrência estornada e versão correta registrada.' : 'Intercorrência estornada.')
+                      carregar(residenteId)
+                    }}
+                    substituto={{
+                      rotulo: 'a intercorrência correta',
+                      campos: aoMudar => <CamposSubstitutoIntercorrencia id={`intercorrencia-sub-${registro.id}`} registro={registro} aoMudar={aoMudar} />,
+                    }}
                     aoCancelar={() => setEstornando(null)}
                   />
                 </div>
