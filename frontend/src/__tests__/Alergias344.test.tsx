@@ -121,6 +121,10 @@ describe('#344 cabeçalho e lista', () => {
     expect(screen.getByText('texto antigo')).toBeTruthy()
     rerender(<ResidenteCabecalho residente={RES} alergias={[alergia({ tipo: 'nenhuma_conhecida', substancia: null, gravidade: null })]} />)
     expect(screen.getByText('Nega alergias conhecidas')).toBeTruthy()
+    // Sem alergias:ler (ex.: Administrativo): nada estruturado, sem erro; o texto antigo segue a leitura do residente.
+    rerender(<ResidenteCabecalho residente={RES} alergias={undefined} />)
+    expect(screen.getByText('Alergias (anotação anterior):')).toBeTruthy()
+    expect(screen.queryByText('Nega alergias conhecidas')).toBeNull()
   })
 
   it('resumo de alergias', () => {
