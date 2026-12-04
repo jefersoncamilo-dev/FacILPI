@@ -251,8 +251,9 @@ def test_019_concede_ao_template_cuidador_sem_atualizar(c4_db):
         # + 1 da 026 (#123, alertas:assumir) + 2 da 027 (#125, passagem_plantao)
         # + 2 da 030 (#171, residentes:registrar_saida/estornar_saida)
         # + 2 da 040 (#339, avaliacoes:corrigir e sinais_vitais:corrigir)
-        # + 1 da 041 (#339, intercorrencias:corrigir).
-        assert (await db.execute(select(func.count()).select_from(m.Permissao))).scalar_one() == 126
+        # + 1 da 041 (#339, intercorrencias:corrigir)
+        # + 3 da 042 (#344, alergias:ler/registrar/inativar).
+        assert (await db.execute(select(func.count()).select_from(m.Permissao))).scalar_one() == 129
     asyncio.run(_with_client(c4_db, scenario))
 
 
@@ -280,10 +281,11 @@ def test_019_alcanca_clone_local_preexistente(c4_db):
             "SELECT p.chave FROM permissoes p JOIN perfil_permissoes pp ON pp.permissao_id = p.id "
             "WHERE pp.perfil_id = :p"
         ), {"p": perfil_id})).all()}
-        # Em head a 023 (#117), a 024 (#120) e a 026 (#123) tambem alcancam o clone preexistente.
+        # Em head a 023 (#117), a 024 (#120), a 026 (#123) e a 042 (#344, alergias:ler)
+        # tambem alcancam o clone preexistente.
         assert chaves == CUIDADOR_KEYS | {"alertas:ler", "escala:ler", "plantao:registrar", "alertas:assumir",
                                           "passagem_plantao:ler", "passagem_plantao:registrar",
-                                          "agenda:ler", "pia:ler"}
+                                          "agenda:ler", "pia:ler", "alergias:ler"}
     asyncio.run(_with_client(c4_db, conferir))
 
 
