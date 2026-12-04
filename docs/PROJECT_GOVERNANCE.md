@@ -45,6 +45,10 @@ If any critical target is unclear or divergent, stop and report rather than auto
 
 Do not fix silently. Record evidence and propose a separate Issue. Preserve the current Issue's scope.
 
+## Technical audit (gap analysis)
+
+`docs/AUDITORIA_GAP.md` holds the technical audit against the ILPI reference benchmark (RDC 502/2021 and LGPD): gap matrix per domain, critical risks and the sprint roadmap. Every PR that closes, opens or changes an item there updates the file in the same PR, citing the Issue. The file describes the integrated state only: an item is marked as resolved when its PR is merged, not when an agent reports it done.
+
 ## Irreversible/shared actions
 
 Human approval is required before force push, hard reset, destructive clean, shared rebase, published amend, remote branch deletion, destructive database actions, persistent Docker volume removal, deploy, merge, closing Issues, or modifying shared secrets/infrastructure.

@@ -1,0 +1,139 @@
+# Auditoria técnica e gap analysis — FacILPI
+
+Comparação do FacILPI com um benchmark de ILPI de grande porte (RDC 502/2021 e LGPD), em 6 domínios e 38 funcionalidades de referência. Levantamento original em 02/12/2026, por leitura do código, das migrations e da documentação.
+
+**Como manter:** todo PR que fechar, abrir ou mudar um item deste arquivo o atualiza no mesmo PR, citando a Issue (regra em `docs/PROJECT_GOVERNANCE.md`). Só o estado integrado na `main` entra aqui.
+
+Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 depende de decisão de produto (o benchmark contraria decisão registrada em `docs/DOMAIN_RULES.md`).
+
+## Resumo
+
+| Domínio | ✅ | ⚠️ | ❌ | 🔒 |
+|---|---|---|---|---|
+| 1. Institucional, hotelaria e RDC 502 | 1 | 4 | 2 | 0 |
+| 2. Admissão, avaliação multidimensional e PIA | 0 | 4 | 3 | 2 |
+| 3. Rotina assistencial beira-leito | 1 | 1 | 5 | 2 |
+| 4. Prontuário e segurança medicamentosa | 1 | 3 | 3 | 1 |
+| 5. Farmácia, estoque e faturamento | 1 | 0 | 3 | 2 |
+| 6. Urgência, família e compliance | 0 | 4 | 2 | 1 |
+| **Total** | **4** | **16** | **18** | **8** |
+
+## De-para
+
+| Termo de referência | Nome no FacILPI |
+|---|---|
+| Unidade → ala → quarto → leito | `instituicoes` → `areas_operacionais` + `area_leitos` → `quartos_leitos` |
+| Livro de ocorrências / passagem | `passagens_plantao` + `passagem_itens` (+ `intercorrencias`) |
+| Registro de classe | `funcionarios.conselho_profissional` / `numero_conselho` / `uf_conselho` |
+| Escala de cuidadores | `escalas`, `turnos`, `plantoes`, `responsabilidades` |
+| Avaliação multidimensional / escalas | `avaliacoes` (instrumento em texto livre) |
+| Grau de dependência | `graus_dependencia` (append-only, confirmação humana) |
+| PIA multidisciplinar | PAIS (`planos_cuidados`) + `pia_versoes` + `atendimentos_multidisciplinares` |
+| App beira-leito | Meu Plantão (`/plantao`) + `execucoes_cuidado` |
+| Aceitação alimentar | `execucoes_cuidado.percentual_consumido` |
+| Prescrição / aprazamento / checagem | `prescricoes` → `programacoes_medicacao` → `doses_previstas` → `administracoes` |
+| Errata / adendo | Estorno + `substitui_id` / nova versão |
+| Evento adverso / queda | `intercorrencias` (SBAR, tipo em texto livre) |
+| Farmácia / estoque | `estoque_itens`, `estoque_movimentos` |
+| Pré-fatura | `mensalidades` |
+| Boletim da família | `GET /portal/resumo` |
+| Log LGPD | `auditoria` (`valores_anteriores` / `valores_posteriores`) |
+
+## Matriz por domínio
+
+### 1. Institucional, hotelaria e RDC 502
+
+| Referência | No FacILPI | Status | O que falta |
+|---|---|---|---|
+| Hierarquia unidade → ala → quarto → leito | `areas_operacionais`, `area_leitos`, `quartos_leitos` | ⚠️ | Unidade e quarto são texto em `quartos_leitos`. |
+| Status do leito | CHECK `livre/reservado/bloqueado/manutencao/inativo`; ocupado = `residente_atual_id` | ⚠️ | Faltam `higienizacao` e `isolamento`. |
+| Capacidade licenciada | `instituicoes.capacidade`, `licenca_sanitaria`, `validade_licenca` | ✅ | Falta alerta quando leitos ativos passam do licenciado. |
+| Dimensionamento parametrizável | — | ❌ | Sem regra de proporção por grau e turno. |
+| Alerta ou bloqueio de escala insuficiente | — | ❌ | Recomendado alertar; bloquear é decisão de produto. |
+| Registro de classe | Campos em `funcionarios`, texto livre | ⚠️ | Sem validação de formato nem exigência por profissão. |
+| Check-in "li e estou ciente" | `POST /passagens/{id}/receber` | ⚠️ | `plantoes/iniciar` não exige passagem recebida. |
+
+### 2. Admissão, avaliação multidimensional e PIA
+
+| Referência | No FacILPI | Status | O que falta |
+|---|---|---|---|
+| Escalas com escore automático | `avaliacoes`, pontuação vinda do cliente | ❌ | Catálogo de instrumentos e cálculo no servidor. |
+| Grau automático | `graus_dependencia.sugestao_classificacao` + confirmação humana | ⚠️ 🔒 | Sugestão pode vir do Katz; confirmação humana permanece. |
+| PIA multidisciplinar | PAIS + `pia_versoes` | ⚠️ | Responsável por área nas metas; área fonoaudiologia. |
+| Contrato digital | `admissoes.contrato_documento_id` → `documentos` | ⚠️ | Sem assinatura eletrônica. |
+| Termo de consentimento LGPD | — | ❌ | Tabela de consentimento. |
+| Inventário de pertences | — | ❌ | Inexistente. |
+| Liberação do portal da família | `familiares.portal_ativo` + `portal_familia_config` | ⚠️ 🔒 | Manual por decisão. |
+
+### 3. Rotina assistencial beira-leito
+
+| Referência | No FacILPI | Status | O que falta |
+|---|---|---|---|
+| Interface de toque rápido | Meu Plantão | ✅ | — |
+| Banho, fralda, decúbito, alimentação | Intervenções PAIS → `execucoes_cuidado` | ⚠️ | Campos estruturados por tipo de cuidado. |
+| Relógio postural | — | ❌ | Sem registro de posição. |
+| Offline-first | — | ❌ | Sem service worker, IndexedDB ou fila. |
+| Alerta nutricional | `percentual_consumido` só no portal | ❌ 🔒 | Regra configurável por ILPI. |
+| Alerta de sinais vitais fora da faixa | `sinais_vitais` sem faixa | ❌ 🔒 | Faixa basal por residente definida pelo profissional. |
+| Balanço hídrico 24 h | — | ❌ | Volumes e fechamento pela enfermagem. |
+
+### 4. Prontuário e segurança medicamentosa
+
+| Referência | No FacILPI | Status | O que falta |
+|---|---|---|---|
+| Alerta de alergia na prescrição | `residentes.alergias` texto livre | ❌ | Alergias estruturadas + confirmação dupla. |
+| Interações graves | — | ❌ | Começar por duplicidade terapêutica. |
+| Aprazamento | Horários fixos → `doses_previstas` | ⚠️ | SOS e "a cada X h" recusados. |
+| Checagem por QR | — | ❌ | Depende do offline. |
+| Justificativa de recusa/omissão | Obrigatória | ✅ | — |
+| Justificativa de atraso | Atraso não persistido | ⚠️ 🔒 | Janela configurável e visível. |
+| Imutabilidade e errata | Estorno + substituto; versionamento | ⚠️ | `PUT /avaliacoes` e `PATCH /intercorrencias` sobrescrevem; sinais vitais sem estorno. |
+
+### 5. Farmácia, estoque e faturamento
+
+| Referência | No FacILPI | Status | O que falta |
+|---|---|---|---|
+| Lote e validade | `estoque_movimentos.lote/validade` | ✅ | Alerta de vencimento. |
+| Dispensação por turno ou ala | — | ❌ | — |
+| Baixa automática pelo uso | — | ❌ 🔒 | Contraria "Estoque não baixa com a dose". |
+| Item extra na pré-fatura | `mensalidades` isolada | ❌ 🔒 | Contrato/pacote e itens de fatura. |
+
+### 6. Urgência, família e compliance
+
+| Referência | No FacILPI | Status | O que falta |
+|---|---|---|---|
+| Botão de emergência | `components/shell/Emergencia` | ⚠️ | Não gera evento estruturado. |
+| Ficha de transferência (SAMU) | — | ❌ | Página imprimível com dados existentes. |
+| Evento adverso estruturado | `intercorrencias` texto livre | ⚠️ | Categoria enumerada. |
+| Boletim diário | `GET /portal/resumo` | ⚠️ 🔒 | Humor e fotos (#303). |
+| Auditoria LGPD append-only | `auditoria` + `add_audit()`; gatilho no banco (039) e trilha no cadastro (#337) | ⚠️ | Falta auditar leitura do prontuário. |
+| Indicadores ANVISA | Dashboard por contagem | ❌ | Taxas de queda, LPP, infecção e mortalidade. |
+
+## Riscos críticos
+
+| # | Risco | Gravidade | Situação |
+|---|---|---|---|
+| 1 | Cadastros sem auditoria: POST/PUT de residentes, familiares e documentos sem trilha | Alto | ✅ Resolvido (#337): `make_crud_router` grava antes/depois, autor e tenant da sessão. |
+| 2 | Registro clínico sobrescrito: `PUT /avaliacoes/{id}` e `PATCH /intercorrencias/{id}` | Alto | Aberto: segunda Issue da Sprint 0. |
+| 3 | `auditoria` sem proteção no banco | Alto | ✅ Resolvido (#337): migration 039 bloqueia UPDATE, DELETE, TRUNCATE e substituição. |
+| 4 | Alergia nunca confrontada com a prescrição; sem SOS | Médio | Aberto: Sprint 1. |
+| 5 | Escore das escalas digitado pelo cliente | Médio | Aberto: Sprint 2. |
+| 6 | Sem operação offline | Médio | Aberto: Sprint 7. |
+| 7 | Performance: projeção de alertas, escrita em GET (`garantir_horizonte`), rate limit em memória | Médio | Aberto; rate limit em #313. |
+| 8 | Leitura do prontuário não auditada | Médio | Aberto: segunda Issue da Sprint 0. |
+
+## Roteiro
+
+| Sprint | Objetivo | Situação |
+|---|---|---|
+| 0 | Integridade e trilha LGPD | Em andamento: #337 (cadastro + 039); falta estorno/adendo e auditoria de leitura. |
+| 1 | Segurança medicamentosa | Não iniciada |
+| 2 | Escalas com escore automático | Não iniciada |
+| 3 | Dimensionamento RDC 502 e leitos | Não iniciada |
+| 4 | Urgência, eventos adversos e indicadores | Não iniciada |
+| 5 🔒 | Alertas clínicos configuráveis | Depende de decisão |
+| 6 | Rotina estruturada e balanço hídrico | Não iniciada |
+| 7 | Offline-first | Não iniciada |
+| 8+ 🔒 | QR, consentimento, estoque→fatura, interações | Depende de decisão |
+
+Os valores de proporção da RDC 502 devem ser validados pelo responsável técnico contra o texto vigente antes da Sprint 3.
