@@ -249,6 +249,8 @@ _ILPI_ONLY_PERMISSIONS = frozenset(
         "prescricoes:ler",
         "prescricoes:criar",
         "prescricoes:atualizar",
+        # 043 (#345): confirmar alerta de alergia/duplicidade na ativacao.
+        "prescricoes:confirmar_alerta",
         "doses_previstas:ler",
         "administracoes:ler",
         "administracoes:criar",

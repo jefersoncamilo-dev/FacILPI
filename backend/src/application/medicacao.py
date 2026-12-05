@@ -1,5 +1,6 @@
 """C5: catalogo, versoes clinicas e registro documental de doses."""
 
+import re
 from contextlib import asynccontextmanager
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -13,8 +14,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..infrastructure import models as m
 from ..infrastructure.database import get_db
 from . import schemas as s
+from .alergias import normalizar_substancia
 from .audit import add_audit
-from .security import RESOURCE_NOT_FOUND, SecurityContext, require_ilpi_context, require_permission
+from .security import (RESOURCE_NOT_FOUND, SecurityContext, allowed_permission_keys, require_ilpi_context,
+                       require_permission)
 
 
 medicamentos_router = APIRouter(prefix="/medicamentos", tags=["medicamentos"], dependencies=[Depends(require_ilpi_context)])
@@ -257,12 +260,104 @@ async def garantir_horizonte_doses(db, context, request, limiar):
     return renovou
 
 
+def _termos(texto):
+    """Normaliza (D2) e troca pontuacao por espaco, para casar palavras inteiras."""
+    return " ".join(re.sub(r"[^0-9a-z]+", " ", normalizar_substancia(texto)).split())
+
+
+def _contem(a, b):
+    return bool(a) and bool(b) and f" {a} " in f" {b} "
+
+
+async def _alertas(db, obj, medicamento, context):
+    """#345: confere o medicamento com as alergias e as outras prescricoes do residente.
+
+    Nao decide nada: devolve avisos. Alergia casa por nome/principio ativo
+    normalizados (palavra inteira, nos dois sentidos); nao cobre classe nem
+    reatividade cruzada. Duplicidade: outra prescricao ativa ou suspensa do
+    residente com o mesmo medicamento, principio ativo ou nome (a versao que esta
+    sendo substituida fica de fora); rascunho entra so como informacao.
+    """
+    alertas = []
+    nome, principio = _termos(medicamento.nome), _termos(medicamento.principio_ativo)
+    rotulo = medicamento.nome + (f" ({medicamento.principio_ativo})" if medicamento.principio_ativo else "")
+    ativas = (await db.scalars(select(m.AlergiaResidente).where(
+        m.AlergiaResidente.ilpi_id == context.ilpi_id, m.AlergiaResidente.residente_id == obj.residente_id,
+        m.AlergiaResidente.inativada_em.is_(None)).order_by(m.AlergiaResidente.created_at, m.AlergiaResidente.id))).all()
+    for alergia in ativas:
+        substancia = _termos(alergia.substancia)
+        if substancia and any(_contem(substancia, alvo) or _contem(alvo, substancia) for alvo in (nome, principio)):
+            alertas.append({"tipo": "alergia", "chave": f"alergia:{alergia.id}", "referencia_id": alergia.id,
+                            "texto": f"Alergia registrada a {alergia.substancia} (gravidade: {alergia.gravidade}). "
+                                     f"Medicamento: {rotulo}.",
+                            "requer_confirmacao": True})
+    if not ativas:
+        residente = await _get(db, m.Residente, obj.residente_id, context)
+        if residente.alergias and residente.alergias.strip():
+            alertas.append({"tipo": "alergia_texto_livre", "chave": f"alergia_texto_livre:{residente.id}",
+                            "referencia_id": residente.id,
+                            "texto": f"Há alergia anotada em texto livre, não estruturada: \"{residente.alergias.strip()}\". "
+                                     "Revise e registre as alergias no prontuário.",
+                            "requer_confirmacao": True})
+    excluir = [obj.id] + ([obj.anterior_id] if obj.anterior_id else [])
+    outras = (await db.execute(select(m.Prescricao, m.Medicamento).join(
+        m.Medicamento, (m.Medicamento.id == m.Prescricao.medicamento_id) & (m.Medicamento.ilpi_id == m.Prescricao.ilpi_id)).where(
+        m.Prescricao.ilpi_id == context.ilpi_id, m.Prescricao.residente_id == obj.residente_id,
+        m.Prescricao.situacao.in_(("ativa", "suspensa", "rascunho")), m.Prescricao.id.not_in(excluir),
+    ).order_by(m.Prescricao.created_at, m.Prescricao.id))).all()
+    for outra, med in outras:
+        mesmo = (med.id == medicamento.id or (principio and _termos(med.principio_ativo) == principio)
+                 or _termos(med.nome) == nome)
+        if not mesmo:
+            continue
+        vigente = outra.situacao in ("ativa", "suspensa")
+        alertas.append({"tipo": "duplicidade", "chave": f"{'duplicidade' if vigente else 'rascunho'}:{outra.id}",
+                        "referencia_id": outra.id,
+                        "texto": (f"Já existe prescrição {outra.situacao} de {med.nome} para este residente."
+                                  if vigente else f"Há um rascunho de prescrição de {med.nome} para este residente (informativo)."),
+                        "requer_confirmacao": vigente})
+    return alertas
+
+
+async def _confirmar_alertas(db, obj, medicamento, payload, context, request, now):
+    """#345 (D3/D4): havendo alerta, ativar exige confirmacao que cubra exatamente os alertas atuais."""
+    # Trava o residente antes de ler alergias e prescricoes: duas ativacoes do
+    # mesmo residente, ou uma ativacao e um registro de alergia (que trava a mesma
+    # linha), passam uma de cada vez e a segunda ve o que a primeira gravou.
+    # Ordem fixa em todos os caminhos: prescricao (UPDATE) -> residente.
+    await db.execute(select(m.Residente.id).where(
+        m.Residente.id == obj.residente_id, m.Residente.instituicao_id == context.ilpi_id).with_for_update())
+    alertas = await _alertas(db, obj, medicamento, context)
+    pendentes = {a["chave"]: a for a in alertas if a["requer_confirmacao"]}
+    if set(payload.confirmacoes) != set(pendentes):
+        raise HTTPException(status_code=409, detail={
+            "code": "MEDICACAO_ALERTA_PENDENTE",
+            "message": ("Há alerta de alergia ou duplicidade; confira e confirme com justificativa." if pendentes
+                        else "Os alertas mudaram e não há mais o que confirmar; envie de novo sem confirmação."),
+            "alertas": alertas})
+    if not pendentes:
+        return
+    if "prescricoes:confirmar_alerta" not in await allowed_permission_keys(db, context):
+        raise HTTPException(status_code=403, detail={
+            "code": "PERMISSION_DENIED", "message": "Sem permissão para confirmar alerta de prescrição."})
+    for alerta in pendentes.values():
+        registro = m.PrescricaoAlerta(ilpi_id=context.ilpi_id, residente_id=obj.residente_id, prescricao_id=obj.id,
+                                      tipo=alerta["tipo"], chave=alerta["chave"], referencia_id=alerta["referencia_id"],
+                                      texto=alerta["texto"], justificativa=payload.justificativa_alerta,
+                                      confirmado_por=context.user.id, confirmado_em=now)
+        db.add(registro)
+        await db.flush()
+        add_audit(db, acao="prescricoes.confirmar_alerta", entidade=registro.__tablename__, registro_id=registro.id,
+                  usuario_id=context.user.id, ilpi_id=context.ilpi_id, valores_posteriores=_data(registro), request=request)
+
+
 async def _activate(db, obj, payload, context, request, now):
     if obj.situacao != "rascunho" or await _programacao(db, obj, context) is not None:
         _fail("Somente rascunho sem programacao pode ser ativado")
     medicamento = await _get(db, m.Medicamento, obj.medicamento_id, context)
     if medicamento.situacao != "ativo":
         _fail("Medicamento inativo nao permite ativar prescricao")
+    await _confirmar_alertas(db, obj, medicamento, payload, context, request, now)
     zone = ZoneInfo(payload.timezone)
     start, end = _utc(payload.vigencia_inicio), _utc(payload.vigencia_fim)
     if start.astimezone(zone).date() < obj.inicio:
@@ -401,6 +496,7 @@ async def criar_prescricao(payload: s.C5PrescricaoCreate, request: Request, db: 
     async with _write(db):
         obj = await _new_prescricao(db, payload, context, request)
         result = await _prescricao_response(db, obj, context)
+        result["alertas"] = await _alertas(db, obj, await _get(db, m.Medicamento, obj.medicamento_id, context), context)
     return result
 
 

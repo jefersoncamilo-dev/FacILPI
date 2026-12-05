@@ -4,8 +4,12 @@ import { Pill } from 'lucide-react'
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
 import { formatDateTime, mensagemDeErro } from '../services/api'
 import { getResidentesResumo, type ResidenteResumo } from '../services/plantao'
+import { useAlergiasResidente } from '../hooks/useAlergias'
+import { resumoAlergias } from '../services/alergias'
 import {
+  LIMITE_CONFERENCIA,
   SITUACOES,
+  alertasPendentes,
   ativarPrescricao,
   criarMedicamento,
   criarPrescricao,
@@ -17,6 +21,7 @@ import {
   lerHorarios,
   substituirPrescricao,
   suspenderPrescricao,
+  type AlertaPrescricao,
   type DosePrevista,
   type Medicamento,
   type Prescricao,
@@ -32,6 +37,10 @@ import { EmptyState, LoadingState } from '../components/ui/states'
  * ativação com horários fixos, suspender/encerrar/substituir com motivo e a
  * grade de doses do dia (só leitura; a administração segue no Meu Plantão).
  * Ações só aparecem com a permissão correspondente; o backend é a autoridade.
+ *
+ * #345: ativar/substituir confere alergia e duplicidade no backend. Havendo
+ * alerta, a tela mostra os avisos e pede justificativa; só quem tem
+ * `prescricoes:confirmar_alerta` confirma. O sistema avisa; a pessoa decide.
  */
 
 type Acao = 'ativar' | 'suspender' | 'encerrar' | 'substituir'
@@ -100,6 +109,9 @@ export function Medicacao() {
   const podeAtualizar = pode('prescricoes:atualizar')
   const podeCadastrarMedicamento = pode('medicamentos:criar')
   const podeVerDoses = pode('doses_previstas:ler')
+  const podeConfirmarAlerta = pode('prescricoes:confirmar_alerta')
+  const alergias = useAlergiasResidente(residenteId || undefined)
+  const [avisosRascunho, setAvisosRascunho] = useState<AlertaPrescricao[]>([])
 
   useEffect(() => { if (residenteDaRota) setResidenteId(residenteDaRota) }, [residenteDaRota])
 
@@ -129,7 +141,8 @@ export function Medicacao() {
   const nomeResidente = residentes.find(r => r.id === residenteId)?.nome
   const porPrescricao = useMemo(() => Object.fromEntries(prescricoes.map(p => [p.id, p])), [prescricoes])
 
-  async function executar(promessa: Promise<unknown>, mensagem: string) {
+  // `tratar` devolve true quando o próprio chamador cuidou do erro (ex.: alerta pendente, #345).
+  async function executar(promessa: Promise<unknown>, mensagem: string, tratar?: (e: unknown) => boolean) {
     try {
       await promessa
       setSucesso(mensagem)
@@ -138,9 +151,16 @@ export function Medicacao() {
       return true
     } catch (e) {
       setSucesso('')
-      setErro(mensagemDeErro(e, 'Não foi possível concluir a ação.'))
+      setErro(tratar?.(e) ? '' : mensagemDeErro(e, 'Não foi possível concluir a ação.'))
       return false
     }
+  }
+
+  async function salvarRascunho(p: PrescricaoNova) {
+    let criada: Awaited<ReturnType<typeof criarPrescricao>> | undefined
+    const ok = await executar(criarPrescricao(p).then(r => { criada = r }), 'Rascunho de prescrição criado.')
+    setAvisosRascunho(ok ? (criada?.alertas ?? []) : [])
+    return ok
   }
 
   return (
@@ -170,6 +190,12 @@ export function Medicacao() {
 
       {sucesso && <Alert variant="success">{sucesso}</Alert>}
       {erro && <Alert variant="error">{erro}</Alert>}
+      {avisosRascunho.length > 0 && (
+        <Alert variant="warning">
+          <p className="font-semibold">Atenção antes de ativar:</p>
+          <ul className="list-disc pl-5">{avisosRascunho.map(a => <li key={a.chave}>{a.texto}</li>)}</ul>
+        </Alert>
+      )}
 
       {!residenteId ? (
         <EmptyState icon={Pill} title="Escolha um residente" description="Selecione o residente para ver as prescrições." />
@@ -177,11 +203,22 @@ export function Medicacao() {
         <LoadingState label="Carregando prescrições…" />
       ) : (
         <>
+          {alergias.podeLer && (
+            <section aria-label="Alergias do residente" className="space-y-1 text-sm">
+              <p>
+                <span className="font-semibold">Alergias: </span>
+                {alergias.erro ? 'não foi possível carregar.'
+                  : alergias.carregando ? 'carregando…'
+                  : alergias.ativas?.length ? resumoAlergias(alergias.ativas) : 'não informadas.'}
+              </p>
+              <p className="text-textMuted">{LIMITE_CONFERENCIA}</p>
+            </section>
+          )}
           {podeCriar && (
             <NovaPrescricao residenteId={residenteId} medicamentos={medicamentos}
                             podeCadastrarMedicamento={podeCadastrarMedicamento}
                             aoCadastrarMedicamento={m => setMedicamentos(l => [...l, m])}
-                            aoSalvar={p => executar(criarPrescricao(p), 'Rascunho de prescrição criado.')} />
+                            aoSalvar={salvarRascunho} />
           )}
 
           {SITUACOES.map(({ value, label }) => {
@@ -192,7 +229,8 @@ export function Medicacao() {
                 <h2 className="font-display text-titulo-secao text-brand-ink">{label} ({lista.length})</h2>
                 {lista.map(p => (
                   <PrescricaoCartao key={p.id} prescricao={p} nome={nomeDoMedicamento(p, medicamentos)}
-                                    podeAtualizar={podeAtualizar} executar={executar} />
+                                    podeAtualizar={podeAtualizar} podeConfirmarAlerta={podeConfirmarAlerta}
+                                    executar={executar} />
                 ))}
               </section>
             )
@@ -249,15 +287,17 @@ function NovaPrescricao({ residenteId, medicamentos, podeCadastrarMedicamento, a
   const [aberto, setAberto] = useState(false)
   const [form, setForm] = useState({ ...VAZIA, inicio: hoje() })
   const [novoMedicamento, setNovoMedicamento] = useState('')
+  const [novoPrincipio, setNovoPrincipio] = useState('')
   const [erroMedicamento, setErroMedicamento] = useState('')
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm(f => ({ ...f, [k]: e.target.value }))
 
   async function cadastrar() {
     try {
-      const m = await criarMedicamento(novoMedicamento.trim())
+      const m = await criarMedicamento(novoMedicamento.trim(), novoPrincipio)
       aoCadastrarMedicamento(m)
       setForm(f => ({ ...f, medicamento_id: m.id }))
       setNovoMedicamento('')
+      setNovoPrincipio('')
       setErroMedicamento('')
     } catch (e) {
       setErroMedicamento(mensagemDeErro(e, 'Não foi possível cadastrar o medicamento.'))
@@ -291,7 +331,14 @@ function NovaPrescricao({ residenteId, medicamentos, podeCadastrarMedicamento, a
         <div className="flex flex-wrap items-end gap-2">
           <Campo id="np-novo-med" label="Cadastrar medicamento" value={novoMedicamento}
                  onChange={e => setNovoMedicamento(e.target.value)} />
+          <Campo id="np-novo-principio" label="Princípio ativo" placeholder="ex.: dipirona" value={novoPrincipio}
+                 onChange={e => setNovoPrincipio(e.target.value)} />
           <Button type="button" variant="outline" disabled={!novoMedicamento.trim()} onClick={cadastrar}>Cadastrar</Button>
+          {novoMedicamento.trim() && !novoPrincipio.trim() && (
+            <p className="w-full text-sm text-alerta">
+              Sem princípio ativo, a conferência de alergia e duplicidade usa só o nome do medicamento.
+            </p>
+          )}
           {erroMedicamento && <Alert variant="error">{erroMedicamento}</Alert>}
         </div>
       )}
@@ -316,23 +363,33 @@ function NovaPrescricao({ residenteId, medicamentos, podeCadastrarMedicamento, a
   )
 }
 
-function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, executar }: {
+function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, podeConfirmarAlerta, executar }: {
   prescricao: Prescricao
   nome: string
   podeAtualizar: boolean
-  executar: (promessa: Promise<unknown>, mensagem: string) => Promise<boolean>
+  podeConfirmarAlerta: boolean
+  executar: (promessa: Promise<unknown>, mensagem: string, tratar?: (e: unknown) => boolean) => Promise<boolean>
 }) {
   const [acao, setAcao] = useState<Acao | null>(null)
   const [motivo, setMotivo] = useState('')
   const [horarios, setHorarios] = useState(p.programacao?.horarios.join(', ') ?? '')
   const [dose, setDose] = useState(p.dose)
+  // #345: avisos devolvidos pelo backend (409) e a justificativa de quem confirma.
+  const [alertas, setAlertas] = useState<AlertaPrescricao[] | null>(null)
+  const [justificativa, setJustificativa] = useState('')
+  const exigem = alertas?.filter(a => a.requer_confirmacao) ?? []
   const acoes = podeAtualizar ? (ACOES_POR_SITUACAO[p.situacao] ?? []) : []
   const motivoDaSituacao = p.motivo_suspensao || p.motivo_encerramento
 
   async function confirmar(e: FormEvent) {
     e.preventDefault()
     if (!acao) return
-    const programacao = { horarios: lerHorarios(horarios), timezone: fusoLocal(), vigencia_inicio: new Date().toISOString() }
+    const confirmacao = exigem.length
+      ? { confirmacoes: exigem.map(a => a.chave), justificativa_alerta: justificativa.trim() }
+      : {}
+    const programacao = {
+      horarios: lerHorarios(horarios), timezone: fusoLocal(), vigencia_inicio: new Date().toISOString(), ...confirmacao,
+    }
     let promessa: Promise<unknown>
     if (acao === 'ativar') promessa = ativarPrescricao(p.id, programacao)
     else if (acao === 'suspender') promessa = suspenderPrescricao(p.id, motivo.trim())
@@ -352,7 +409,20 @@ function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, executar }: {
       ativar: 'Prescrição ativada.', suspender: 'Prescrição suspensa.',
       encerrar: 'Prescrição encerrada.', substituir: 'Prescrição substituída por nova versão.',
     }
-    if (await executar(promessa, mensagens[acao])) setAcao(null)
+    const tratar = (e: unknown) => {
+      const pendentes = alertasPendentes(e)
+      if (!pendentes) return false
+      // Alerta novo entre a tela e o envio: a lista muda e a confirmação recomeça.
+      setAlertas(pendentes)
+      return true
+    }
+    if (await executar(promessa, mensagens[acao], tratar)) fechar()
+  }
+
+  function fechar() {
+    setAcao(null)
+    setAlertas(null)
+    setJustificativa('')
   }
 
   const precisaMotivo = acao !== null && acao !== 'ativar'
@@ -376,7 +446,7 @@ function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, executar }: {
         <div className="flex flex-wrap gap-2">
           {acoes.map(a => (
             <Button key={a} variant={a === 'ativar' ? 'default' : 'outline'}
-                    onClick={() => { setAcao(a); setMotivo('') }}>{ROTULO_ACAO[a]}</Button>
+                    onClick={() => { setAcao(a); setMotivo(''); setAlertas(null); setJustificativa('') }}>{ROTULO_ACAO[a]}</Button>
           ))}
         </div>
       )}
@@ -392,9 +462,37 @@ function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, executar }: {
           {precisaMotivo && (
             <Campo id={`motivo-${p.id}`} label="Motivo" required value={motivo} onChange={e => setMotivo(e.target.value)} />
           )}
+          {alertas && (
+            <div role="alert" aria-label="Alertas da prescrição" className="space-y-2 rounded-card border border-alerta p-3">
+              <p className="font-semibold">Confira antes de continuar:</p>
+              <ul className="list-disc space-y-1 pl-5 text-sm">
+                {alertas.map(a => (
+                  <li key={a.chave}>{a.texto}{a.requer_confirmacao ? '' : ' (só informativo)'}</li>
+                ))}
+              </ul>
+              <p className="text-xs text-textMuted">{LIMITE_CONFERENCIA}</p>
+              {exigem.length > 0 && (podeConfirmarAlerta ? (
+                <div className="space-y-1">
+                  <Label htmlFor={`justificativa-${p.id}`}>Justificativa para seguir mesmo assim</Label>
+                  <textarea id={`justificativa-${p.id}`} className="input min-h-20 w-full" required value={justificativa}
+                            onChange={e => setJustificativa(e.target.value)} />
+                </div>
+              ) : (
+                <p className="text-sm">
+                  Você não pode confirmar este alerta. Peça a quem tem essa permissão (enfermagem, médico ou RT).
+                </p>
+              ))}
+            </div>
+          )}
           <div className="flex gap-2">
-            <Button type="submit">Confirmar</Button>
-            <Button type="button" variant="outline" onClick={() => setAcao(null)}>Cancelar</Button>
+            {exigem.length > 0 ? (
+              podeConfirmarAlerta && (
+                <Button type="submit" disabled={!justificativa.trim()}>Confirmar mesmo assim</Button>
+              )
+            ) : (
+              <Button type="submit">Confirmar</Button>
+            )}
+            <Button type="button" variant="outline" onClick={fechar}>Cancelar</Button>
           </div>
         </form>
       )}

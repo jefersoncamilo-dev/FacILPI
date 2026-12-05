@@ -48,6 +48,8 @@ export interface Prescricao {
   motivo_encerramento?: string | null
   motivo_versao?: string | null
   programacao?: Programacao | null
+  /** #345: só na criação do rascunho; avisa cedo. */
+  alertas?: AlertaPrescricao[]
 }
 
 export interface DosePrevista {
@@ -79,6 +81,34 @@ export interface Ativacao {
   horarios: string[]
   timezone: string
   vigencia_inicio: string
+  /** #345: chaves dos alertas confirmados (todos os que exigem confirmação) + uma justificativa. */
+  confirmacoes?: string[]
+  justificativa_alerta?: string
+}
+
+/**
+ * #345: aviso de alergia ou duplicidade na prescrição. O sistema avisa; a
+ * pessoa decide. Só os que têm `requer_confirmacao` impedem a ativação sem
+ * confirmação com justificativa.
+ */
+export interface AlertaPrescricao {
+  tipo: 'alergia' | 'duplicidade' | 'alergia_texto_livre'
+  chave: string
+  referencia_id?: string | null
+  texto: string
+  requer_confirmacao: boolean
+}
+
+/** Limitação declarada da conferência (D2). */
+export const LIMITE_CONFERENCIA =
+  'A conferência de alergia e duplicidade é feita pelo nome e pelo princípio ativo do medicamento; não cobre classe nem reatividade cruzada.'
+
+/** Alertas do 409 `MEDICACAO_ALERTA_PENDENTE`; undefined para qualquer outro erro. */
+export function alertasPendentes(e: unknown): AlertaPrescricao[] | undefined {
+  const resposta = (e as { response?: { status?: number; data?: { detail?: unknown } } })?.response
+  const detail = resposta?.data?.detail as { code?: unknown; alertas?: unknown } | undefined
+  if (resposta?.status !== 409 || detail?.code !== 'MEDICACAO_ALERTA_PENDENTE' || !Array.isArray(detail.alertas)) return undefined
+  return detail.alertas as AlertaPrescricao[]
 }
 
 export const SITUACOES: { value: SituacaoPrescricao; label: string }[] = [
@@ -107,8 +137,9 @@ export async function getMedicamentos(): Promise<Medicamento[]> {
   return data
 }
 
-export async function criarMedicamento(nome: string): Promise<Medicamento> {
-  const { data } = await api.post<Medicamento>('/medicamentos/', { nome })
+export async function criarMedicamento(nome: string, principioAtivo?: string): Promise<Medicamento> {
+  const principio = principioAtivo?.trim()
+  const { data } = await api.post<Medicamento>('/medicamentos/', principio ? { nome, principio_ativo: principio } : { nome })
   return data
 }
 
