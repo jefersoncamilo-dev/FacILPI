@@ -576,7 +576,8 @@ describe('ResidenteProntuario', () => {
     const link = await screen.findByRole('link', { name: /^Maria das Gracas/ })
 
     // Informacao clinica de seguranca: nao pode receber aria-hidden nem sumir do leitor de tela.
-    const alergia = screen.getByText('Alergia a dipirona')
+    // #344 (D6): o texto antigo do cadastro aparece rotulado como anotacao, nao como alergia oficial.
+    const alergia = screen.getByText('Alergias (anotação anterior): Alergia a dipirona')
     expect(alergia.closest('a')).toBeNull()
     expect(alergia.closest('[aria-hidden="true"]')).toBeNull()
     expect(link.contains(alergia)).toBe(false)
@@ -613,7 +614,7 @@ describe('ResidenteProntuario', () => {
 
     // O conteudo que saiu do link continua dentro do card e, portanto, sob o overlay:
     // clicar na alergia navega, como acontecia antes da Issue #34.
-    expect(card.contains(screen.getByText('Alergia a dipirona'))).toBe(true)
+    expect(card.contains(screen.getByText('Alergias (anotação anterior): Alergia a dipirona'))).toBe(true)
     // UX-GRAU: o campo legado `grau_dependencia` do cadastro nao aparece mais na lista;
     // o grau exibido e o oficial (teste em UXGRAU2.test.tsx), que tambem fica no card.
     expect(screen.queryByText('Grau II')).toBeNull()

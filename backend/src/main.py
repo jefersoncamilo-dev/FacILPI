@@ -39,6 +39,7 @@ from .application.auth import (
 )
 from .application.runtime import docs_urls_for, resolve_cors_origins, resolve_environment
 from .application.audit import add_audit
+from .application.alergias import router as alergias_router
 from .application.medicacao import (
     medicamentos_router,
     prescricoes_router,
@@ -1728,6 +1729,7 @@ app.include_router(permissoes_router, prefix="/api")
 app.include_router(residentes_router, prefix="/api")
 app.include_router(familiares_router, prefix="/api")
 app.include_router(documentos_router, prefix="/api")
+app.include_router(alergias_router, prefix="/api")
 app.include_router(medicamentos_router, prefix="/api")
 app.include_router(prescricoes_router, prefix="/api")
 app.include_router(doses_previstas_router, prefix="/api")

@@ -49,10 +49,11 @@ async def _trilha(db, acao, registro_id):
 def test_residente_criar_e_atualizar_auditados(api_db):
     async def op(client, db):
         tenant, user, _, _, h = await _setup(db, permissions=CADASTRO)
+        # #344 (D6): `alergias` saiu do contrato de escrita; a trilha usa `restricoes`.
         outro = "00000000-0000-4000-8000-000000000337"
         r = await client.post("/api/residentes/", headers=h, json={
             "nome": "Maria Auditada", "data_nascimento": "1940-05-01",
-            "alergias": "dipirona", "instituicao_id": outro,
+            "restricoes": "sem lactose", "instituicao_id": outro,
         })
         assert r.status_code == 201, r.text
         rid = r.json()["id"]
@@ -62,16 +63,16 @@ def test_residente_criar_e_atualizar_auditados(api_db):
         assert criar.usuario_id == user.id and criar.ilpi_id == tenant.id
         assert criar.valores_anteriores is None
         posteriores = json.loads(criar.valores_posteriores)
-        assert posteriores["alergias"] == "dipirona"
+        assert posteriores["restricoes"] == "sem lactose"
         # Tenant do payload foi ignorado: a trilha registra o da sessao.
         assert posteriores["instituicao_id"] == tenant.id
 
-        r = await client.put(f"/api/residentes/{rid}", headers=h, json={"alergias": "dipirona, penicilina", "nome": ""})
+        r = await client.put(f"/api/residentes/{rid}", headers=h, json={"restricoes": "sem lactose, sem gluten", "nome": ""})
         assert r.status_code == 200, r.text
         [atualizar] = await _trilha(db, "residentes.atualizar", rid)
-        assert json.loads(atualizar.valores_anteriores) == {"alergias": "dipirona"}
+        assert json.loads(atualizar.valores_anteriores) == {"restricoes": "sem lactose"}
         # String vazia nao altera o campo, logo nao entra na trilha.
-        assert json.loads(atualizar.valores_posteriores) == {"alergias": "dipirona, penicilina"}
+        assert json.loads(atualizar.valores_posteriores) == {"restricoes": "sem lactose, sem gluten"}
         assert atualizar.usuario_id == user.id and atualizar.ilpi_id == tenant.id
     asyncio.run(_client(api_db, op))
 
