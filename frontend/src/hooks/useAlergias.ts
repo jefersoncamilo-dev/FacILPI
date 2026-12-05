@@ -10,6 +10,8 @@ const MAX_PAGINAS = 10
  * #344: alergias de UM residente (com histórico), só com `alergias:ler`.
  * `alergias` é undefined sem permissão ou antes da consulta; [] = consultado e
  * sem registro ("não informado"). `recarregar` após registrar/inativar.
+ * `carregando`: pode ler e a primeira consulta ainda não voltou (a tela não
+ * mostra o texto antigo nesse intervalo, para não piscar a anotação anterior).
  */
 export function useAlergiasResidente(residenteId: string | undefined) {
   const { pode, status } = usePermissoesOuPadrao()
@@ -32,17 +34,20 @@ export function useAlergiasResidente(residenteId: string | undefined) {
 
   const recarregar = useCallback(() => setVersao(v => v + 1), [])
   const ativas = todas?.filter(a => a.ativa)
-  return { podeLer, todas, ativas, erro, recarregar }
+  const carregando = podeLer && !!residenteId && todas === undefined && !erro
+  return { podeLer, todas, ativas, erro, carregando, recarregar }
 }
 
 /**
  * #344: alergias ATIVAS de todos os residentes da ILPI, para a lista. Sem
  * `alergias:ler`, `alergiasDe` devolve undefined (a tela não afirma nada).
+ * `carregando`: pode ler e a consulta ainda não voltou.
  */
 export function useAlergiasAtivas() {
   const { pode, status } = usePermissoesOuPadrao()
   const podeLer = status === 'ok' && pode('alergias:ler')
   const [porResidente, setPorResidente] = useState<Map<string, Alergia[]> | null>(null)
+  const [erro, setErro] = useState(false)
 
   useEffect(() => {
     if (!podeLer) {
@@ -50,6 +55,7 @@ export function useAlergiasAtivas() {
       return
     }
     let vivo = true
+    setErro(false)
     ;(async () => {
       const mapa = new Map<string, Alergia[]>()
       for (let pagina = 0; pagina < MAX_PAGINAS; pagina++) {
@@ -58,7 +64,7 @@ export function useAlergiasAtivas() {
         if (!data || data.length < PAGINA) break
       }
       if (vivo) setPorResidente(mapa)
-    })().catch(() => { if (vivo) setPorResidente(null) })
+    })().catch(() => { if (vivo) { setPorResidente(null); setErro(true) } })
     return () => { vivo = false }
   }, [podeLer])
 
@@ -66,5 +72,6 @@ export function useAlergiasAtivas() {
     (residenteId: string): Alergia[] | undefined => (porResidente ? porResidente.get(residenteId) ?? [] : undefined),
     [porResidente],
   )
-  return { alergiasDe }
+  const carregando = podeLer && porResidente === null && !erro
+  return { alergiasDe, carregando }
 }

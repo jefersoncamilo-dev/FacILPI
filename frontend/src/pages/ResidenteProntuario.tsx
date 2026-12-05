@@ -298,7 +298,7 @@ export function ResidenteProntuario() {
         <ProntuarioErro mensagem={residenteErro} onRetry={() => window.location.reload()} />
       ) : (
         <div className="space-y-4">
-          <ResidenteCabecalho residente={residente} contexto={contexto} alergias={alergias.ativas} acoes={acoesFicha} />
+          <ResidenteCabecalho residente={residente} contexto={contexto} alergias={alergias.ativas} alergiasCarregando={alergias.carregando} acoes={acoesFicha} />
 
           <div className="space-y-4 min-w-0">
 
