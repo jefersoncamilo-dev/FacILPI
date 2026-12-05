@@ -176,7 +176,8 @@ def test_casamento_normalizado_e_sem_alerta(api_db):
         assert (await _ativar(client, h, outro["id"]))["situacao"] == "ativa"
         # Confirmar quando nao ha alerta e recusado (a confirmacao precisa bater com os alertas).
         terceiro = await _rascunho(client, h, res.id, await _medicamento(client, h, "Omeprazol"))
-        await _ativar(client, h, terceiro["id"], status=409, confirmacoes=["alergia:x"], justificativa_alerta="x")
+        r = await _ativar(client, h, terceiro["id"], status=409, confirmacoes=["alergia:x"], justificativa_alerta="x")
+        assert r["detail"]["alertas"] == [] and "não há mais o que confirmar" in r["detail"]["message"]
     asyncio.run(_client(api_db, op))
 
 
@@ -238,6 +239,31 @@ def test_sem_chave_ve_alerta_mas_nao_confirma(api_db):
         assert r.status_code == 403
         assert (await client.get(f"{PRE}{p['id']}", headers=h)).json()["situacao"] == "rascunho"
         assert await _confirmados(db, p["id"]) == []
+    asyncio.run(_client(api_db, op))
+
+
+def test_ativacao_trava_o_residente(api_db):
+    """Revisao do PR #348: sem travar o residente, duas ativacoes simultaneas (ou ativacao +
+    registro de alergia) leem o estado antigo e passam sem alerta. So o PostgreSQL tem
+    escrita concorrente de verdade; no SQLite as escritas ja sao serializadas."""
+    if "postgresql" not in str(_url(api_db)):
+        pytest.skip("concorrencia real so no PostgreSQL")
+
+    async def op(client, db):
+        _, _, res, h = await _ilpi(db)
+        losartana = await _medicamento(client, h, "Losartana")
+        p1 = await _rascunho(client, h, res.id, losartana)
+        p2 = await _rascunho(client, h, res.id, losartana)
+        # Outra transacao segura o residente (como faz o registro de alergia).
+        await db.execute(select(m.Residente.id).where(m.Residente.id == res.id).with_for_update())
+        tarefa = asyncio.create_task(client.post(f"{PRE}{p1['id']}/ativar", headers=h, json=_agenda()))
+        await asyncio.sleep(1.5)
+        assert not tarefa.done(), "a ativacao deveria esperar a trava do residente"
+        await db.rollback()
+        assert (await tarefa).status_code == 200
+        # A segunda ativacao ve a primeira ja ativa: duplicidade exige confirmacao.
+        r = await client.post(f"{PRE}{p2['id']}/ativar", headers=h, json=_agenda())
+        assert r.status_code == 409 and _chaves(r.json()["detail"]["alertas"]) == [f"duplicidade:{p1['id']}"]
     asyncio.run(_client(api_db, op))
 
 

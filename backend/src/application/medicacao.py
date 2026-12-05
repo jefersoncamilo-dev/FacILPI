@@ -321,12 +321,19 @@ async def _alertas(db, obj, medicamento, context):
 
 async def _confirmar_alertas(db, obj, medicamento, payload, context, request, now):
     """#345 (D3/D4): havendo alerta, ativar exige confirmacao que cubra exatamente os alertas atuais."""
+    # Trava o residente antes de ler alergias e prescricoes: duas ativacoes do
+    # mesmo residente, ou uma ativacao e um registro de alergia (que trava a mesma
+    # linha), passam uma de cada vez e a segunda ve o que a primeira gravou.
+    # Ordem fixa em todos os caminhos: prescricao (UPDATE) -> residente.
+    await db.execute(select(m.Residente.id).where(
+        m.Residente.id == obj.residente_id, m.Residente.instituicao_id == context.ilpi_id).with_for_update())
     alertas = await _alertas(db, obj, medicamento, context)
     pendentes = {a["chave"]: a for a in alertas if a["requer_confirmacao"]}
     if set(payload.confirmacoes) != set(pendentes):
         raise HTTPException(status_code=409, detail={
             "code": "MEDICACAO_ALERTA_PENDENTE",
-            "message": "Há alerta de alergia ou duplicidade; confira e confirme com justificativa.",
+            "message": ("Há alerta de alergia ou duplicidade; confira e confirme com justificativa." if pendentes
+                        else "Os alertas mudaram e não há mais o que confirmar; envie de novo sem confirmação."),
             "alertas": alertas})
     if not pendentes:
         return

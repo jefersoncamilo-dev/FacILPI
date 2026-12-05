@@ -90,6 +90,8 @@ O sistema avisa; a pessoa decide; a decisão fica registrada. Nada é bloqueado 
 - **Duplicidade (D5):** outra prescrição do mesmo residente, `ativa` ou `suspensa`, com o mesmo medicamento, o mesmo princípio ativo ou o mesmo nome. A versão que está sendo substituída não conta. Rascunho aparece só como informação.
 - **Confirmação (D3):** com alerta que exige confirmação, `ativar` e `substituir` respondem 409 `MEDICACAO_ALERTA_PENDENTE` com a lista, sem efeito. Para seguir, o payload traz `confirmacoes` (as chaves de **todos** os alertas atuais que exigem confirmação, nem mais nem menos) e `justificativa_alerta`. Alerta novo entre a tela e o envio volta como 409. A checagem roda dentro da transação da ativação.
 - **Quem confirma (D4):** `prescricoes:confirmar_alerta`, de Enfermagem, Médico e RT (template e clones). Cuidador, Administrativo, `ilpi_admin` e Platform Superuser não confirmam; sem a chave, a pessoa vê o alerta e recebe 403 ao tentar confirmar.
+- **Concorrência:** a ativação trava o residente antes de conferir; duas ativações do mesmo residente, ou uma ativação e um registro de alergia, passam uma de cada vez.
+- **Quem vê o alerta:** o texto do alerta (substância e gravidade da alergia, prescrição duplicada) vai a quem cria ou ativa a prescrição, mesmo sem `alergias:ler` num perfil personalizado: o aviso é o próprio controle de segurança.
 - **Registro:** cada alerta confirmado vira uma linha em `prescricao_alertas` (tipo, chave, retrato do texto, justificativa, quem e quando, da sessão), append-only no banco, com auditoria `prescricoes.confirmar_alerta`.
 - **Fora:** SOS/PRN, interações medicamentosas, reatividade por classe, banco nacional de fármacos, aviso na hora da dose e confirmação por segunda pessoa.
 
