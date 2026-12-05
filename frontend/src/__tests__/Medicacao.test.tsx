@@ -29,12 +29,13 @@ const BASE = {
 
 let prescricoes: any[] = []
 let alergias: any[] = []
+let residentes: any[] = []
 
 function montar(permissoes: string[], rota = '/residentes/res-1/medicacao') {
   mockGet.mockImplementation((url: string) => {
     const r = (data: unknown) => Promise.resolve({ data } as any)
     if (url === '/context/permissoes' || url.includes('permissoes')) return r({ permissoes })
-    if (url === '/residentes/') return r([{ id: 'res-1', nome: 'Maria Silva' }])
+    if (url === '/residentes/') return r(residentes)
     if (url === '/medicamentos/') return r([{ id: 'med-1', nome: 'Losartana', situacao: 'ativo' }])
     if (url === '/prescricoes/') return r(prescricoes)
     if (url === '/alergias/') return r(alergias)
@@ -59,6 +60,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   prescricoes = []
   alergias = []
+  residentes = [{ id: 'res-1', nome: 'Maria Silva' }]
 })
 
 describe('Medicacao (M9)', () => {
@@ -230,6 +232,10 @@ describe('Medicacao (#345 alertas)', () => {
         prescricoes = [{ ...BASE, id: 'p-1', situacao: 'rascunho' }]
         return Promise.resolve({ data: { ...prescricoes[0], alertas: [ALERTA] } })
       }
+      if (url === '/prescricoes/p-1/ativar') {
+        prescricoes = [{ ...BASE, id: 'p-1', situacao: 'ativa' }]
+        return Promise.resolve({ data: {} })
+      }
       throw new Error(url)
     }) as any)
     montar(TODAS)
@@ -248,6 +254,11 @@ describe('Medicacao (#345 alertas)', () => {
     await user.click(within(form).getByRole('button', { name: 'Salvar rascunho' }))
     expect(await screen.findByText('Atenção antes de ativar:')).toBeInTheDocument()
     expect(screen.getByText(ALERTA.texto)).toBeInTheDocument()
+
+    // #349: depois de ativado, o rascunho deixa de existir e o aviso some.
+    await abrirAtivacao(user)
+    expect(await screen.findByText('Prescrição ativada.')).toBeInTheDocument()
+    expect(screen.queryByText('Atenção antes de ativar:')).toBeNull()
   })
 
   it('mostra as alergias do residente com alergias:ler', async () => {
@@ -260,3 +271,33 @@ describe('Medicacao (#345 alertas)', () => {
   })
 })
 
+// #349: anotação antiga de alergia (texto livre) na tela de Medicação. Dados sintéticos.
+describe('Medicacao (#349 anotação antiga de alergia)', () => {
+  const ANOTACAO = 'camarão e talvez dipirona (sintético)'
+
+  it('sem alergia estruturada, mostra a anotação antiga como não estruturada', async () => {
+    residentes = [{ id: 'res-1', nome: 'Maria Silva', alergias: `  ${ANOTACAO}  ` }]
+    montar([...TODAS, 'alergias:ler'])
+    const secao = await screen.findByRole('region', { name: 'Alergias do residente' })
+    expect(await within(secao).findByText(
+      `sem registro estruturado. Anotação anterior, não estruturada: "${ANOTACAO}"`)).toBeInTheDocument()
+    expect(within(secao).queryByText(/não informadas/)).toBeNull()
+  })
+
+  it('com alergia estruturada, mostra só a fonte oficial', async () => {
+    residentes = [{ id: 'res-1', nome: 'Maria Silva', alergias: ANOTACAO }]
+    alergias = [{ id: 'a1', residente_id: 'res-1', tipo: 'medicamento', substancia: 'Dipirona', gravidade: 'grave',
+                  reacao: null, autor_id: 'u', created_at: '2026-12-01T10:00:00Z', inativada_em: null,
+                  inativada_por: null, motivo_inativacao: null, ativa: true }]
+    montar([...TODAS, 'alergias:ler'])
+    const secao = await screen.findByRole('region', { name: 'Alergias do residente' })
+    expect(await within(secao).findByText('Dipirona (grave)')).toBeInTheDocument()
+    expect(within(secao).queryByText(/Anotação anterior/)).toBeNull()
+  })
+
+  it('sem nenhuma das duas, continua "não informadas."', async () => {
+    montar([...TODAS, 'alergias:ler'])
+    const secao = await screen.findByRole('region', { name: 'Alergias do residente' })
+    expect(await within(secao).findByText('não informadas.')).toBeInTheDocument()
+  })
+})
