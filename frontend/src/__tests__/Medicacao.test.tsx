@@ -28,6 +28,7 @@ const BASE = {
 }
 
 let prescricoes: any[] = []
+let alergias: any[] = []
 
 function montar(permissoes: string[], rota = '/residentes/res-1/medicacao') {
   mockGet.mockImplementation((url: string) => {
@@ -36,6 +37,7 @@ function montar(permissoes: string[], rota = '/residentes/res-1/medicacao') {
     if (url === '/residentes/') return r([{ id: 'res-1', nome: 'Maria Silva' }])
     if (url === '/medicamentos/') return r([{ id: 'med-1', nome: 'Losartana', situacao: 'ativo' }])
     if (url === '/prescricoes/') return r(prescricoes)
+    if (url === '/alergias/') return r(alergias)
     if (url === '/doses-previstas/') return r([
       { id: 'd1', residente_id: 'res-1', prescricao_id: 'p-ativa', previsto_em: '2026-10-27T11:00:00Z', situacao: 'prevista', pendente: true },
     ])
@@ -56,6 +58,7 @@ function montar(permissoes: string[], rota = '/residentes/res-1/medicacao') {
 beforeEach(() => {
   vi.clearAllMocks()
   prescricoes = []
+  alergias = []
 })
 
 describe('Medicacao (M9)', () => {
@@ -164,3 +167,96 @@ describe('Medicacao (M9)', () => {
     await waitFor(() => expect(mockGet).toHaveBeenCalledWith('/prescricoes/', { params: { residente_id: 'res-1', limit: 500 } }))
   })
 })
+
+// #345: alerta de alergia/duplicidade na ativação. Dados sintéticos.
+describe('Medicacao (#345 alertas)', () => {
+  const ALERTA = { tipo: 'alergia', chave: 'alergia:a1', referencia_id: 'a1', texto: 'Alergia registrada a Losartana (gravidade: grave).', requer_confirmacao: true }
+  const INFO = { tipo: 'duplicidade', chave: 'rascunho:p-9', referencia_id: 'p-9', texto: 'Há um rascunho de Losartana.', requer_confirmacao: false }
+  const pendente = (alertas: unknown[]) => Promise.reject({ response: { status: 409, data: { detail: {
+    code: 'MEDICACAO_ALERTA_PENDENTE', message: 'Há alerta', alertas } } } })
+
+  async function abrirAtivacao(user: ReturnType<typeof userEvent.setup>) {
+    const rascunhos = await screen.findByRole('region', { name: 'Rascunhos' })
+    await user.click(within(rascunhos).getByRole('button', { name: 'Ativar' }))
+    await user.type(within(rascunhos).getByLabelText(/Horários fixos/), '08:00')
+    await user.click(within(rascunhos).getByRole('button', { name: 'Confirmar' }))
+    return rascunhos
+  }
+
+  it('alerta pendente pede justificativa e reenvia com as chaves', async () => {
+    const user = userEvent.setup()
+    prescricoes = [{ ...BASE, id: 'p-1', situacao: 'rascunho' }]
+    let chamadas = 0
+    mockPost.mockImplementation(((url: string) => {
+      if (url !== '/prescricoes/p-1/ativar') throw new Error(url)
+      chamadas += 1
+      return chamadas === 1 ? pendente([ALERTA, INFO]) : Promise.resolve({ data: {} })
+    }) as any)
+    montar([...TODAS, 'prescricoes:confirmar_alerta'])
+    const rascunhos = await abrirAtivacao(user)
+
+    const caixa = await within(rascunhos).findByRole('alert', { name: 'Alertas da prescrição' })
+    expect(within(caixa).getByText(ALERTA.texto)).toBeInTheDocument()
+    expect(within(caixa).getByText(/Há um rascunho de Losartana\. \(só informativo\)/)).toBeInTheDocument()
+    expect(within(caixa).getByText(/não cobre classe nem reatividade cruzada/)).toBeInTheDocument()
+    expect(screen.queryByText('Há alerta')).toBeNull()
+    const confirmar = within(rascunhos).getByRole('button', { name: 'Confirmar mesmo assim' })
+    expect(confirmar).toBeDisabled()
+    await user.type(within(rascunhos).getByLabelText('Justificativa para seguir mesmo assim'), 'Médico avaliou')
+    await user.click(confirmar)
+    await waitFor(() => expect(mockPost).toHaveBeenLastCalledWith('/prescricoes/p-1/ativar', expect.objectContaining({
+      horarios: ['08:00'], confirmacoes: ['alergia:a1'], justificativa_alerta: 'Médico avaliou',
+    })))
+    expect(await screen.findByText('Prescrição ativada.')).toBeInTheDocument()
+  })
+
+  it('sem prescricoes:confirmar_alerta vê o alerta, mas não confirma', async () => {
+    const user = userEvent.setup()
+    prescricoes = [{ ...BASE, id: 'p-1', situacao: 'rascunho' }]
+    mockPost.mockImplementation((() => pendente([ALERTA])) as any)
+    montar(TODAS)
+    const rascunhos = await abrirAtivacao(user)
+    expect(await within(rascunhos).findByText(ALERTA.texto)).toBeInTheDocument()
+    expect(within(rascunhos).getByText(/Você não pode confirmar este alerta/)).toBeInTheDocument()
+    expect(within(rascunhos).queryByLabelText('Justificativa para seguir mesmo assim')).toBeNull()
+    expect(within(rascunhos).queryByRole('button', { name: /Confirmar/ })).toBeNull()
+  })
+
+  it('rascunho criado mostra os avisos; cadastro rápido envia princípio ativo', async () => {
+    const user = userEvent.setup()
+    mockPost.mockImplementation(((url: string, corpo: any) => {
+      if (url === '/medicamentos/') return Promise.resolve({ data: { id: 'med-2', situacao: 'ativo', ...corpo } })
+      if (url === '/prescricoes/') {
+        prescricoes = [{ ...BASE, id: 'p-1', situacao: 'rascunho' }]
+        return Promise.resolve({ data: { ...prescricoes[0], alertas: [ALERTA] } })
+      }
+      throw new Error(url)
+    }) as any)
+    montar(TODAS)
+    await user.click(await screen.findByRole('button', { name: 'Nova prescrição' }))
+    const form = screen.getByRole('form', { name: 'Nova prescrição' })
+    await user.type(within(form).getByLabelText('Cadastrar medicamento'), 'Novalgina')
+    expect(within(form).getByText(/Sem princípio ativo/)).toBeInTheDocument()
+    await user.type(within(form).getByLabelText('Princípio ativo'), ' Dipirona ')
+    expect(within(form).queryByText(/Sem princípio ativo/)).toBeNull()
+    await user.click(within(form).getByRole('button', { name: 'Cadastrar' }))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/medicamentos/', { nome: 'Novalgina', principio_ativo: 'Dipirona' }))
+
+    await user.type(within(form).getByLabelText('Prescritor'), 'Dr Externo')
+    await user.type(within(form).getByLabelText('Dose'), '1')
+    await user.type(within(form).getByLabelText('Unidade'), 'cp')
+    await user.click(within(form).getByRole('button', { name: 'Salvar rascunho' }))
+    expect(await screen.findByText('Atenção antes de ativar:')).toBeInTheDocument()
+    expect(screen.getByText(ALERTA.texto)).toBeInTheDocument()
+  })
+
+  it('mostra as alergias do residente com alergias:ler', async () => {
+    alergias = [{ id: 'a1', residente_id: 'res-1', tipo: 'medicamento', substancia: 'Dipirona', gravidade: 'grave',
+                  reacao: null, autor_id: 'u', created_at: '2026-12-01T10:00:00Z', inativada_em: null,
+                  inativada_por: null, motivo_inativacao: null, ativa: true }]
+    montar([...TODAS, 'alergias:ler'])
+    const secao = await screen.findByRole('region', { name: 'Alergias do residente' })
+    expect(await within(secao).findByText('Dipirona (grave)')).toBeInTheDocument()
+  })
+})
+

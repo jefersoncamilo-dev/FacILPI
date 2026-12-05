@@ -578,7 +578,8 @@ def test_fase3b_funcionarios_usuarios_vinculos_backend(fase3b_db, monkeypatch):
         # +1 permissao e +2 vinculos: a 041 (#339, D4) cria intercorrencias:corrigir para os mesmos dois.
         # +3 permissoes e +11 vinculos: a 042 (#344, D7) cria alergias:ler (cuidador, enfermagem, medico,
         # responsavel_tecnico, ilpi_admin) e alergias:registrar/inativar (enfermagem, medico, RT).
-        assert counts == {"permissoes": 129, "template_perfis": 12, "template_permissoes": 284}
+        # +1 permissao e +3 vinculos: a 043 (#345, D4) cria prescricoes:confirmar_alerta (enfermagem, medico, RT).
+        assert counts == {"permissoes": 130, "template_perfis": 12, "template_permissoes": 287}
 
         platform_still_works = await client.get("/api/instituicoes/", headers=_auth_headers(context["global_access"]))
         assert platform_still_works.status_code == 200, platform_still_works.text

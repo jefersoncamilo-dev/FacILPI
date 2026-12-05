@@ -16,7 +16,8 @@ from sqlalchemy.exc import IntegrityError
 
 from . import test_fase5a3b_sinais_vitais_rbac_tenant as h
 from .banco_modelo import migrar_de_modelo
-from .test_c5_medicacao_migration import KEYS, REV_012, _url, c5_migration_db
+from .revisoes import ESQUEMA_DOS_MODELOS
+from .test_c5_medicacao_migration import KEYS, _url, c5_migration_db
 
 NOW = datetime(2026, 9, 8, 12, 0, tzinfo=timezone.utc)
 MED = "/api/medicamentos/"
@@ -27,7 +28,9 @@ ADM = "/api/administracoes/"
 
 @pytest.fixture
 def c5_db(c5_migration_db):
-    migrar_de_modelo(_url(c5_migration_db), REV_012)
+    # #345: a ativacao consulta alergias_residente (042) e grava em prescricao_alertas (043);
+    # a API precisa do schema que os modelos atuais mapeiam (tests/revisoes.py).
+    migrar_de_modelo(_url(c5_migration_db), ESQUEMA_DOS_MODELOS)
     return c5_migration_db
 
 

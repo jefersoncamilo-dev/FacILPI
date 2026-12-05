@@ -34,7 +34,7 @@ A fonte oficial da alergia é `alergias_residente` (`/api/alergias`): substânci
 
 O texto antigo `residentes.alergias` saiu do contrato de escrita (D6): continua na leitura e aparece na tela rotulado como "anotação anterior, não estruturada". Não há migração automática do texto (seria inferência clínica).
 
-Permissões (D7): `alergias:ler` para Cuidador, Enfermagem, Médico, Responsável Técnico e `ilpi_admin`; `alergias:registrar` e `alergias:inativar` só para Enfermagem, Médico e RT. Administrativo e Platform Superuser não recebem. A conferência da alergia contra a prescrição é da Issue #345.
+Permissões (D7): `alergias:ler` para Cuidador, Enfermagem, Médico, Responsável Técnico e `ilpi_admin`; `alergias:registrar` e `alergias:inativar` só para Enfermagem, Médico e RT. Administrativo e Platform Superuser não recebem. A conferência da alergia contra a prescrição está em Medicação (#345).
 
 ## Avaliações e grau de dependência
 
@@ -79,6 +79,19 @@ A leitura devolve o registro como gravado, inclusive valores anteriores ao contr
 O sistema registra a prescrição informada; não emite decisão clínica automaticamente. Prescritor clínico e autoria técnica são conceitos distintos.
 
 Estados e correções devem preservar histórico. Não trate Dose Prevista como Tarefa. Não introduza PRN/SOS, tolerância, classificação automática de cedo/tarde, estoque/lote ou decremento automático fora de uma Issue própria.
+
+### Alerta de alergia e duplicidade na prescrição (#345, migration 043)
+
+O sistema avisa; a pessoa decide; a decisão fica registrada. Nada é bloqueado de forma automática.
+
+- **Quando:** ao ativar uma prescrição e ao substituir (que ativa a nova versão). A criação do rascunho continua livre e já devolve os alertas (`alertas`), para a tela avisar cedo.
+- **Alergia (D2):** cada alergia ativa de `alergias_residente` é comparada com o nome e o princípio ativo do medicamento, sem acento, maiúsculas nem pontuação, por palavra inteira (nos dois sentidos: "dipirona" casa com "Dipirona Sódica 500 mg"). Não cobre classe nem reatividade cruzada; a tela declara essa limitação. Sem princípio ativo cadastrado, só o nome conta (o cadastro rápido pede o princípio ativo e avisa se ficar vazio).
+- **Texto legado (D6):** se o residente tem texto em `residentes.alergias` e nenhum registro ativo em `alergias_residente` (nem "nega alergias conhecidas"), há o alerta "alergia anotada em texto livre, não estruturada".
+- **Duplicidade (D5):** outra prescrição do mesmo residente, `ativa` ou `suspensa`, com o mesmo medicamento, o mesmo princípio ativo ou o mesmo nome. A versão que está sendo substituída não conta. Rascunho aparece só como informação.
+- **Confirmação (D3):** com alerta que exige confirmação, `ativar` e `substituir` respondem 409 `MEDICACAO_ALERTA_PENDENTE` com a lista, sem efeito. Para seguir, o payload traz `confirmacoes` (as chaves de **todos** os alertas atuais que exigem confirmação, nem mais nem menos) e `justificativa_alerta`. Alerta novo entre a tela e o envio volta como 409. A checagem roda dentro da transação da ativação.
+- **Quem confirma (D4):** `prescricoes:confirmar_alerta`, de Enfermagem, Médico e RT (template e clones). Cuidador, Administrativo, `ilpi_admin` e Platform Superuser não confirmam; sem a chave, a pessoa vê o alerta e recebe 403 ao tentar confirmar.
+- **Registro:** cada alerta confirmado vira uma linha em `prescricao_alertas` (tipo, chave, retrato do texto, justificativa, quem e quando, da sessão), append-only no banco, com auditoria `prescricoes.confirmar_alerta`.
+- **Fora:** SOS/PRN, interações medicamentosas, reatividade por classe, banco nacional de fármacos, aviso na hora da dose e confirmação por segunda pessoa.
 
 ## PAIS
 

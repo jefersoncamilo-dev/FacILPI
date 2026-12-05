@@ -4,7 +4,7 @@
 
 ## Base integrada de referência
 
-A linha integrada do projeto é a `main` (antes era `fase-3b/funcionarios-usuarios-vinculos`, removida em 27/11/2026), com a cadeia Alembic chegando até a 042 (021–027 vieram da Central de Alertas e da Camada Operacional, Fases 1–5; 028 do estado "expirado sem registro", #132; 029 da autoria por usuário; 030 da saída do residente; 031 dos grants de medicação; 032 do percentual de refeição; 033 do estorno de dose; 034 da transição do `ilpi_admin`; 035 dos complementares; 036 do portal da família, #271; 037 da configuração do portal por ILPI, #303; 038 do encerramento de alerta pela saída do residente, #173; 039 da auditoria append-only, #337; 040 e 041 do estorno de avaliação, sinal vital e intercorrência, #339; 042 das alergias estruturadas, #344). A 029 foi para a `main` na v0.6.0 (PR #160). Na homologação (Neon), a cadeia está em **041** desde 04/12/2026 (`alembic current`, com backup `backup-pre-041` antes); a 042 (#344) é aplicada manualmente antes do merge do PR #346. A conferência daquele dia achou o banco em **036**, não na 038 registrada em 02/12/2026: o código publicado rodou 5 migrations à frente do banco sem ninguém notar. Desde o #342, `GET /api/health` responde 503 com `schema: atrasado` quando o banco está atrás do código (`docs/RUNBOOK_HOMOLOGACAO.md`). O estado pode avançar; consulte GitHub antes de iniciar trabalho.
+A linha integrada do projeto é a `main` (antes era `fase-3b/funcionarios-usuarios-vinculos`, removida em 27/11/2026), com a cadeia Alembic chegando até a 043 (021–027 vieram da Central de Alertas e da Camada Operacional, Fases 1–5; 028 do estado "expirado sem registro", #132; 029 da autoria por usuário; 030 da saída do residente; 031 dos grants de medicação; 032 do percentual de refeição; 033 do estorno de dose; 034 da transição do `ilpi_admin`; 035 dos complementares; 036 do portal da família, #271; 037 da configuração do portal por ILPI, #303; 038 do encerramento de alerta pela saída do residente, #173; 039 da auditoria append-only, #337; 040 e 041 do estorno de avaliação, sinal vital e intercorrência, #339; 042 das alergias estruturadas, #344; 043 do alerta de alergia e duplicidade na prescrição, #345). A 029 foi para a `main` na v0.6.0 (PR #160). Na homologação (Neon), a cadeia está em **041** desde 04/12/2026 (`alembic current`, com backup `backup-pre-041` antes); a 042 (#344) é aplicada manualmente antes do merge do PR #346. A conferência daquele dia achou o banco em **036**, não na 038 registrada em 02/12/2026: o código publicado rodou 5 migrations à frente do banco sem ninguém notar. Desde o #342, `GET /api/health` responde 503 com `schema: atrasado` quando o banco está atrás do código (`docs/RUNBOOK_HOMOLOGACAO.md`). O estado pode avançar; consulte GitHub antes de iniciar trabalho.
 
 ## Capacidades integradas confirmadas na linha de referência
 
@@ -15,6 +15,7 @@ A linha integrada do projeto é a `main` (antes era `fase-3b/funcionarios-usuari
 - Funcionários, usuários e vínculos.
 - Residentes.
 - Alergias estruturadas do residente (#344, migration 042).
+- Alerta de alergia e duplicidade na prescrição, com confirmação justificada e registrada (#345, migration 043).
 - Familiares/responsáveis.
 - Documentos.
 - Quarto/leito, ocupação, ausências e histórico.

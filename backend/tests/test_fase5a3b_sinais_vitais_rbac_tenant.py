@@ -1359,8 +1359,9 @@ def test_48_catalogo_sem_novas_permissoes(sinais_db):
         # +2 da 040 (#339): avaliacoes:corrigir e sinais_vitais:corrigir (estorno, nao edicao).
         # +1 da 041 (#339): intercorrencias:corrigir.
         # +3 da 042 (#344): alergias:ler/registrar/inativar.
+        # +1 da 043 (#345): prescricoes:confirmar_alerta.
         # Sinais vitais seguem sem atualizar/inativar (conferido abaixo).
-        assert total == 129
+        assert total == 130
         novas = (
             await db.execute(
                 select(m.Permissao).where(

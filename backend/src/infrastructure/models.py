@@ -1720,3 +1720,32 @@ class PortalFamiliaConfig(Base):
     categorias: Mapped[list] = mapped_column(sa.JSON, nullable=False, default=list)
     atualizado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), nullable=False)
+
+
+class PrescricaoAlerta(Base):
+    """043 (#345): alerta de alergia/duplicidade confirmado na ativacao da prescricao.
+
+    Append-only (gatilhos na 043). O texto e o retrato do que a pessoa viu; a
+    justificativa e quem confirmou vem da sessao. Uma linha por alerta.
+    """
+    __tablename__ = "prescricao_alertas"
+    __table_args__ = (
+        ForeignKeyConstraint(["prescricao_id", "ilpi_id", "residente_id"],
+                             ["prescricoes.id", "prescricoes.ilpi_id", "prescricoes.residente_id"],
+                             name="fk_prescricao_alertas_prescricao", ondelete="RESTRICT"),
+        CheckConstraint("tipo IN ('alergia','duplicidade','alergia_texto_livre')", name="ck_prescricao_alertas_tipo"),
+        CheckConstraint("length(trim(justificativa)) > 0", name="ck_prescricao_alertas_justificativa"),
+        UniqueConstraint("prescricao_id", "chave", name="uq_prescricao_alertas_chave"),
+        Index("ix_prescricao_alertas_ilpi_prescricao", "ilpi_id", "prescricao_id"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
+    ilpi_id: Mapped[str] = mapped_column(String(36), ForeignKey("instituicoes.id", ondelete="RESTRICT"), nullable=False)
+    residente_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    prescricao_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    tipo: Mapped[str] = mapped_column(String(30), nullable=False)
+    chave: Mapped[str] = mapped_column(String(120), nullable=False)
+    referencia_id: Mapped[str] = mapped_column(String(36), nullable=True)
+    texto: Mapped[str] = mapped_column(Text, nullable=False)
+    justificativa: Mapped[str] = mapped_column(Text, nullable=False)
+    confirmado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    confirmado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=False)

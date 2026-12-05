@@ -793,6 +793,10 @@ class C5Ativacao(C5Input):
     timezone: Annotated[str, Field(min_length=1, max_length=100)]
     vigencia_inicio: AwareDatetime
     vigencia_fim: Optional[AwareDatetime] = None
+    # 043 (#345): chaves dos alertas de alergia/duplicidade que a pessoa viu e
+    # confirma, com uma justificativa. Precisam cobrir exatamente os alertas atuais.
+    confirmacoes: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(default_factory=list, max_length=200)
+    justificativa_alerta: Optional[Annotated[str, Field(min_length=1, max_length=2000)]] = None
 
     @field_validator("timezone")
     @classmethod
@@ -809,6 +813,10 @@ class C5Ativacao(C5Input):
             raise ValueError("Horarios duplicados")
         if self.vigencia_fim is not None and self.vigencia_fim <= self.vigencia_inicio:
             raise ValueError("Fim deve ser posterior ao inicio")
+        if len(set(self.confirmacoes)) != len(self.confirmacoes):
+            raise ValueError("Confirmacao de alerta repetida")
+        if bool(self.confirmacoes) != bool(self.justificativa_alerta):
+            raise ValueError("Confirmar alerta exige justificativa, e justificativa exige alerta confirmado")
         return self
 
 
@@ -869,6 +877,15 @@ class C5ProgramacaoResponse(BaseModel):
     created_at: datetime
 
 
+class C5AlertaPrescricao(BaseModel):
+    """043 (#345): alerta calculado na hora; so os que exigem confirmacao bloqueiam a ativacao."""
+    tipo: Literal["alergia", "duplicidade", "alergia_texto_livre"]
+    chave: str
+    referencia_id: Optional[str] = None
+    texto: str
+    requer_confirmacao: bool
+
+
 class C5PrescricaoResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -904,6 +921,8 @@ class C5PrescricaoResponse(BaseModel):
     substituido_em: Optional[datetime]
     created_at: datetime
     programacao: Optional[C5ProgramacaoResponse] = None
+    # 043 (#345): preenchido na criacao do rascunho, para a tela avisar cedo.
+    alertas: list[C5AlertaPrescricao] = Field(default_factory=list)
 
 
 class C5DoseResponse(BaseModel):
