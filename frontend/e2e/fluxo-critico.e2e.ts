@@ -5,6 +5,8 @@ import { entrar, seed } from './apoio'
 // Intercorrências → Prontuário → Meu Plantão → Passagem. Uma história só, em
 // passos, porque cada etapa depende do que a anterior gravou.
 // Seletores por papel e texto: resistem ao redesenho visual.
+const caminho = (url: string) => new URL(url).pathname
+
 test('fluxo crítico da gestora até a passagem recebida', async ({ page, browser }) => {
   test.setTimeout(180_000)
   const maria = seed.residenteA.nome
@@ -88,9 +90,20 @@ test('fluxo crítico da gestora até a passagem recebida', async ({ page, browse
     await dose.getByRole('combobox', { name: 'Resultado' }).selectOption({ label: 'Administrada' })
     // Campo de quantidade ainda sem rótulo acessível (achado do E2E): o único spinbutton do diálogo.
     await dose.getByRole('spinbutton').fill('1')
+    // #351: a fila vai de 24 h atrás a 24 h à frente, então a dose diária do seed aparece hoje e,
+    // passado o horário de hoje, também amanhã. Quantas doses há depende do relógio; o que não
+    // depende é a dose registrada sair da fila. A fila só recarrega depois do registro.
+    const registro = page.waitForResponse(r => r.request().method() === 'POST' && caminho(r.url()) === '/api/administracoes/')
+    const fila = page.waitForResponse(r => r.request().method() === 'GET' && caminho(r.url()) === '/api/plantao/')
     await dose.getByRole('button', { name: 'Confirmar' }).click()
     await expect(dose).toBeHidden()
-    await expect(page.getByRole('button', { name: 'Registrar administração' })).toHaveCount(1)
+    const enviado = await registro
+    expect(enviado.status()).toBe(201)
+    const doseRegistrada = enviado.request().postDataJSON().dose_prevista_id
+    const pendentes = ((await (await fila).json()) as { origem: string; registro_id: string }[])
+      .filter(i => i.origem === 'medicacao')
+    expect(pendentes.map(i => i.registro_id)).not.toContain(doseRegistrada)
+    await expect(page.getByRole('button', { name: 'Registrar administração' })).toHaveCount(pendentes.length)
   })
 
   await test.step('passagem entregue', async () => {
