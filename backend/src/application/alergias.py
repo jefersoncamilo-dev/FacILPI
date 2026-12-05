@@ -102,15 +102,15 @@ async def registrar_alergia(
         ativas = await _ativas(db, payload.residente_id, context)
         if payload.tipo == NENHUMA:
             if any(a.tipo == NENHUMA for a in ativas):
-                _conflito("'Nega alergias conhecidas' ja esta registrado para este residente")
+                _conflito("'Nega alergias conhecidas' já está registrado para este residente")
             if ativas:
-                _conflito("Ha alergia ativa registrada; inative-a com motivo antes de registrar 'nega alergias conhecidas'")
+                _conflito("Há alergia ativa registrada; inative-a com motivo antes de registrar 'nega alergias conhecidas'")
         else:
             if any(a.tipo == NENHUMA for a in ativas):
-                _conflito("Este residente esta com 'nega alergias conhecidas'; inative esse registro com motivo antes")
+                _conflito("Este residente está com 'nega alergias conhecidas'; inative esse registro com motivo antes")
             chave = normalizar_substancia(payload.substancia)
             if any(normalizar_substancia(a.substancia) == chave for a in ativas):
-                _conflito("Esta alergia ja esta registrada e ativa para este residente")
+                _conflito("Esta alergia já está registrada e ativa para este residente")
         obj = m.AlergiaResidente(**payload.model_dump(), ilpi_id=context.ilpi_id, autor_id=context.user.id)
         db.add(obj)
         await db.flush()
@@ -144,7 +144,7 @@ async def inativar_alergia(
         if obj is None:
             _missing()
         if obj.inativada_em is not None:
-            _conflito("Alergia ja inativada")
+            _conflito("Alergia já inativada")
         antes = _dados(obj)
         obj.inativada_em, obj.inativada_por, obj.motivo_inativacao = datetime.now(timezone.utc), context.user.id, payload.motivo
         await db.flush()

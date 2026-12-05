@@ -99,6 +99,7 @@ def test_registrar_listar_inativar(api_db):
         r = await client.post(URL, headers=h, json={"residente_id": res.id, "tipo": "medicamento",
                                                     "substancia": "dipirona sodica", "gravidade": "leve"})
         assert r.status_code == 409 and r.json()["detail"]["code"] == "ALERGIA_CONFLITO"
+        assert r.json()["detail"]["message"] == "Esta alergia já está registrada e ativa para este residente"
         b = await _registrar(client, h, res.id, tipo="alimento", substancia="Camarão", gravidade="desconhecida")
 
         r = await client.get(URL, headers=h, params={"residente_id": res.id})

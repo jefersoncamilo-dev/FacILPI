@@ -44,7 +44,7 @@ export function Residentes() {
   const { grauDe, status: statusGraus } = useGrausAtivos()
   const comGrau = statusGraus === 'ok'
   // #344: alergias da fonte oficial (só com alergias:ler); o texto antigo é anotação.
-  const { alergiasDe } = useAlergiasAtivas()
+  const { alergiasDe, carregando: alergiasCarregando } = useAlergiasAtivas()
   const [filtroGrau, setFiltroGrau] = useState<'todos' | 'sem' | 'Grau III' | 'Grau II' | 'Grau I'>('todos')
   // PH-01: antes `load()` não tinha catch. Um 403 (perfil sem `residentes:ler`,
   // ou ILPI ainda em configuração) virava promise rejeitada em silêncio, a lista
@@ -252,7 +252,9 @@ export function Residentes() {
           const estruturadas = alergiasDe(r.id)
           const atencao = estruturadas && estruturadas.length > 0
             ? `Alergias: ${resumoAlergias(estruturadas)}`
-            : r.alergias ? `Alergias (anotação anterior): ${r.alergias}` : r.restricoes
+            // Enquanto a fonte oficial carrega, o texto antigo não aparece (não pisca).
+            : r.alergias ? (alergiasCarregando ? null : `Alergias (anotação anterior): ${r.alergias}`)
+            : r.restricoes
           return (
           // relative: é o bloco de contenção do overlay do link (after:inset-0). min-w-0 impede
           // que o `truncate` do nome (white-space: nowrap) eleve o min-content da coluna, estique

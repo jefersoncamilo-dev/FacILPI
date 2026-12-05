@@ -127,6 +127,14 @@ describe('#344 cabeçalho e lista', () => {
     expect(screen.queryByText('Nega alergias conhecidas')).toBeNull()
   })
 
+  it('enquanto a fonte oficial carrega, o cabeçalho não mostra o texto antigo', () => {
+    const { rerender } = render(<ResidenteCabecalho residente={RES} alergias={undefined} alergiasCarregando />)
+    expect(screen.queryByText('texto antigo')).toBeNull()
+    expect(screen.queryByText(/anotação anterior/)).toBeNull()
+    rerender(<ResidenteCabecalho residente={RES} alergias={[alergia({})]} />)
+    expect(screen.getByText('Dipirona (grave)')).toBeTruthy()
+  })
+
   it('resumo de alergias', () => {
     expect(resumoAlergias([])).toBe('')
     expect(resumoAlergias([alergia({ gravidade: 'moderada' })])).toBe('Dipirona')
@@ -154,6 +162,28 @@ describe('#344 cabeçalho e lista', () => {
     expect(await screen.findByText('Alergias: Dipirona (grave)')).toBeTruthy()
     expect(screen.queryByText(/texto antigo/)).toBeNull()
     expect(mockGet).toHaveBeenCalledWith('/alergias/', expect.anything())
+  })
+
+  it('lista não pisca a anotação anterior enquanto a fonte oficial carrega', async () => {
+    let liberar: (v: unknown) => void = () => {}
+    mockPermissoes.mockResolvedValue({ data: { scope: 'ilpi', ilpi_id: 'ilpi1', permissoes: ['residentes:ler', 'alergias:ler'] } } as any)
+    mockGet.mockImplementation(((url: string) => url === '/alergias/'
+      ? new Promise(r => { liberar = r })
+      : Promise.resolve({ data: url === '/residentes/' ? [RES] : [] })) as any)
+    render(
+      <AuthProvider>
+        <MemoryRouter initialEntries={['/residentes']}>
+          <PermissoesProvider>
+            <Routes><Route path="/residentes" element={<Residentes />} /></Routes>
+          </PermissoesProvider>
+        </MemoryRouter>
+      </AuthProvider>,
+    )
+    expect(await screen.findByText('Ana Sintética')).toBeTruthy()
+    await waitFor(() => expect(mockGet.mock.calls.some(([url]) => url === '/alergias/')).toBe(true))
+    expect(screen.queryByText(/anotação anterior/)).toBeNull()
+    liberar({ data: [alergia({ residente_id: 'r1' })] })
+    expect(await screen.findByText('Alergias: Dipirona (grave)')).toBeTruthy()
   })
 
   it('sem alergias:ler não consulta a fonte e só mostra a anotação rotulada', async () => {

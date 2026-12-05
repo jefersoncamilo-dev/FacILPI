@@ -38,12 +38,15 @@ export function ResidenteCabecalho({
   residente,
   contexto = SEM_CONTEXTO,
   alergias,
+  alergiasCarregando = false,
   acoes,
 }: {
   residente: ResidenteResumo | null
   contexto?: ContextoResidente
   /** #344: alergias ATIVAS (fonte oficial). undefined = sem `alergias:ler` ou não consultado. */
   alergias?: Alergia[]
+  /** #344: a fonte oficial ainda está carregando; não mostra o texto antigo no intervalo. */
+  alergiasCarregando?: boolean
   acoes?: ReactNode
 }) {
   if (!residente) {
@@ -54,7 +57,9 @@ export function ResidenteCabecalho({
   // aparece rotulado como anotação, e só quando não há registro estruturado.
   const estruturadas = alergias && alergias.length > 0 ? resumoAlergias(alergias) : ''
   const alertas = [
-    estruturadas ? ['Alergias', estruturadas] : ['Alergias (anotação anterior)', residente.alergias],
+    estruturadas ? ['Alergias', estruturadas]
+      : alergiasCarregando ? ['Alergias', null]
+      : ['Alergias (anotação anterior)', residente.alergias],
     ['Restrições', residente.restricoes],
     ['Necessidades especiais', residente.necessidades_especiais],
   ].filter(([, valor]) => valor && String(valor).trim()) as [string, string][]
