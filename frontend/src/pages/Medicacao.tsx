@@ -111,7 +111,8 @@ export function Medicacao() {
   const podeVerDoses = pode('doses_previstas:ler')
   const podeConfirmarAlerta = pode('prescricoes:confirmar_alerta')
   const alergias = useAlergiasResidente(residenteId || undefined)
-  const [avisosRascunho, setAvisosRascunho] = useState<AlertaPrescricao[]>([])
+  // #349: o aviso fica preso ao rascunho criado e some quando ele deixa de ser rascunho.
+  const [avisosRascunho, setAvisosRascunho] = useState<{ id: string; alertas: AlertaPrescricao[] } | null>(null)
 
   useEffect(() => { if (residenteDaRota) setResidenteId(residenteDaRota) }, [residenteDaRota])
 
@@ -138,7 +139,9 @@ export function Medicacao() {
 
   useEffect(() => { carregar() }, [carregar])
 
-  const nomeResidente = residentes.find(r => r.id === residenteId)?.nome
+  const residenteAtual = residentes.find(r => r.id === residenteId)
+  const nomeResidente = residenteAtual?.nome
+  const anotacaoAlergia = residenteAtual?.alergias?.trim() || ''
   const porPrescricao = useMemo(() => Object.fromEntries(prescricoes.map(p => [p.id, p])), [prescricoes])
 
   // `tratar` devolve true quando o próprio chamador cuidou do erro (ex.: alerta pendente, #345).
@@ -159,7 +162,7 @@ export function Medicacao() {
   async function salvarRascunho(p: PrescricaoNova) {
     let criada: Awaited<ReturnType<typeof criarPrescricao>> | undefined
     const ok = await executar(criarPrescricao(p).then(r => { criada = r }), 'Rascunho de prescrição criado.')
-    setAvisosRascunho(ok ? (criada?.alertas ?? []) : [])
+    setAvisosRascunho(ok && criada?.alertas?.length ? { id: criada.id, alertas: criada.alertas } : null)
     return ok
   }
 
@@ -190,10 +193,10 @@ export function Medicacao() {
 
       {sucesso && <Alert variant="success">{sucesso}</Alert>}
       {erro && <Alert variant="error">{erro}</Alert>}
-      {avisosRascunho.length > 0 && (
+      {avisosRascunho && porPrescricao[avisosRascunho.id]?.situacao === 'rascunho' && (
         <Alert variant="warning">
           <p className="font-semibold">Atenção antes de ativar:</p>
-          <ul className="list-disc pl-5">{avisosRascunho.map(a => <li key={a.chave}>{a.texto}</li>)}</ul>
+          <ul className="list-disc pl-5">{avisosRascunho.alertas.map(a => <li key={a.chave}>{a.texto}</li>)}</ul>
         </Alert>
       )}
 
@@ -209,7 +212,9 @@ export function Medicacao() {
                 <span className="font-semibold">Alergias: </span>
                 {alergias.erro ? 'não foi possível carregar.'
                   : alergias.carregando ? 'carregando…'
-                  : alergias.ativas?.length ? resumoAlergias(alergias.ativas) : 'não informadas.'}
+                  : alergias.ativas?.length ? resumoAlergias(alergias.ativas)
+                  : anotacaoAlergia ? `sem registro estruturado. Anotação anterior, não estruturada: "${anotacaoAlergia}"`
+                  : 'não informadas.'}
               </p>
               <p className="text-textMuted">{LIMITE_CONFERENCIA}</p>
             </section>

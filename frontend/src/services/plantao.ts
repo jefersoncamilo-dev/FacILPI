@@ -253,6 +253,8 @@ export interface ResidenteResumo {
   nome: string
   // Texto livre do cadastro; o avatar só usa se for imagem (data:image ou https).
   foto?: string | null
+  // #344 (D6): anotação antiga de alergia, texto livre e só leitura (#349).
+  alergias?: string | null
 }
 
 export async function getResidentesResumo(): Promise<ResidenteResumo[]> {
