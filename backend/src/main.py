@@ -1,6 +1,7 @@
 import functools
 import hashlib
 import math
+import json
 import os
 import uuid
 from datetime import datetime, timezone
@@ -17,7 +18,7 @@ from contextlib import asynccontextmanager
 
 from .infrastructure.database import get_db, Base, engine, DATABASE_URL
 from .infrastructure import models as m
-from .application import schemas as s
+from .application import escalas, schemas as s
 from .application.portal_familia import familiar_portal_router, portal_router
 from .application.complementares import agenda_router, estoque_router, financeiro_router, multidisciplinar_router, pia_router
 from .application.relatorios import relatorios_router
@@ -1033,6 +1034,66 @@ async def _ensure_avaliacao_parent(db: AsyncSession, data: dict, context: Securi
         raise HTTPException(status_code=404, detail={"code": RESOURCE_NOT_FOUND, "message": "Recurso não encontrado"})
 
 
+AVALIACAO_ESCORE_CALCULADO = "AVALIACAO_ESCORE_CALCULADO"
+AVALIACAO_INSTRUMENTO_DESCONHECIDO = "AVALIACAO_INSTRUMENTO_DESCONHECIDO"
+AVALIACAO_INSTRUMENTO_DIVERGENTE = "AVALIACAO_INSTRUMENTO_DIVERGENTE"
+AVALIACAO_RESPOSTAS_INVALIDAS = "AVALIACAO_RESPOSTAS_INVALIDAS"
+
+
+def _erro_avaliacao(code: str, message: str, **extra) -> HTTPException:
+    return HTTPException(status_code=422, detail={"code": code, "message": message, **extra})
+
+
+def _aplicar_escala(data: dict) -> dict:
+    """#354 (D3): escala do catalogo tem pontuacao e classificacao calculadas aqui.
+
+    Sem ``instrumento_codigo`` a avaliacao segue livre, como antes, e o valor
+    fica marcado como informado. Vale para a criacao e para o substituto do estorno.
+    """
+    codigo = data.pop("instrumento_codigo", None)
+    if codigo is None:
+        if isinstance(data.get("respostas"), dict):
+            data["respostas"] = json.dumps(data["respostas"], ensure_ascii=False)
+        data.update(escore_origem="informado", instrumento_codigo=None, instrumento_versao=None)
+        return data
+    inst = escalas.obter(codigo)
+    if inst is None:
+        raise _erro_avaliacao(AVALIACAO_INSTRUMENTO_DESCONHECIDO, "Escala fora do catálogo.")
+    if "pontuacao" in data or "classificacao" in data:
+        raise _erro_avaliacao(AVALIACAO_ESCORE_CALCULADO,
+                              "Pontuação e classificação desta escala são calculadas pelo sistema: envie só as respostas.")
+    for campo in ("tipo", "instrumento"):
+        # Nome enviado junto precisa nomear a mesma escala; o gravado e o canonico (D5).
+        if data.get(campo) and escalas.codigo_canonico(data[campo]) != codigo:
+            raise _erro_avaliacao(AVALIACAO_INSTRUMENTO_DIVERGENTE, f"O {campo} informado não é o da escala {inst['tipo']}.")
+    respostas = data.get("respostas")
+    if not isinstance(respostas, dict):
+        raise _erro_avaliacao(AVALIACAO_RESPOSTAS_INVALIDAS, "Envie as respostas da escala, item por item.")
+    try:
+        pontuacao, classificacao = escalas.calcular(inst, respostas)
+    except escalas.RespostasInvalidas as exc:
+        raise _erro_avaliacao(AVALIACAO_RESPOSTAS_INVALIDAS, exc.mensagem, **exc.detalhes)
+    ordem = [item["codigo"] for item in inst["itens"]]
+    data.update(
+        tipo=inst["tipo"], instrumento=inst["instrumento"],
+        respostas=json.dumps({c: respostas[c] for c in ordem}, ensure_ascii=False),
+        pontuacao=pontuacao, classificacao=classificacao,
+        instrumento_codigo=inst["codigo"], instrumento_versao=inst["versao"], escore_origem="calculado",
+    )
+    return data
+
+
+def _auditoria_escore(obj) -> dict:
+    return {"instrumento_codigo": obj.instrumento_codigo, "instrumento_versao": obj.instrumento_versao,
+            "escore_origem": obj.escore_origem}
+
+
+@avaliacoes_router.get("/instrumentos", response_model=list[s.EscalaInstrumento])
+async def list_instrumentos(context: SecurityContext = Depends(require_permission("avaliacoes:ler"))):
+    # Catalogo e do sistema (D2), igual para toda ILPI: nao depende de dado do tenant.
+    return escalas.listar()
+
+
 @avaliacoes_router.get("/", response_model=list[s.AvaliacaoResponse])
 async def list_avaliacoes(
     skip: int = Query(0, ge=0),
@@ -1069,6 +1130,7 @@ async def create_avaliacao(
     for k, v in list(data.items()):
         if isinstance(v, str):
             data[k] = v.strip()
+    data = _aplicar_escala(data)
     obj = m.Avaliacao(**data)
     db.add(obj)
     # O id nasce no flush (default do modelo); sem ele a auditoria de criação
@@ -1081,7 +1143,7 @@ async def create_avaliacao(
         registro_id=obj.id,
         usuario_id=context.user.id,
         ilpi_id=context.ilpi_id,
-        valores_posteriores={"residente_id": data.get("residente_id"), "tipo": data.get("tipo")},
+        valores_posteriores={"residente_id": data.get("residente_id"), "tipo": data.get("tipo"), **_auditoria_escore(obj)},
         request=request,
     )
     await db.commit()
@@ -1123,8 +1185,14 @@ async def _substituto_com_data_do_fato(db, data: dict, original, context, agora)
     return data
 
 
+async def _substituto_de_avaliacao(db, data: dict, original, context, agora) -> dict:
+    # #354: o substituto passa pela mesma regra do POST (escala do catalogo e calculada).
+    return await _substituto_com_data_do_fato(db, _aplicar_escala(data), original, context, agora)
+
+
 async def _estornar_registro_clinico(db: AsyncSession, model, registro_id: str, payload, request: Request,
-                                     context: SecurityContext, preparar=_substituto_com_data_do_fato):
+                                     context: SecurityContext, preparar=_substituto_com_data_do_fato,
+                                     auditoria_extra=lambda obj: {}):
     """#339: estorno com substituto opcional (contrato de administracoes, #11).
 
     O original nunca muda de conteudo: ganha so quando, quem e por que foi
@@ -1175,7 +1243,8 @@ async def _estornar_registro_clinico(db: AsyncSession, model, registro_id: str, 
         await db.flush()
         add_audit(db, acao=f"{tabela}.criar", entidade=tabela, registro_id=substituto.id,
                   usuario_id=context.user.id, ilpi_id=context.ilpi_id,
-                  valores_posteriores={"residente_id": obj.residente_id, "substitui_id": obj.id}, request=request)
+                  valores_posteriores={"residente_id": obj.residente_id, "substitui_id": obj.id,
+                                       **auditoria_extra(substituto)}, request=request)
     await db.commit()
     await db.refresh(obj)
     if substituto is not None:
@@ -1203,7 +1272,8 @@ async def estornar_avaliacao(
     db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("avaliacoes:corrigir")),
 ):
-    return await _estornar_registro_clinico(db, m.Avaliacao, avaliacao_id, payload, request, context)
+    return await _estornar_registro_clinico(db, m.Avaliacao, avaliacao_id, payload, request, context,
+                                            preparar=_substituto_de_avaliacao, auditoria_extra=_auditoria_escore)
 
 
 # ===== Graus de Dependencia (F5A-3A2: fonte única oficial) =====

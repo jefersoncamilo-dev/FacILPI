@@ -42,7 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..infrastructure import models as m
 from ..infrastructure.database import get_db
-from . import schemas as s
+from . import escalas, schemas as s
 from .audit import add_audit
 from .rotina import _has_admin_vigente, _has_execucao_vigente, _utc, garantir_horizonte, local_do_leito
 from .saida_residente import SITUACOES_SAIDA
@@ -229,15 +229,21 @@ async def _avaliacoes(db, ilpi, cal: _Calendario, c: _Coletor):
                                    .order_by(m.Avaliacao.data, m.Avaliacao.id))).all()
     grupos: dict[tuple, list] = defaultdict(list)
     for a in avaliacoes:
-        grupos[(a.residente_id, a.tipo, a.instrumento)].append(a)
-    for (residente_id, tipo, instrumento), lista in grupos.items():
+        # #354 (D5): escala do catalogo agrupa por instrumento, em qualquer grafia
+        # (antiga ou canonica); o resto segue por (tipo, instrumento) exatos.
+        escala = escalas.codigo_da_avaliacao(a)
+        grupos[(a.residente_id, "escala", escala) if escala else (a.residente_id, a.tipo, a.instrumento)].append(a)
+    for (residente_id, *_), lista in grupos.items():
         # Vale a regra da admissao: sem validade ou validade >= hoje cumpre.
         if any(a.validade is None or a.validade >= cal.hoje for a in lista):
             continue
         recente = lista[-1]
         # A cobertura do grupo acabou quando venceu a validade mais longa.
         fim = max(a.validade for a in lista)
-        nome = " · ".join(x for x in (tipo, instrumento) if x)
+        nome = " · ".join(x for x in (recente.tipo, recente.instrumento) if x)
+        # Id estavel: o texto da avaliacao mais antiga do grupo (o mesmo de antes
+        # da #354 quando o grupo so tem uma grafia), para nao perder quem assumiu.
+        tipo, instrumento = lista[0].tipo, lista[0].instrumento
         prazo = cal.fim_do_dia(fim)
         # A situacao e do grupo (residente, tipo, instrumento), nao da ultima avaliacao.
         c.add("avaliacao_vencida", "avaliacao_grau_pais", "atencao", f"Avaliação vencida: {nome}",

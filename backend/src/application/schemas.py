@@ -1,5 +1,5 @@
 from pydantic import BaseModel, EmailStr, Field, computed_field, field_validator, model_validator
-from typing import Literal, Optional
+from typing import Literal, Optional, Union
 from datetime import date, datetime
 import re
 from decimal import Decimal, InvalidOperation
@@ -1332,17 +1332,28 @@ class AusenciaResponse(BaseModel):
 
 # ---- Avaliacao (F5A-3A1) ----
 class AvaliacaoDados(BaseModel):
-    tipo: str = Field(..., min_length=1)
+    # #354 (D3): com ``instrumento_codigo`` (escala do catalogo) o cliente envia
+    # so ``respostas`` (item -> opcao); tipo/instrumento canonicos, pontuacao e
+    # classificacao vem do servidor. Sem ele, a avaliacao segue livre
+    # ("informado") e ``tipo`` e obrigatorio.
+    instrumento_codigo: Optional[str] = Field(None, min_length=1, max_length=30)
+    tipo: Optional[str] = Field(None, min_length=1)
     instrumento: Optional[str] = None
-    respostas: Optional[str] = None
+    respostas: Optional[Union[dict[str, str], str]] = None
     # NaN/Infinity nao sao pontuacao: o parser JSON do Python os aceita e eles
-    # chegavam ao banco. So a entrada e restrita; a faixa valida depende da
-    # escala (tipo e texto livre) e nao e regra definida aqui.
+    # chegavam ao banco. So a entrada e restrita; na avaliacao livre a faixa
+    # depende da escala e nao e regra definida aqui.
     pontuacao: Optional[float] = Field(None, allow_inf_nan=False)
     classificacao: Optional[str] = None
     data: Optional[datetime] = None
     validade: Optional[date] = None
     observacoes: Optional[str] = None
+
+    @model_validator(mode="after")
+    def tipo_na_avaliacao_livre(self):
+        if self.instrumento_codigo is None and not (self.tipo or "").strip():
+            raise ValueError("tipo é obrigatório na avaliação fora do catálogo")
+        return self
 
 
 class AvaliacaoCreate(AvaliacaoDados):
@@ -1358,13 +1369,53 @@ class AvaliacaoResponse(_EstornoLeitura, AvaliacaoCreate):
     autor_id: Optional[str] = None
     # Leitura sem a restricao da entrada: registro gravado antes dela nao pode
     # derrubar a listagem.
+    tipo: str
+    respostas: Optional[str] = None
     pontuacao: Optional[float] = None
+    instrumento_codigo: Optional[str] = None
+    instrumento_versao: Optional[str] = None
+    escore_origem: Literal["calculado", "informado"] = "informado"
+
+    @model_validator(mode="after")
+    def tipo_na_avaliacao_livre(self):
+        return self
     id: str
     profissional: Optional[str] = None
     data: Optional[datetime] = None
     created_at: Optional[datetime] = None
     class Config:
         from_attributes = True
+
+
+class EscalaOpcao(BaseModel):
+    codigo: str
+    texto: str
+    pontos: int
+
+
+class EscalaItem(BaseModel):
+    codigo: str
+    texto: str
+    opcoes: list[EscalaOpcao]
+
+
+class EscalaFaixa(BaseModel):
+    min: int
+    max: int
+    classificacao: str
+
+
+class EscalaInstrumento(BaseModel):
+    # #354: catalogo versionado (src/application/escalas.py), so leitura.
+    codigo: str
+    versao: str
+    tipo: str
+    instrumento: str
+    descricao: str
+    itens: list[EscalaItem]
+    faixas: list[EscalaFaixa]
+    pontuacao_minima: int
+    pontuacao_maxima: int
 
 
 class AvaliacaoEstornoResponse(BaseModel):
