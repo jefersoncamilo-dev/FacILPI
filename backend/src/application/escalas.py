@@ -7,8 +7,11 @@ avaliacao grava os dois. Mudou a tabela ou a faixa? Nova ``versao``: as
 avaliacoes antigas continuam com a versao em que foram feitas.
 D3: para escala do catalogo, o cliente envia so as respostas (item -> opcao);
 pontuacao e classificacao sao calculadas aqui.
-D5: ``tipo``/``instrumento`` canonicos. O nome antigo (texto livre) e ligado ao
-instrumento na comparacao (admissao, alertas), sem reescrever o historico.
+D5: ``tipo``/``instrumento`` canonicos, no padrao ja gravado na homologacao
+(consulta de 08/12/2026: ``tipo`` e a categoria, como "Funcional" ou "Risco de
+queda", e ``instrumento`` e a escala, como "Katz" ou "Morse"). O nome antigo
+(texto livre) e ligado ao instrumento na comparacao (admissao, alertas), sem
+reescrever o historico. ``nome`` e o titulo completo, so para exibicao.
 
 ATENCAO: pontos e faixas abaixo precisam de conferencia do Responsavel Tecnico
 antes de entrar em producao. Erro aqui vira classificacao errada com aparencia
@@ -36,8 +39,9 @@ CATALOGO: dict[str, dict[str, Any]] = {
     "katz": {
         "codigo": "katz",
         "versao": "1",
-        "tipo": "Katz",
-        "instrumento": "Índice de Katz (AVD)",
+        "tipo": "Funcional",
+        "instrumento": "Katz",
+        "nome": "Índice de Katz (AVD)",
         "descricao": "Atividades básicas da vida diária. Um ponto por atividade feita sem ajuda.",
         "itens": [
             {"codigo": "banho", "texto": "Banho", "opcoes": _opcoes(*_INDEPENDENTE_DEPENDENTE)},
@@ -56,8 +60,9 @@ CATALOGO: dict[str, dict[str, Any]] = {
     "lawton": {
         "codigo": "lawton",
         "versao": "1",
-        "tipo": "Lawton",
-        "instrumento": "Escala de Lawton e Brody (AIVD)",
+        "tipo": "Funcional",
+        "instrumento": "Lawton",
+        "nome": "Escala de Lawton e Brody (AIVD)",
         "descricao": "Atividades instrumentais da vida diária. De 1 (não consegue) a 3 (sem ajuda) por atividade.",
         "itens": [
             {"codigo": "telefone", "texto": "Usar o telefone", "opcoes": _opcoes(*_LAWTON)},
@@ -77,8 +82,9 @@ CATALOGO: dict[str, dict[str, Any]] = {
     "braden": {
         "codigo": "braden",
         "versao": "1",
-        "tipo": "Braden",
-        "instrumento": "Escala de Braden",
+        "tipo": "Risco de lesão por pressão",
+        "instrumento": "Braden",
+        "nome": "Escala de Braden",
         "descricao": "Risco de lesão por pressão. Quanto menor a pontuação, maior o risco.",
         "itens": [
             {"codigo": "percepcao_sensorial", "texto": "Percepção sensorial", "opcoes": _opcoes(
@@ -111,8 +117,9 @@ CATALOGO: dict[str, dict[str, Any]] = {
     "morse": {
         "codigo": "morse",
         "versao": "1",
-        "tipo": "Morse",
-        "instrumento": "Escala de Quedas de Morse",
+        "tipo": "Risco de queda",
+        "instrumento": "Morse",
+        "nome": "Escala de Quedas de Morse",
         "descricao": "Risco de queda. Quanto maior a pontuação, maior o risco.",
         "itens": [
             {"codigo": "historico_quedas", "texto": "Histórico de quedas", "opcoes": _opcoes(
@@ -185,7 +192,7 @@ def calcular(inst: dict[str, Any], respostas: dict[str, Any]) -> tuple[float, st
     return float(total), faixa["classificacao"]
 
 
-def _normalizar(texto: str) -> str:
+def normalizar(texto: str) -> str:
     sem_acento = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii")
     return re.sub(r"[^a-z0-9]+", " ", sem_acento.lower()).strip()
 
@@ -200,7 +207,7 @@ def codigo_canonico(*textos: str | None) -> str | None:
     achados = set()
     for texto in textos:
         if texto:
-            for palavra in _normalizar(texto).split():
+            for palavra in normalizar(texto).split():
                 if palavra in _EPONIMOS:
                     achados.add(_EPONIMOS[palavra])
     return achados.pop() if len(achados) == 1 else None

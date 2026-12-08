@@ -1411,6 +1411,7 @@ class EscalaInstrumento(BaseModel):
     versao: str
     tipo: str
     instrumento: str
+    nome: str
     descricao: str
     itens: list[EscalaItem]
     faixas: list[EscalaFaixa]

@@ -113,6 +113,11 @@ def test_codigo_canonico_reconhece_grafias_antigas():
     assert escalas.codigo_canonico("Escala de Braden") == "braden"
     assert escalas.codigo_canonico("Lawton e Brody") == "lawton"
     assert escalas.codigo_canonico("Queda", "Morse") == "morse"
+    # Grafias da homologacao (consulta D5, 08/12/2026), inclusive a categoria trocada:
+    # vale a escala do instrumento (decisao de 08/12/2026).
+    assert escalas.codigo_canonico("Funcional", "Katz") == "katz"
+    assert escalas.codigo_canonico("Risco de queda", "Morse") == "morse"
+    assert escalas.codigo_canonico("Risco de queda", "Katz") == "katz"
     # Ambiguo ou fora do catalogo: comparacao por texto exato, como antes.
     assert escalas.codigo_canonico("Katz", "Lawton") is None
     assert escalas.codigo_canonico("Social", "Entrevista") is None
@@ -131,7 +136,8 @@ def test_cria_escala_calculada_e_audita(api_db):
         assert r.status_code == 201, r.text
         corpo = r.json()
         assert corpo["pontuacao"] == 6 and corpo["classificacao"] == "Risco muito alto"
-        assert corpo["tipo"] == "Braden" and corpo["instrumento"] == "Escala de Braden"
+        # D5: padrao da homologacao, tipo = categoria e instrumento = escala.
+        assert corpo["tipo"] == "Risco de lesão por pressão" and corpo["instrumento"] == "Braden"
         assert corpo["instrumento_codigo"] == "braden" and corpo["instrumento_versao"] == "1"
         assert corpo["escore_origem"] == "calculado"
         assert json.loads(corpo["respostas"]) == respostas
@@ -143,15 +149,18 @@ def test_cria_escala_calculada_e_audita(api_db):
         assert posteriores["instrumento_codigo"] == "braden" and posteriores["instrumento_versao"] == "1"
         assert posteriores["escore_origem"] == "calculado"
 
-        # Nome canonico enviado junto e aceito (mesma escala, outra grafia).
-        r = await client.post(URL, headers=h, json={"residente_id": res.id, "instrumento_codigo": "katz",
-                                                    "tipo": "katz", "respostas": _com_pontos("katz", 4)})
-        assert r.status_code == 201, r.text
-        assert r.json()["tipo"] == "Katz" and r.json()["classificacao"] == "Dependência parcial"
+        # Nome enviado junto e aceito se for o canonico ou a mesma escala; grava o canonico.
+        for nomes in ({"tipo": "katz"}, {"tipo": "FUNCIONAL", "instrumento": "Índice de Katz"}):
+            r = await client.post(URL, headers=h, json={"residente_id": res.id, "instrumento_codigo": "katz",
+                                                        **nomes, "respostas": _com_pontos("katz", 4)})
+            assert r.status_code == 201, (nomes, r.text)
+            assert (r.json()["tipo"], r.json()["instrumento"]) == ("Funcional", "Katz")
+            assert r.json()["classificacao"] == "Dependência parcial"
 
         r = await client.get(URL + "instrumentos", headers=h)
         assert r.status_code == 200, r.text
         assert [i["codigo"] for i in r.json()] == ["katz", "lawton", "braden", "morse"]
+        assert r.json()[0]["nome"] == "Índice de Katz (AVD)"
         assert r.json()[3]["itens"][0]["opcoes"][1] == {"codigo": "sim", "texto": "Sim", "pontos": 25}
     asyncio.run(_client(api_db, op))
 
@@ -171,6 +180,7 @@ def test_recusas_da_escala_do_catalogo(api_db):
             ({"respostas": json.dumps(completas)}, "AVALIACAO_RESPOSTAS_INVALIDAS"),
             ({}, "AVALIACAO_RESPOSTAS_INVALIDAS"),
             ({"respostas": completas, "tipo": "Braden"}, "AVALIACAO_INSTRUMENTO_DIVERGENTE"),
+            ({"respostas": completas, "tipo": "Funcional"}, "AVALIACAO_INSTRUMENTO_DIVERGENTE"),
             ({"respostas": completas, "instrumento": "Escala livre"}, "AVALIACAO_INSTRUMENTO_DIVERGENTE"),
         ]
         for extra, code in casos:
@@ -295,7 +305,7 @@ def test_requisito_de_admissao_aceita_grafia_antiga_e_canonica():
         def __init__(self, tipo, instrumento=None, codigo=None):
             self.tipo, self.instrumento, self.instrumento_codigo = tipo, instrumento, codigo
 
-    calculada = A("Katz", "Índice de Katz (AVD)", "katz")
+    calculada = A("Funcional", "Katz", "katz")
     antiga = A("Escala de Katz")
     for requisito in ({"tipo": "Katz"}, {"tipo": "katz", "instrumento": None}, {"tipo": "Funcional", "instrumento": "Katz"}):
         escala = escalas.codigo_canonico(requisito["tipo"], requisito.get("instrumento"))
@@ -310,19 +320,22 @@ def test_admissao_cumpre_requisito_katz_com_avaliacao_calculada(api_db):
     async def op(client, db):
         tenant, user, resident, employee, h = await _setup(db)
         obj = await _create(client, h, resident)
-        req = {"tipo": "Escala de Katz", "origem": "Definicao individual confirmada pela ILPI"}
+        origem = "Definicao individual confirmada pela ILPI"
+        # Pela escala (grafia antiga) e pela categoria (padrao da homologacao, sem epônimo).
+        reqs = [{"tipo": "Escala de Katz", "origem": origem}, {"tipo": "Funcional", "origem": origem},
+                {"tipo": "Risco de queda", "instrumento": "Morse", "origem": origem}]
         r = await client.post(f"{ADM}{obj['id']}/requisitos-avaliacoes", headers=h, json={
-            "lock_version": obj["lock_version"], "motivo": "Definicao explicita", "avaliacoes_requeridas": [req]})
+            "lock_version": obj["lock_version"], "motivo": "Definicao explicita", "avaliacoes_requeridas": reqs})
         assert r.status_code == 200, r.text
         pend = (await client.get(f"{ADM}{obj['id']}/pendencias", headers=h)).json()
-        assert pend["avaliacoes_requeridas"][0]["cumprido"] is False
-        katz = m.Avaliacao(id=_new_id(), residente_id=resident.id, ilpi_id=tenant.id, tipo="Katz",
-                           instrumento="Índice de Katz (AVD)", instrumento_codigo="katz", instrumento_versao="1",
+        assert [x["cumprido"] for x in pend["avaliacoes_requeridas"]] == [False, False, False]
+        katz = m.Avaliacao(id=_new_id(), residente_id=resident.id, ilpi_id=tenant.id, tipo="Funcional",
+                           instrumento="Katz", instrumento_codigo="katz", instrumento_versao="1",
                            escore_origem="calculado", pontuacao=6, classificacao="Independente")
         db.add(katz)
         await db.commit()
         pend = (await client.get(f"{ADM}{obj['id']}/pendencias", headers=h)).json()
-        assert pend["avaliacoes_requeridas"][0]["avaliacao_ids"] == [katz.id]
+        assert [x["avaliacao_ids"] for x in pend["avaliacoes_requeridas"]] == [[katz.id], [katz.id], []]
     asyncio.run(_client(api_db, op))
 
 

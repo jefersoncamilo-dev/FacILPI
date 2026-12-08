@@ -1063,9 +1063,12 @@ def _aplicar_escala(data: dict) -> dict:
         raise _erro_avaliacao(AVALIACAO_ESCORE_CALCULADO,
                               "Pontuação e classificação desta escala são calculadas pelo sistema: envie só as respostas.")
     for campo in ("tipo", "instrumento"):
-        # Nome enviado junto precisa nomear a mesma escala; o gravado e o canonico (D5).
-        if data.get(campo) and escalas.codigo_canonico(data[campo]) != codigo:
-            raise _erro_avaliacao(AVALIACAO_INSTRUMENTO_DIVERGENTE, f"O {campo} informado não é o da escala {inst['tipo']}.")
+        # Nome enviado junto precisa ser o canonico (em qualquer caixa/acento) ou
+        # nomear a mesma escala; o gravado e sempre o canonico (D5).
+        valor = data.get(campo)
+        if valor and escalas.normalizar(valor) != escalas.normalizar(inst[campo])                 and escalas.codigo_canonico(valor) != codigo:
+            raise _erro_avaliacao(AVALIACAO_INSTRUMENTO_DIVERGENTE,
+                                  f"O {campo} informado não é o da escala {inst['instrumento']}.")
     respostas = data.get("respostas")
     if not isinstance(respostas, dict):
         raise _erro_avaliacao(AVALIACAO_RESPOSTAS_INVALIDAS, "Envie as respostas da escala, item por item.")
