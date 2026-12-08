@@ -4,7 +4,7 @@
 
 ## Base integrada de referência
 
-A linha integrada do projeto é a `main` (antes era `fase-3b/funcionarios-usuarios-vinculos`, removida em 27/11/2026), com a cadeia Alembic chegando até a 043 (021–027 vieram da Central de Alertas e da Camada Operacional, Fases 1–5; 028 do estado "expirado sem registro", #132; 029 da autoria por usuário; 030 da saída do residente; 031 dos grants de medicação; 032 do percentual de refeição; 033 do estorno de dose; 034 da transição do `ilpi_admin`; 035 dos complementares; 036 do portal da família, #271; 037 da configuração do portal por ILPI, #303; 038 do encerramento de alerta pela saída do residente, #173; 039 da auditoria append-only, #337; 040 e 041 do estorno de avaliação, sinal vital e intercorrência, #339; 042 das alergias estruturadas, #344; 043 do alerta de alergia e duplicidade na prescrição, #345). A 029 foi para a `main` na v0.6.0 (PR #160). Na homologação (Neon), a cadeia está em **041** desde 04/12/2026 (`alembic current`, com backup `backup-pre-041` antes); a 042 (#344) é aplicada manualmente antes do merge do PR #346. A conferência daquele dia achou o banco em **036**, não na 038 registrada em 02/12/2026: o código publicado rodou 5 migrations à frente do banco sem ninguém notar. Desde o #342, `GET /api/health` responde 503 com `schema: atrasado` quando o banco está atrás do código (`docs/RUNBOOK_HOMOLOGACAO.md`). O estado pode avançar; consulte GitHub antes de iniciar trabalho.
+A linha integrada do projeto é a `main` (antes era `fase-3b/funcionarios-usuarios-vinculos`, removida em 27/11/2026), com a cadeia Alembic chegando até a 043 (021–027 vieram da Central de Alertas e da Camada Operacional, Fases 1–5; 028 do estado "expirado sem registro", #132; 029 da autoria por usuário; 030 da saída do residente; 031 dos grants de medicação; 032 do percentual de refeição; 033 do estorno de dose; 034 da transição do `ilpi_admin`; 035 dos complementares; 036 do portal da família, #271; 037 da configuração do portal por ILPI, #303; 038 do encerramento de alerta pela saída do residente, #173; 039 da auditoria append-only, #337; 040 e 041 do estorno de avaliação, sinal vital e intercorrência, #339; 042 das alergias estruturadas, #344; 043 do alerta de alergia e duplicidade na prescrição, #345). A 029 foi para a `main` na v0.6.0 (PR #160). Na homologação (Neon), a cadeia está em **043** desde 05/12/2026 (`alembic current`): a 041 entrou em 04/12/2026 (backup `backup-pre-041`, mantido); a 042 (#344) e a 043 (#345) foram aplicadas manualmente em 05/12/2026, antes dos merges dos PRs #346 e #348, cada uma com backup próprio (`backup-pre-346` e `backup-pre-348`, apagados em 07/12/2026 após o fechamento da Sprint 1). A conferência de 04/12/2026 achou o banco em **036**, não na 038 registrada em 02/12/2026: o código publicado rodou 5 migrations à frente do banco sem ninguém notar. Desde o #342, `GET /api/health` responde 503 com `schema: atrasado` quando o banco está atrás do código (`docs/RUNBOOK_HOMOLOGACAO.md`). O estado pode avançar; consulte GitHub antes de iniciar trabalho.
 
 ## Capacidades integradas confirmadas na linha de referência
 
@@ -15,7 +15,7 @@ A linha integrada do projeto é a `main` (antes era `fase-3b/funcionarios-usuari
 - Funcionários, usuários e vínculos.
 - Residentes.
 - Alergias estruturadas do residente (#344, migration 042).
-- Alerta de alergia e duplicidade na prescrição, com confirmação justificada e registrada (#345, migration 043).
+- Alerta de alergia e duplicidade na prescrição, com confirmação justificada e registrada (#345, migration 043); a tela de Medicação mostra a anotação antiga de alergia quando não há registro estruturado (#349).
 - Familiares/responsáveis.
 - Documentos.
 - Quarto/leito, ocupação, ausências e histórico.
@@ -60,6 +60,20 @@ A linha integrada do projeto é a `main` (antes era `fase-3b/funcionarios-usuari
 ### Prontuário longitudinal
 As Issues do D.4 (#21 backend, #27 frontend) estão fechadas. O contrato aprovado o trata como projeção read-only de fatos oficiais, não como nova tabela genérica de eventos. O PLAN do M20 (20/10/2026) confirmou a aderência ao contrato (paginação por cursor no SQL, um evento por transição, estornos e substituições visíveis). A Passagem de Plantão não entra no prontuário. N1 (#169): cada evento traz `autor_id` (UUID ou nulo) e `autor_nome` resolvido no servidor, com o nome em texto como fallback antes da 029; só o PAIS tem link de tela (`/plano/:id`), as demais origens vêm sem link. Follow-ups: #163, #164, #165 e #166.
 
+### Sprint 1 — Segurança medicamentosa (fechada em 07/12/2026)
+Hardening do gap 4 de `docs/AUDITORIA_GAP.md`: **o sistema avisa, a pessoa decide e a decisão fica registrada**. Nenhuma decisão clínica automática. Regras em `docs/DOMAIN_RULES.md` (seção Medicação).
+
+| Issue | PR | O que entrou |
+|---|---|---|
+| #344 | #346, #347 | Alergias estruturadas do residente (migration 042): fonte oficial única, chaves `alergias:*`, sem edição destrutiva (inativar com motivo e registrar de novo). O texto livre `residentes.alergias` ficou congelado: só leitura, exibido como "anotação anterior". O `ilpi_admin` lê alergias. |
+| #345 | #348 | Ativação e substituição da prescrição conferem o medicamento contra as alergias ativas (nome e princípio ativo, normalizados), contra a anotação antiga quando não há registro estruturado e contra prescrições ativas ou suspensas do residente (duplicidade). Havendo alerta, a resposta é 409 `MEDICACAO_ALERTA_PENDENTE`, e só segue com confirmação e justificativa de quem tem `prescricoes:confirmar_alerta` (Enfermagem, Médico e RT; migration 043). A confirmação fica em `prescricao_alertas`, append-only, e é auditada. O cadastro rápido de medicamento pede princípio ativo. |
+| #349 | #350 | Topo da Medicação mostra a anotação antiga de alergia; o aviso de rascunho some quando ele deixa de ser rascunho. |
+| #351 | #352 | E2E do fluxo crítico deixou de depender do relógio: confere a dose registrada, não a contagem da fila de −24 h/+24 h. |
+
+Validação: CI completo nos quatro jobs em cada PR, e validação visual do #345 em ambiente local descartável com contas sintéticas (alergia, sem alerta, duplicidade, anotação antiga e perfil sem permissão de confirmar).
+
+Limitações declaradas na tela e fora desta sprint: classe e reatividade cruzada (ex.: penicilinas e amoxicilina), interações medicamentosas, SOS/PRN, aviso na hora da administração da dose (Meu Plantão), confirmação por segunda pessoa, banco nacional de fármacos e migração automática do texto antigo. Medicamentos cadastrados só com nome casam apenas pelo nome.
+
 ### Camada Operacional (Fases 1–5 integradas)
 Fluxo diário completo: inicia plantão → área/residentes → prioridades/atividades → assume → resolve na origem → a fonte encerra → passagem → próximo turno confirma. Regras em `docs/DOMAIN_RULES.md`; visão e Fases 6–14 (fora do ciclo, sem design técnico) em `docs/ROADMAP.md`.
 
@@ -100,7 +114,7 @@ Com o merge direto na `main`, o D4 vale **por PR que publica**, conforme o que o
 Até 23/11/2026, o D4 (20/10/2026) valia para o PR de promoção `fase-3b` → `main`, e exigia: os jobs de CI verdes; homologação com contas sintéticas; migrations aplicadas em ordem na homologação, por decisão humana; e aprovação explícita do responsável no PR de promoção.
 
 ### Pendências registradas (03/11/2026)
-- ~~Neon: aplicar as migrations 029 a 034 em ordem~~ — feito. Em 04/12/2026 o Neon estava na 036 (não na 038 registrada antes) e recebeu 037–041; está na 041.
+- ~~Neon: aplicar as migrations 029 a 034 em ordem~~ — feito. Em 04/12/2026 o Neon estava na 036 (não na 038 registrada antes) e recebeu 037–041; em 05/12/2026 recebeu 042 e 043 e está na 043.
 - ~~Render: configurar o rewrite de `/api/*` e o `VITE_API_BASE_URL`~~ — o rewrite está ativo: `GET https://facilpi-web.onrender.com/api/health` responde 200 (02/12/2026). O `VITE_API_BASE_URL` não foi conferido.
 - Follow-ups: #164, #165, #166, fuso horário da grade de doses (M9), UUID em `Documentos.tsx`, validação visual do M1 e do M5. Resolvidos em 12/2026: #163, #173 e a tela de estorno da saída (#308).
 - Ordem dos complementares (D5) em `docs/ROADMAP.md` §20.
@@ -129,7 +143,7 @@ Ferramental: `ops/backup.sh`, `ops/restore.sh`, `ops/offhost_upload.sh`, `ops/of
 Pendências conhecidas desta frente, **nenhuma bloqueando a VPS**: lifecycle rule do bucket (GATE-5), instalação na VPS (GATE-7) e os testes negativos de `DeleteObject` do GATE-6, não executados porque DELETE permaneceu proibido em todos os gates.
 
 ### CI / cloud / produção
-O CI do GitHub Actions está configurado e é a validação integrada autoritativa: quatro jobs — `Frontend (testes, TypeScript, build)`, `Backend (SQLite)`, `Backend (PostgreSQL)` e `E2E (Playwright, Chromium)`. Existe uma homologação publicada (`docs/RUNBOOK_HOMOLOGACAO.md`): API e frontend no Render, publicados automaticamente **a partir da `main`** (desde 16/10/2026; antes publicavam a `fase-3b`), banco PostgreSQL no Neon (cadeia em 041 desde 04/12/2026). A `v0.5.0` (`aa2bd10`) foi a primeira versão promovida, e a v0.6.0 veio pelo PR #160 (sem release publicada no GitHub); o frontend publicado tem os cabeçalhos de segurança do SEC-02. Produção não está configurada; a VPS com o `docker-compose.yml` (Caddy + PostgreSQL próprio, `docs/RUNBOOK_PILOT.md`) é a frente seguinte. Verifique a situação atual antes de qualquer ação operacional.
+O CI do GitHub Actions está configurado e é a validação integrada autoritativa: quatro jobs — `Frontend (testes, TypeScript, build)`, `Backend (SQLite)`, `Backend (PostgreSQL)` e `E2E (Playwright, Chromium)`. Existe uma homologação publicada (`docs/RUNBOOK_HOMOLOGACAO.md`): API e frontend no Render, publicados automaticamente **a partir da `main`** (desde 16/10/2026; antes publicavam a `fase-3b`), banco PostgreSQL no Neon (cadeia em 043 desde 05/12/2026). A `v0.5.0` (`aa2bd10`) foi a primeira versão promovida, e a v0.6.0 veio pelo PR #160 (sem release publicada no GitHub); o frontend publicado tem os cabeçalhos de segurança do SEC-02. Produção não está configurada; a VPS com o `docker-compose.yml` (Caddy + PostgreSQL próprio, `docs/RUNBOOK_PILOT.md`) é a frente seguinte. Verifique a situação atual antes de qualquer ação operacional.
 
 ```
 FEATURE_FREEZE = ACTIVE
