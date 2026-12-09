@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..infrastructure import models as m
 from ..infrastructure.database import get_db
-from . import schemas as s
+from . import escalas, schemas as s
 from .audit import add_audit
 from .security import RESOURCE_NOT_FOUND, SecurityContext, require_ilpi_context, require_permission
 
@@ -188,8 +188,13 @@ async def _pendencias(db, obj, context, lock=False):
     avaliacoes = (await db.scalars(query.with_for_update() if lock else query)).all()
     requisitos = []
     for requisito in obj.avaliacoes_requeridas:
-        ids = [a.id for a in avaliacoes if a.tipo == requisito["tipo"]
-               and (requisito.get("instrumento") is None or a.instrumento == requisito["instrumento"])
+        # #354 (D5): requisito que nomeia uma escala do catalogo e cumprido por
+        # ela em qualquer grafia (antiga ou canonica); o resto segue por texto exato.
+        escala = escalas.codigo_canonico(requisito["tipo"], requisito.get("instrumento"))
+        ids = [a.id for a in avaliacoes
+               if (escalas.codigo_da_avaliacao(a) == escala if escala is not None else
+                   a.tipo == requisito["tipo"]
+                   and (requisito.get("instrumento") is None or a.instrumento == requisito["instrumento"]))
                and (a.validade is None or a.validade >= today)]
         requisitos.append({**requisito, "avaliacao_ids": ids, "cumprido": bool(ids)})
         if not ids:

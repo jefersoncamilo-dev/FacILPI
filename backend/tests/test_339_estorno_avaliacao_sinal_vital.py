@@ -19,6 +19,7 @@ from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from .banco_modelo import migrar_de_modelo
+from .revisoes import ESQUEMA_DOS_MODELOS
 from .test_alertas_gestor import _agora, _alertas, _gestor, _hoje, _por_regra, _residente, _um
 from .test_d2_rotina import _headers, _new_id, _new_institution, _create_ilpi_user
 from .test_d3_admissao import _client
@@ -37,7 +38,8 @@ CLINICO = {
 @pytest.fixture(params=["sqlite"] + (["postgresql"] if os.getenv("D3_TEST_POSTGRES_URL") else []))
 def api_db(request, tmp_path):
     ref = _ref(request, tmp_path)
-    migrar_de_modelo(_url(ref), HEAD)
+    # A API usa os modelos atuais (a 044 acrescentou colunas em avaliacoes).
+    migrar_de_modelo(_url(ref), ESQUEMA_DOS_MODELOS)
     return ref
 
 

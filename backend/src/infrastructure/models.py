@@ -328,6 +328,15 @@ class Ausencia(Base):
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now())
 
 
+# 044 (#354): "calculado" exige o instrumento do catalogo e o resultado;
+# "informado" (texto livre, como antes) nao aponta para o catalogo.
+ESCORE_ORIGEM_CHECK = (
+    "(escore_origem = 'informado' AND instrumento_codigo IS NULL AND instrumento_versao IS NULL) OR "
+    "(escore_origem = 'calculado' AND instrumento_codigo IS NOT NULL AND instrumento_versao IS NOT NULL "
+    "AND pontuacao IS NOT NULL AND classificacao IS NOT NULL)"
+)
+
+
 class Avaliacao(Base):
     __tablename__ = "avaliacoes"
     __table_args__ = (
@@ -342,6 +351,8 @@ class Avaliacao(Base):
         ForeignKeyConstraint(["substitui_id", "ilpi_id", "residente_id"], ["avaliacoes.id", "avaliacoes.ilpi_id", "avaliacoes.residente_id"], name="fk_avaliacoes_substitui", ondelete="RESTRICT"),
         CheckConstraint("(estornado_em IS NULL AND estornado_por IS NULL AND motivo_estorno IS NULL) OR (estornado_em IS NOT NULL AND estornado_por IS NOT NULL AND motivo_estorno IS NOT NULL AND length(trim(motivo_estorno)) > 0)", name="ck_avaliacoes_estorno"),
         Index("uq_avaliacoes_substitui", "substitui_id", unique=True, sqlite_where=sa.text("substitui_id IS NOT NULL"), postgresql_where=sa.text("substitui_id IS NOT NULL")),
+        # 044 (#354): escore calculado pelo catalogo (codigo + versao) ou informado.
+        CheckConstraint(ESCORE_ORIGEM_CHECK, name="ck_avaliacoes_escore_origem"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
     residente_id: Mapped[str] = mapped_column(String(36), ForeignKey("residentes.id"), nullable=False, index=True)
@@ -361,6 +372,9 @@ class Avaliacao(Base):
     estornado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
     motivo_estorno: Mapped[str] = mapped_column(Text, nullable=True)
     substitui_id: Mapped[str] = mapped_column(String(36), nullable=True)
+    instrumento_codigo: Mapped[str] = mapped_column(String(30), nullable=True)
+    instrumento_versao: Mapped[str] = mapped_column(String(20), nullable=True)
+    escore_origem: Mapped[str] = mapped_column(String(20), nullable=False, default="informado", server_default="informado")
 
 
 class GrauDependencia(Base):
