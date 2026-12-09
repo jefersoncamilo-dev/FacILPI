@@ -57,7 +57,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 
 | Referência | No FacILPI | Status | O que falta |
 |---|---|---|---|
-| Escalas com escore automático | Catálogo versionado (Katz, Lawton, Braden, Morse) com pontuação e classificação calculadas no servidor (#354, 044); avaliação fora do catálogo segue como "informada" | ⚠️ | Tela por escala na #355. Tabelas e faixas dependem de conferência do RT. MEEM e MNA dependem de licença; GDS e Tinetti, de segunda leva. |
+| Escalas com escore automático | Catálogo versionado (Katz, Lawton, Braden, Morse) com pontuação e classificação calculadas no servidor (#354, 044); avaliação fora do catálogo segue como "informada" | ✅ | Tela por escala com prévia e origem do valor (#355). Tabelas marcadas como aprovadas na folha do RT. MEEM e MNA dependem de licença; GDS e Tinetti, de segunda leva. |
 | Grau automático | `graus_dependencia.sugestao_classificacao` + confirmação humana | ⚠️ 🔒 | Sugestão pode vir do Katz; confirmação humana permanece. |
 | PIA multidisciplinar | PAIS + `pia_versoes` | ⚠️ | Responsável por área nas metas; área fonoaudiologia. |
 | Contrato digital | `admissoes.contrato_documento_id` → `documentos` | ⚠️ | Sem assinatura eletrônica. |
@@ -117,7 +117,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | 2 | Registro clínico sobrescrito: `PUT /avaliacoes/{id}` e `PATCH /intercorrencias/{id}` | Alto | Resolvido (#339): avaliação, sinal vital e intercorrência corrigem por estorno + substituto; `PUT /avaliacoes` e `PATCH /intercorrencias` respondem 410. |
 | 3 | `auditoria` sem proteção no banco | Alto | ✅ Resolvido (#337): migration 039 bloqueia UPDATE, DELETE, TRUNCATE e substituição. |
 | 4 | Alergia nunca confrontada com a prescrição; sem SOS | Médio | Alergia e duplicidade resolvidas na Sprint 1 (#344, 042; #345, 043). SOS segue aberto, com PLAN próprio. |
-| 5 | Escore das escalas digitado pelo cliente | Médio | Sprint 2: escala do catálogo tem escore calculado no servidor, e escore enviado junto é recusado (#354, 044). A tela por escala vem na #355. A avaliação livre segue aceita e marcada como "informada". |
+| 5 | Escore das escalas digitado pelo cliente | Médio | Sprint 2: escala do catálogo tem escore calculado no servidor, e escore enviado junto é recusado (#354, 044). A tela por escala chegou na #355. A avaliação livre segue aceita e marcada como "informada". |
 | 6 | Sem operação offline | Médio | Aberto: Sprint 7. |
 | 7 | Performance: projeção de alertas, escrita em GET (`garantir_horizonte`), rate limit em memória | Médio | Aberto; rate limit em #313. |
 | 8 | Leitura do prontuário não auditada | Médio | Resolvido (#339): uma linha `prontuario.acesso` por consulta à primeira página (a tela, com abas e filtros, pode gerar mais de uma), sem valores clínicos; 403/404 não geram linha. |
@@ -128,7 +128,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 |---|---|---|
 | 0 | Integridade e trilha LGPD | Concluída e homologada (039–041 no Neon em 04/12/2026): #337 (cadastro + 039); #339 PR A (estorno de avaliação e sinal vital, 040) e PR B (estorno de intercorrência, 041, e auditoria de leitura do prontuário); #342 (versão correta registrada pela tela no próprio estorno, testes dos leitores e health que acusa schema atrasado). |
 | 1 | Segurança medicamentosa | Concluída e homologada (042 e 043 no Neon em 05/12/2026): #344 (alergias estruturadas, 042); #345 (alerta de alergia e duplicidade na prescrição, 043); #349 e #351 (ajustes). |
-| 2 | Escalas com escore automático | Em andamento: #354 (backend: catálogo, cálculo e 044), #355 (tela por escala) e #356 ([PLAN] Katz → grau, depende do RT). |
+| 2 | Escalas com escore automático | Concluída: #354 (backend: catálogo, cálculo e 044) e #355 (tela por escala). Pendente: #356 ([PLAN] Katz → grau, depende do RT). |
 | 3 | Dimensionamento RDC 502 e leitos | Não iniciada |
 | 4 | Urgência, eventos adversos e indicadores | Não iniciada |
 | 5 🔒 | Alertas clínicos configuráveis | Depende de decisão |
