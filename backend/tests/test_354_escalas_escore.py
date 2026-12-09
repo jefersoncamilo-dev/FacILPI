@@ -94,7 +94,7 @@ ESPERADO = {
     "braden": [(6, "Risco muito alto"), (9, "Risco muito alto"), (10, "Risco alto"), (12, "Risco alto"),
                (13, "Risco moderado"), (14, "Risco moderado"), (15, "Risco baixo"), (18, "Risco baixo"),
                (19, "Sem risco"), (23, "Sem risco")],
-    "morse": [(0, "Risco baixo"), (20, "Risco baixo"), (25, "Risco moderado"), (40, "Risco moderado"),
+    "morse": [(0, "Risco baixo"), (20, "Risco baixo"), (25, "Risco médio"), (40, "Risco médio"),
               (45, "Risco alto"), (125, "Risco alto")],
 }
 

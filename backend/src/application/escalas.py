@@ -141,7 +141,7 @@ CATALOGO: dict[str, dict[str, Any]] = {
         ],
         "faixas": [
             {"min": 0, "max": 24, "classificacao": "Risco baixo"},
-            {"min": 25, "max": 44, "classificacao": "Risco moderado"},
+            {"min": 25, "max": 44, "classificacao": "Risco médio"},
             {"min": 45, "max": 125, "classificacao": "Risco alto"},
         ],
     },
