@@ -14,7 +14,12 @@ import {
   montarDadosSinais,
   type SinalVital,
 } from '../../services/sinaisVitais'
-import { formularioDeAvaliacao, montarDadosAvaliacao, type Avaliacao } from '../../services/avaliacoes'
+import {
+  escalaCorrespondente, formularioDeAvaliacao, montarDadosAvaliacao, origemDoEscore, respostasDaEscala,
+  type Avaliacao, type AvaliacaoDados, type Escala, type RespostasEscala,
+} from '../../services/avaliacoes'
+import { FormularioEscala } from '../avaliacoes/FormularioEscala'
+import { Alert } from '../ui/feedback'
 
 // #339: campos da versão correta no estorno, preenchidos com o registro
 // estornado. Só conteúdo: residente, ILPI, autor e hora do fato vêm do original
@@ -91,7 +96,66 @@ export function CamposSubstitutoSinal({ id, registro, aoMudar }: {
   )
 }
 
-export function CamposSubstitutoAvaliacao({ id, registro, aoMudar }: {
+export function CamposSubstitutoAvaliacao({ id, registro, escalas = [], aoMudar }: {
+  id: string; registro: Avaliacao; escalas?: Escala[]; aoMudar: (r: ResultadoSubstituto) => void
+}) {
+  // #355: avaliação calculada é corrigida pelo mesmo formulário da escala; o
+  // servidor recalcula. Livre continua livre.
+  if (origemDoEscore(registro) === 'calculado') {
+    const escala = escalaCorrespondente(escalas, registro)
+    if (!escala) {
+      return <SemCatalogo aoMudar={aoMudar} />
+    }
+    return <SubstitutoEscala id={id} registro={registro} escala={escala} aoMudar={aoMudar} />
+  }
+  return <SubstitutoLivre id={id} registro={registro} aoMudar={aoMudar} />
+}
+
+function SemCatalogo({ aoMudar }: { aoMudar: (r: ResultadoSubstituto) => void }) {
+  const erro = 'Não foi possível carregar a escala desta avaliação. Estorne sem a versão correta ou tente de novo mais tarde.'
+  useEffect(() => { aoMudar({ erro, dados: null }) }, [aoMudar])
+  return <Alert variant="warning">{erro}</Alert>
+}
+
+function SubstitutoEscala({ id, registro, escala, aoMudar }: {
+  id: string; registro: Avaliacao; escala: Escala; aoMudar: (r: ResultadoSubstituto) => void
+}) {
+  const [f, setF] = useFormulario(
+    () => ({
+      respostas: respostasDaEscala(escala, registro.respostas) as RespostasEscala,
+      validade: registro.validade ? registro.validade.slice(0, 10) : '',
+      observacoes: registro.observacoes ?? '',
+    }),
+    (form): ResultadoSubstituto => {
+      if (!escala.itens.every(i => form.respostas[i.codigo])) {
+        return { erro: `Responda os ${escala.itens.length} itens da escala.`, dados: null }
+      }
+      // Só as respostas: pontuação e classificação são recalculadas pelo servidor.
+      const dados: AvaliacaoDados = { instrumento_codigo: escala.codigo, respostas: form.respostas }
+      if (form.validade.trim()) dados.validade = form.validade.trim()
+      if (form.observacoes.trim()) dados.observacoes = form.observacoes.trim()
+      return { erro: null, dados }
+    },
+    aoMudar,
+  )
+  return (
+    <div className="space-y-3">
+      <p className="text-sm font-medium text-foreground">{escala.nome}</p>
+      <FormularioEscala id={`${id}-escala`} escala={escala} respostas={f.respostas} aoMudar={r => setF({ ...f, respostas: r })} />
+      <div className="space-y-1">
+        <Label htmlFor={`${id}-validade`}>Validade</Label>
+        <Input id={`${id}-validade`} type="date" value={f.validade} onChange={e => setF({ ...f, validade: e.target.value })} />
+      </div>
+      <div className="space-y-1">
+        <Label htmlFor={`${id}-observacoes`}>Observações</Label>
+        <textarea id={`${id}-observacoes`} rows={2} className={AREA} value={f.observacoes}
+          onChange={e => setF({ ...f, observacoes: e.target.value })} />
+      </div>
+    </div>
+  )
+}
+
+function SubstitutoLivre({ id, registro, aoMudar }: {
   id: string; registro: Avaliacao; aoMudar: (r: ResultadoSubstituto) => void
 }) {
   const [f, setF] = useFormulario(

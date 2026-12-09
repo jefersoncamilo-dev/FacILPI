@@ -3,8 +3,10 @@ import { Link, useSearchParams } from 'react-router'
 import { ClipboardCheck, Loader2, Plus, Search, ShieldCheck } from 'lucide-react'
 import { api, formatDate, formatDateTime, mensagemDeErro } from '../services/api'
 import {
-  avaliacoesApi, GRAUS, grausApi, lerRespostas, situacaoValidade,
-  type Avaliacao, type AvaliacaoDados, type Grau, type GrauDependencia, type NovaAvaliacao,
+  avaliacoesApi, escalaCorrespondente, GRAUS, grausApi, lerRespostas, origemDoEscore, respostasDaEscala,
+  ROTULO_ORIGEM, situacaoValidade,
+  type Avaliacao, type AvaliacaoDados, type Escala, type Grau, type GrauDependencia, type NovaAvaliacao,
+  type RespostasEscala,
 } from '../services/avaliacoes'
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
 import { Button } from '../components/ui/button'
@@ -14,6 +16,7 @@ import { Dialog, DialogContent } from '../components/ui/dialog'
 import { EmptyState, ErrorState } from '../components/ui/states'
 import { CamposSubstitutoAvaliacao } from '../components/registro/CamposSubstituto'
 import { AvisoEstornado, EstornarRegistro } from '../components/registro/EstornarRegistro'
+import { FormularioEscala } from '../components/avaliacoes/FormularioEscala'
 
 type ResidenteRef = { id: string; nome: string }
 const SELECT = 'flex h-12 w-full rounded-lg border border-input bg-card px-3 text-[16px] text-foreground focus-visible:border-brand-strong focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40'
@@ -34,6 +37,9 @@ export function Avaliacoes() {
   const [nova, setNova] = useState<Partial<NovaAvaliacao> | null>(() =>
     params.get('novo') ? { residente_id: residenteFiltro, tipo: params.get('tipo') || '', instrumento: params.get('instrumento') || '' } : null)
   const [aviso, setAviso] = useState('')
+  // #355: catálogo de escalas. Sem ele (erro), só o registro livre continua possível.
+  const [escalas, setEscalas] = useState<Escala[] | null>(null)
+  useEffect(() => { avaliacoesApi.instrumentos().then(setEscalas).catch(() => setEscalas([])) }, [])
 
   const carregar = useCallback(async () => {
     try {
@@ -51,7 +57,7 @@ export function Avaliacoes() {
   const idBase = params.get('id')
   const inicialNova = useMemo(() => {
     const base = nova && !nova.tipo && idBase ? avaliacoes?.find(a => a.id === idBase) : undefined
-    return base ? { ...nova, tipo: base.tipo, instrumento: base.instrumento || '' } : nova
+    return base ? { ...nova, tipo: base.tipo, instrumento: base.instrumento || '', instrumento_codigo: base.instrumento_codigo || undefined } : nova
   }, [nova, idBase, avaliacoes])
   useEffect(() => {
     api.get<ResidenteRef[]>('/residentes/').then(r => setResidentes(r.data || [])).catch(() => setResidentes([]))
@@ -118,7 +124,7 @@ export function Avaliacoes() {
           {visiveis.length === 0 ? (
             <EmptyState icon={ClipboardCheck}
               title={avaliacoes.length === 0 ? 'Nenhuma avaliação registrada' : 'Nenhuma avaliação neste filtro'}
-              description={avaliacoes.length === 0 ? 'Registre aqui os instrumentos aplicados, com pontuação e classificação como constam no instrumento.' : undefined}
+              description={avaliacoes.length === 0 ? 'Registre aqui os instrumentos aplicados. Nas escalas do catálogo, o sistema calcula a pontuação e a classificação.' : undefined}
               action={avaliacoes.length === 0 && pode('avaliacoes:criar') ? <Button onClick={() => setNova({ residente_id: residenteFiltro })}><Plus aria-hidden="true" /> Nova avaliação</Button> : undefined} />
           ) : (
             <ul className="space-y-2">
@@ -141,7 +147,7 @@ export function Avaliacoes() {
                         <p className="text-sm text-foreground">{nomes.get(a.residente_id) || 'Residente'}</p>
                         <p className="text-xs text-muted-foreground">
                           {[formatDateTime(a.data), a.profissional,
-                            a.pontuacao !== null ? `pontuação ${a.pontuacao}` : null,
+                            a.pontuacao !== null ? `${ROTULO_ORIGEM[origemDoEscore(a)]}: ${a.pontuacao}` : null,
                             a.classificacao ? `classificação: ${a.classificacao}` : null].filter(Boolean).join(' · ')}
                         </p>
                       </div>
@@ -155,8 +161,8 @@ export function Avaliacoes() {
       )}
 
       {/* Com `?id=` espera a lista para o formulário já nascer preenchido. */}
-      {inicialNova && pode('avaliacoes:criar') && (!idBase || avaliacoes !== null) && (
-        <NovaAvaliacaoDialogo inicial={inicialNova} residentes={residentes} usados={usados} aoFechar={() => setNova(null)}
+      {inicialNova && pode('avaliacoes:criar') && (!idBase || avaliacoes !== null) && escalas !== null && (
+        <NovaAvaliacaoDialogo inicial={inicialNova} escalas={escalas} residentes={residentes} usados={usados} aoFechar={() => setNova(null)}
           aoCriar={a => {
             setNova(null)
             setAviso(`Avaliação registrada para ${nomes.get(a.residente_id) || 'o residente'}.`)
@@ -164,7 +170,7 @@ export function Avaliacoes() {
             carregar()
           }} />
       )}
-      {aberta && <DetalheAvaliacao avaliacao={aberta} nome={nomes.get(aberta.residente_id) || 'Residente'} aoFechar={() => setAberta(null)}
+      {aberta && <DetalheAvaliacao avaliacao={aberta} escalas={escalas || []} nome={nomes.get(aberta.residente_id) || 'Residente'} aoFechar={() => setAberta(null)}
         aoEstornar={comSub => {
           setAberta(null)
           setAviso(comSub
@@ -176,10 +182,19 @@ export function Avaliacoes() {
   )
 }
 
-function NovaAvaliacaoDialogo({ inicial, residentes, usados, aoFechar, aoCriar }: {
-  inicial: Partial<NovaAvaliacao>; residentes: ResidenteRef[]; usados: { tipos: string[]; instrumentos: string[] }
+const LIVRE = 'livre'
+
+function NovaAvaliacaoDialogo({ inicial, escalas, residentes, usados, aoFechar, aoCriar }: {
+  inicial: Partial<NovaAvaliacao>; escalas: Escala[]; residentes: ResidenteRef[]; usados: { tipos: string[]; instrumentos: string[] }
   aoFechar: () => void; aoCriar: (a: Avaliacao) => void
 }) {
+  // Pedido por texto (pendência da admissão, alerta de vencida) que casa com uma
+  // escala do catálogo abre o formulário dela; senão, o registro livre já preenchido.
+  const pedida = escalaCorrespondente(escalas, inicial)
+  const pediuAlgo = Boolean(inicial.tipo?.trim() || inicial.instrumento?.trim())
+  const [modo, setModo] = useState(pedida ? pedida.codigo : pediuAlgo || escalas.length === 0 ? LIVRE : '')
+  const escala = escalas.find(e => e.codigo === modo) ?? null
+  const [respostas, setRespostas] = useState<RespostasEscala>({})
   const [f, setF] = useState({
     residente_id: inicial.residente_id || '', tipo: inicial.tipo || '', instrumento: inicial.instrumento || '',
     pontuacao: '', classificacao: '', data: '', validade: '', observacoes: '',
@@ -187,18 +202,30 @@ function NovaAvaliacaoDialogo({ inicial, residentes, usados, aoFechar, aoCriar }
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
   const campo = (k: keyof typeof f) => ({ value: f[k], onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) })
+  const completa = escala ? escala.itens.every(i => respostas[i.codigo]) : false
 
   async function salvar(e: React.FormEvent) {
     e.preventDefault()
     setErro('')
-    const dados: NovaAvaliacao = { residente_id: f.residente_id, tipo: f.tipo.trim() }
-    for (const k of ['instrumento', 'classificacao', 'validade', 'observacoes'] as const) {
-      if (f[k].trim()) dados[k] = f[k].trim()
+    const dados: NovaAvaliacao = { residente_id: f.residente_id }
+    if (escala) {
+      // D3 (#354): só as respostas; pontuação e classificação são do servidor.
+      if (!completa) { setErro(`Responda os ${escala.itens.length} itens da escala.`); return }
+      dados.instrumento_codigo = escala.codigo
+      dados.respostas = respostas
+    } else {
+      dados.tipo = f.tipo.trim()
+      for (const k of ['instrumento', 'classificacao'] as const) {
+        if (f[k].trim()) dados[k] = f[k].trim()
+      }
+      if (f.pontuacao.trim()) {
+        const n = Number(f.pontuacao.replace(',', '.'))
+        if (!Number.isFinite(n)) { setErro('Pontuação deve ser um número.'); return }
+        dados.pontuacao = n
+      }
     }
-    if (f.pontuacao.trim()) {
-      const n = Number(f.pontuacao.replace(',', '.'))
-      if (!Number.isFinite(n)) { setErro('Pontuação deve ser um número.'); return }
-      dados.pontuacao = n
+    for (const k of ['validade', 'observacoes'] as const) {
+      if (f[k].trim()) dados[k] = f[k].trim()
     }
     // datetime-local é hora local; toISOString envia com fuso. Em branco, o backend usa agora.
     if (f.data) dados.data = new Date(f.data).toISOString()
@@ -214,7 +241,8 @@ function NovaAvaliacaoDialogo({ inicial, residentes, usados, aoFechar, aoCriar }
 
   return (
     <Dialog open onOpenChange={a => { if (!a) aoFechar() }}>
-      <DialogContent title="Nova avaliação" description="Registre o instrumento como foi aplicado. A tela não calcula pontuação nem classificação.">
+      <DialogContent title="Nova avaliação"
+        description={escala ? 'Marque uma opção em cada item. O sistema calcula a pontuação e a classificação ao registrar.' : 'Registre o instrumento como foi aplicado.'}>
         <form onSubmit={salvar} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="na-residente">Residente</Label>
@@ -223,44 +251,65 @@ function NovaAvaliacaoDialogo({ inicial, residentes, usados, aoFechar, aoCriar }
               {[...residentes].sort((a, b) => a.nome.localeCompare(b.nome)).map(r => <option key={r.id} value={r.id}>{r.nome}</option>)}
             </select>
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {escalas.length > 0 && (
             <div className="space-y-2">
-              <Label htmlFor="na-tipo">Tipo</Label>
-              <Input id="na-tipo" required list="na-tipos" {...campo('tipo')} />
-              <datalist id="na-tipos">{usados.tipos.map(t => <option key={t} value={t} />)}</datalist>
+              <Label htmlFor="na-escala">Escala</Label>
+              <select id="na-escala" required className={SELECT} value={modo}
+                onChange={e => { setModo(e.target.value); setRespostas({}); setErro('') }}>
+                <option value="">Selecione…</option>
+                {escalas.map(es => <option key={es.codigo} value={es.codigo}>{es.nome}</option>)}
+                <option value={LIVRE}>Outra avaliação (registro livre)</option>
+              </select>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="na-instrumento">Instrumento (opcional)</Label>
-              <Input id="na-instrumento" list="na-instrumentos" {...campo('instrumento')} />
-              <datalist id="na-instrumentos">{usados.instrumentos.map(t => <option key={t} value={t} />)}</datalist>
-            </div>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="na-pontuacao">Pontuação (opcional)</Label>
-              <Input id="na-pontuacao" inputMode="decimal" {...campo('pontuacao')} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="na-classificacao">Classificação (opcional)</Label>
-              <Input id="na-classificacao" {...campo('classificacao')} />
-            </div>
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="na-data">Aplicada em (em branco = agora)</Label>
-              <Input id="na-data" type="datetime-local" {...campo('data')} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="na-validade">Válida até (opcional)</Label>
-              <Input id="na-validade" type="date" {...campo('validade')} />
-            </div>
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="na-observacoes">Observações (opcional)</Label>
-            <textarea id="na-observacoes" rows={3} className={AREA} {...campo('observacoes')} />
-          </div>
+          )}
+          {escala && <FormularioEscala key={escala.codigo} id="na-escala-itens" escala={escala} respostas={respostas} aoMudar={setRespostas} />}
+          {modo === LIVRE && (
+            <>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="na-tipo">Tipo</Label>
+                  <Input id="na-tipo" required list="na-tipos" {...campo('tipo')} />
+                  <datalist id="na-tipos">{usados.tipos.map(t => <option key={t} value={t} />)}</datalist>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="na-instrumento">Instrumento (opcional)</Label>
+                  <Input id="na-instrumento" list="na-instrumentos" {...campo('instrumento')} />
+                  <datalist id="na-instrumentos">{usados.instrumentos.map(t => <option key={t} value={t} />)}</datalist>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="na-pontuacao">Pontuação informada (opcional)</Label>
+                  <Input id="na-pontuacao" inputMode="decimal" {...campo('pontuacao')} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="na-classificacao">Classificação (opcional)</Label>
+                  <Input id="na-classificacao" {...campo('classificacao')} />
+                </div>
+              </div>
+            </>
+          )}
+          {modo && (
+            <>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="na-data">Aplicada em (em branco = agora)</Label>
+                  <Input id="na-data" type="datetime-local" {...campo('data')} />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="na-validade">Válida até (opcional)</Label>
+                  <Input id="na-validade" type="date" {...campo('validade')} />
+                </div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="na-observacoes">Observações (opcional)</Label>
+                <textarea id="na-observacoes" rows={3} className={AREA} {...campo('observacoes')} />
+              </div>
+            </>
+          )}
           {erro && <Alert variant="error">{erro}</Alert>}
-          <Button type="submit" className="w-full" disabled={!f.residente_id || !f.tipo.trim() || salvando}>
+          <Button type="submit" className="w-full"
+            disabled={!f.residente_id || !modo || (modo === LIVRE ? !f.tipo.trim() : !completa) || salvando}>
             {salvando ? <><Loader2 className="animate-spin" aria-hidden="true" /> Registrando…</> : 'Registrar avaliação'}
           </Button>
         </form>
@@ -269,12 +318,21 @@ function NovaAvaliacaoDialogo({ inicial, residentes, usados, aoFechar, aoCriar }
   )
 }
 
-function DetalheAvaliacao({ avaliacao: a, nome, aoFechar, aoEstornar }: {
-  avaliacao: Avaliacao; nome: string; aoFechar: () => void; aoEstornar: (comSubstituto: boolean) => void
+function DetalheAvaliacao({ avaliacao: a, escalas, nome, aoFechar, aoEstornar }: {
+  avaliacao: Avaliacao; escalas: Escala[]; nome: string; aoFechar: () => void; aoEstornar: (comSubstituto: boolean) => void
 }) {
   const { pode } = usePermissoesOuPadrao()
   const [estornando, setEstornando] = useState(false)
-  const respostas = lerRespostas(a.respostas)
+  const origem = origemDoEscore(a)
+  // Escala calculada: respostas com o texto do item e da opção, não os códigos.
+  const escala = origem === 'calculado' ? escalaCorrespondente(escalas, a) : null
+  const respostasEscala = escala ? respostasDaEscala(escala, a.respostas) : null
+  const respostas = respostasEscala && Object.keys(respostasEscala).length
+    ? { pares: escala!.itens.filter(i => respostasEscala[i.codigo]).map(i => {
+      const op = i.opcoes.find(o => o.codigo === respostasEscala[i.codigo])!
+      return [i.texto, `${op.texto} (${op.pontos})`] as [string, string]
+    }) }
+    : lerRespostas(a.respostas)
   const validade = situacaoValidade(a.validade)
   const [graus, setGraus] = useState<GrauDependencia[] | null | 'sem_acesso'>(null)
   const [confirmando, setConfirmando] = useState(false)
@@ -293,8 +351,9 @@ function DetalheAvaliacao({ avaliacao: a, nome, aoFechar, aoEstornar }: {
     ['Residente', nome],
     ['Aplicada em', formatDateTime(a.data)],
     ['Profissional', a.profissional],
-    ['Pontuação', a.pontuacao !== null ? String(a.pontuacao) : null],
-    ['Classificação registrada', a.classificacao],
+    ['Escala', origem === 'calculado' ? `${escala?.nome ?? a.instrumento ?? a.instrumento_codigo}, versão ${a.instrumento_versao ?? '—'}` : null],
+    [origem === 'calculado' ? 'Pontuação calculada pelo sistema' : 'Pontuação informada', a.pontuacao !== null ? String(a.pontuacao) : null],
+    [origem === 'calculado' ? 'Classificação calculada' : 'Classificação registrada', a.classificacao],
     ['Validade', a.validade ? `${formatDate(a.validade)}${validade === 'vencida' ? ' (vencida)' : ''}` : null],
   ]
 
@@ -328,7 +387,7 @@ function DetalheAvaliacao({ avaliacao: a, nome, aoFechar, aoEstornar }: {
                 aoEstornar={aoEstornar} aoCancelar={() => setEstornando(false)}
                 substituto={{
                   rotulo: 'a avaliação correta',
-                  campos: aoMudar => <CamposSubstitutoAvaliacao id="estorno-avaliacao-sub" registro={a} aoMudar={aoMudar} />,
+                  campos: aoMudar => <CamposSubstitutoAvaliacao id="estorno-avaliacao-sub" registro={a} escalas={escalas} aoMudar={aoMudar} />,
                 }} />
             ) : (
               <Button variant="outline" size="sm" className="h-10" onClick={() => setEstornando(true)}>Estornar avaliação</Button>

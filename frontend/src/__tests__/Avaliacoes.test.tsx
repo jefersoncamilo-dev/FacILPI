@@ -7,7 +7,7 @@ import { PermissoesProvider } from '../context/PermissoesContext'
 import { Avaliacoes } from '../pages/Avaliacoes'
 import { api } from '../services/api'
 import { contextApi } from '../services/context'
-import { hojeLocal, situacaoValidade } from '../services/avaliacoes'
+import { escalaCorrespondente, hojeLocal, previaEscala, situacaoValidade, type Escala } from '../services/avaliacoes'
 
 vi.mock('../services/api', async () => {
   const actual = await vi.importActual<typeof import('../services/api')>('../services/api')
@@ -38,13 +38,31 @@ const AVALIACOES = [
     respostas: JSON.stringify({ banho: 'dependente', alimentacao: 'independente' }) }),
   avaliacao({ id: 'a2', residente_id: 'r2', tipo: 'Risco de queda', validade: '2000-01-01', observacoes: 'Usa andador' }),
 ]
+// Recorte do Katz do catálogo (#354): 2 itens bastam para o formulário e a prévia.
+const KATZ: Escala = {
+  codigo: 'katz', versao: '1', tipo: 'Funcional', instrumento: 'Katz', nome: 'Índice de Katz (AVD)',
+  descricao: 'Um ponto por atividade feita sem ajuda.',
+  itens: [
+    { codigo: 'banho', texto: 'Banho', opcoes: [{ codigo: 'independente', texto: 'Independente', pontos: 1 }, { codigo: 'dependente', texto: 'Dependente', pontos: 0 }] },
+    { codigo: 'vestir', texto: 'Vestir-se', opcoes: [{ codigo: 'independente', texto: 'Independente', pontos: 1 }, { codigo: 'dependente', texto: 'Dependente', pontos: 0 }] },
+  ],
+  faixas: [{ min: 0, max: 1, classificacao: 'Dependência importante' }, { min: 2, max: 2, classificacao: 'Independente' }],
+  pontuacao_minima: 0, pontuacao_maxima: 2,
+}
+const ESCALAS = [KATZ]
+const CALCULADA = avaliacao({
+  id: 'c1', tipo: 'Funcional', instrumento: 'Katz', pontuacao: 1, classificacao: 'Dependência importante',
+  respostas: JSON.stringify({ banho: 'independente', vestir: 'dependente' }),
+  instrumento_codigo: 'katz', instrumento_versao: '1', escore_origem: 'calculado',
+})
 const RESIDENTES = [{ id: 'r1', nome: 'Antônia Ribeiro' }, { id: 'r2', nome: 'Benedito Carvalho' }]
 const TUDO = ['avaliacoes:ler', 'avaliacoes:criar', 'grau_dependencia:ler', 'grau_dependencia:criar', 'residentes:ler']
 
-function responde({ avaliacoes = AVALIACOES as unknown, graus = [] as unknown } = {}) {
+function responde({ avaliacoes = AVALIACOES as unknown, graus = [] as unknown, escalas = ESCALAS as unknown } = {}) {
   mockGet.mockImplementation((url: string) => {
     const de = (x: unknown) => (x instanceof Error || (x as any)?.response ? Promise.reject(x) : Promise.resolve({ data: x } as any))
     if (url === '/avaliacoes/') return de(avaliacoes)
+    if (url === '/avaliacoes/instrumentos') return de(escalas)
     if (url === '/residentes/') return de(RESIDENTES)
     if (url === '/graus-dependencia/') return de(graus)
     throw new Error(`URL inesperada: ${url}`)
@@ -69,7 +87,7 @@ describe('Avaliações — lista', () => {
     renderEm()
     const katz = within(await cartao('Funcional · Katz'))
     expect(await katz.findByText('Antônia Ribeiro')).toBeTruthy()
-    expect(katz.getByText(/Enf\. Carla Souza · pontuação 4 · classificação: Grau II/)).toBeTruthy()
+    expect(katz.getByText(/Enf\. Carla Souza · pontuação informada: 4 · classificação: Grau II/)).toBeTruthy()
     expect(katz.getByText(/Válida até/)).toBeTruthy()
     expect(within(await cartao('Risco de queda')).getByText(/Vencida em/)).toBeTruthy()
   })
@@ -113,8 +131,9 @@ describe('Avaliações — registro', () => {
     const dialog = within(await screen.findByRole('dialog'))
     await dialog.findByRole('option', { name: 'Benedito Carvalho' })
     await user.selectOptions(dialog.getByLabelText('Residente'), 'r2')
+    await user.selectOptions(dialog.getByLabelText('Escala'), 'livre')
     await user.type(dialog.getByLabelText('Tipo'), '  Cognitiva ')
-    await user.type(dialog.getByLabelText('Pontuação (opcional)'), '18,5')
+    await user.type(dialog.getByLabelText('Pontuação informada (opcional)'), '18,5')
     await user.type(dialog.getByLabelText('Classificação (opcional)'), 'Leve')
     await user.click(dialog.getByRole('button', { name: 'Registrar avaliação' }))
     expect(mockPost).toHaveBeenCalledWith('/avaliacoes/', { residente_id: 'r2', tipo: 'Cognitiva', pontuacao: 18.5, classificacao: 'Leve' })
@@ -128,8 +147,9 @@ describe('Avaliações — registro', () => {
     const dialog = within(await screen.findByRole('dialog'))
     await dialog.findByRole('option', { name: 'Antônia Ribeiro' })
     await user.selectOptions(dialog.getByLabelText('Residente'), 'r1')
+    await user.selectOptions(dialog.getByLabelText('Escala'), 'livre')
     await user.type(dialog.getByLabelText('Tipo'), 'Funcional')
-    await user.type(dialog.getByLabelText('Pontuação (opcional)'), 'abc')
+    await user.type(dialog.getByLabelText('Pontuação informada (opcional)'), 'abc')
     await user.click(dialog.getByRole('button', { name: 'Registrar avaliação' }))
     expect(await dialog.findByText('Pontuação deve ser um número.')).toBeTruthy()
     expect(mockPost).not.toHaveBeenCalled()
@@ -291,5 +311,115 @@ describe('Avaliações — estorno (#339)', () => {
     await user.click(dialogo.getByRole('button', { name: 'Estornar' }))
     expect(await dialogo.findByText('Informe o tipo da avaliação.')).toBeInTheDocument()
     expect(mockPost).not.toHaveBeenCalled()
+  })
+})
+
+describe('Avaliações — escalas do catálogo (#355)', () => {
+  it('lista e detalhe dizem a origem do valor: calculada pelo sistema ou informada', async () => {
+    const user = userEvent.setup()
+    responde({ avaliacoes: [CALCULADA, AVALIACOES[0]] })
+    renderEm()
+    const cartoes = await screen.findAllByText('Funcional · Katz')
+    expect(await screen.findByText(/pontuação calculada: 1 · classificação: Dependência importante/)).toBeTruthy()
+    expect(screen.getByText(/pontuação informada: 4/)).toBeTruthy()
+
+    await user.click(cartoes[0].closest('button') as HTMLElement)
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.getByText('Pontuação calculada pelo sistema')).toBeTruthy()
+    expect(dialog.getByText('Índice de Katz (AVD), versão 1')).toBeTruthy()
+    const respostas = within(dialog.getByRole('region', { name: 'Respostas' }))
+    expect(respostas.getByText('Vestir-se')).toBeTruthy()
+    expect(respostas.getByText('Dependente (0)')).toBeTruthy()
+  })
+
+  it('formulário por escala: prévia rotulada e envio só de código e respostas', async () => {
+    const user = userEvent.setup()
+    mockPost.mockResolvedValueOnce({ data: CALCULADA } as any)
+    renderEm()
+    await user.click(await screen.findByRole('button', { name: /Nova avaliação/ }))
+    const dialog = within(await screen.findByRole('dialog'))
+    await dialog.findByRole('option', { name: 'Antônia Ribeiro' })
+    await user.selectOptions(dialog.getByLabelText('Residente'), 'r1')
+    await user.selectOptions(dialog.getByLabelText('Escala'), 'katz')
+    expect(dialog.queryByLabelText('Pontuação informada (opcional)')).toBeNull()
+    const previa = within(dialog.getByRole('region', { name: 'Prévia do resultado' }))
+    expect(previa.getByText(/Prévia: 0 de 2 itens respondidos/)).toBeTruthy()
+    const registrar = dialog.getByRole('button', { name: 'Registrar avaliação' })
+    expect(registrar).toHaveProperty('disabled', true)
+
+    const banho = within(dialog.getByRole('group', { name: /Banho/ }))
+    const vestir = within(dialog.getByRole('group', { name: /Vestir-se/ }))
+    // Celular: um item por vez (o segundo começa escondido abaixo de `sm`).
+    expect(dialog.getByRole('group', { name: /Vestir-se/ }).className).toMatch(/hidden sm:block/)
+    await user.click(banho.getByLabelText(/Independente/))
+    await user.click(dialog.getByRole('button', { name: /Próxima/ }))
+    expect(dialog.getByRole('group', { name: /Banho/ }).className).toMatch(/hidden sm:block/)
+    await user.click(vestir.getByLabelText(/Independente/))
+    expect(previa.getByText('Prévia: 2 pontos · Independente')).toBeTruthy()
+    expect(previa.getByText(/calculado pelo sistema ao registrar/)).toBeTruthy()
+
+    await user.click(registrar)
+    expect(mockPost).toHaveBeenCalledWith('/avaliacoes/', {
+      residente_id: 'r1', instrumento_codigo: 'katz', respostas: { banho: 'independente', vestir: 'independente' },
+    })
+    const enviado = mockPost.mock.calls[0][1] as Record<string, unknown>
+    expect(enviado).not.toHaveProperty('pontuacao')
+    expect(enviado).not.toHaveProperty('classificacao')
+  })
+
+  it('422 do servidor aparece com a mensagem dele', async () => {
+    const user = userEvent.setup()
+    mockPost.mockRejectedValueOnce({ response: { status: 422, data: { detail: {
+      code: 'AVALIACAO_RESPOSTAS_INVALIDAS', message: 'Opção inválida no item Banho.', item: 'banho' } } } })
+    renderEm('/avaliacoes?residente=r1&novo=1&tipo=Funcional&instrumento=Katz')
+    const dialog = within(await screen.findByRole('dialog'))
+    // Pedido da admissão que casa com uma escala do catálogo abre o formulário dela.
+    expect(dialog.getByLabelText('Escala')).toHaveValue('katz')
+    await waitFor(() => expect(dialog.getByLabelText('Residente')).toHaveValue('r1'))
+    await user.click(within(dialog.getByRole('group', { name: /Banho/ })).getByLabelText(/Dependente/))
+    await user.click(within(dialog.getByRole('group', { name: /Vestir-se/ })).getByLabelText(/Dependente/))
+    await user.click(dialog.getByRole('button', { name: 'Registrar avaliação' }))
+    expect(await dialog.findByText('Opção inválida no item Banho.')).toBeTruthy()
+  })
+
+  it('sem o catálogo, o registro livre continua possível', async () => {
+    responde({ escalas: new Error('rede') })
+    const user = userEvent.setup()
+    renderEm()
+    await user.click(await screen.findByRole('button', { name: /Nova avaliação/ }))
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.queryByLabelText('Escala')).toBeNull()
+    expect(dialog.getByLabelText('Tipo')).toBeTruthy()
+  })
+
+  it('estorno de avaliação calculada: versão correta pelo mesmo formulário, só respostas', async () => {
+    const user = userEvent.setup()
+    responde({ avaliacoes: [CALCULADA] })
+    mockPost.mockResolvedValue({ data: { estornado: {}, substituto: {} } } as any)
+    renderEm('/avaliacoes', [...TUDO, 'avaliacoes:corrigir'])
+    await user.click(await cartao('Funcional · Katz'))
+    const dialogo = within(await screen.findByRole('dialog'))
+    await user.click(dialogo.getByRole('button', { name: 'Estornar avaliação' }))
+    await user.type(dialogo.getByLabelText('Motivo do estorno'), 'Vestir marcado errado')
+    await user.click(dialogo.getByRole('checkbox', { name: /Registrar também a avaliação correta/ }))
+    const vestir = within(dialogo.getByRole('group', { name: /Vestir-se/ }))
+    expect(vestir.getByLabelText(/Dependente/)).toBeChecked()
+    expect(dialogo.queryByLabelText('Pontuação')).toBeNull()
+    await user.click(vestir.getByLabelText(/Independente/))
+    await user.click(dialogo.getByRole('button', { name: 'Estornar' }))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/avaliacoes/c1/estornar', {
+      motivo: 'Vestir marcado errado',
+      substituto: { instrumento_codigo: 'katz', respostas: { banho: 'independente', vestir: 'independente' } },
+    }))
+  })
+
+  it('prévia e correspondência de escala (funções puras)', () => {
+    expect(previaEscala(KATZ, { banho: 'independente' })).toEqual({ respondidos: 1, total: 2, pontuacao: null, classificacao: null })
+    expect(previaEscala(KATZ, { banho: 'dependente', vestir: 'independente' }))
+      .toEqual({ respondidos: 2, total: 2, pontuacao: 1, classificacao: 'Dependência importante' })
+    expect(escalaCorrespondente(ESCALAS, { instrumento: 'KATZ' })?.codigo).toBe('katz')
+    expect(escalaCorrespondente(ESCALAS, { tipo: 'Índice de Katz (avd)' })?.codigo).toBe('katz')
+    expect(escalaCorrespondente(ESCALAS, { tipo: 'Nutricional', instrumento: 'MAN' })).toBeNull()
+    expect(escalaCorrespondente(ESCALAS, { instrumento_codigo: 'morse', instrumento: 'Katz' })).toBeNull()
   })
 })
