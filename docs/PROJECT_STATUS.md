@@ -4,7 +4,7 @@
 
 ## Base integrada de referência
 
-A linha integrada do projeto é a `main` (antes era `fase-3b/funcionarios-usuarios-vinculos`, removida em 27/11/2026), com a cadeia Alembic chegando até a 043 (021–027 vieram da Central de Alertas e da Camada Operacional, Fases 1–5; 028 do estado "expirado sem registro", #132; 029 da autoria por usuário; 030 da saída do residente; 031 dos grants de medicação; 032 do percentual de refeição; 033 do estorno de dose; 034 da transição do `ilpi_admin`; 035 dos complementares; 036 do portal da família, #271; 037 da configuração do portal por ILPI, #303; 038 do encerramento de alerta pela saída do residente, #173; 039 da auditoria append-only, #337; 040 e 041 do estorno de avaliação, sinal vital e intercorrência, #339; 042 das alergias estruturadas, #344; 043 do alerta de alergia e duplicidade na prescrição, #345). A 029 foi para a `main` na v0.6.0 (PR #160). Na homologação (Neon), a cadeia está em **043** desde 05/12/2026 (`alembic current`): a 041 entrou em 04/12/2026 (backup `backup-pre-041`, mantido); a 042 (#344) e a 043 (#345) foram aplicadas manualmente em 05/12/2026, antes dos merges dos PRs #346 e #348, cada uma com backup próprio (`backup-pre-346` e `backup-pre-348`, apagados em 07/12/2026 após o fechamento da Sprint 1). A conferência de 04/12/2026 achou o banco em **036**, não na 038 registrada em 02/12/2026: o código publicado rodou 5 migrations à frente do banco sem ninguém notar. Desde o #342, `GET /api/health` responde 503 com `schema: atrasado` quando o banco está atrás do código (`docs/RUNBOOK_HOMOLOGACAO.md`). O estado pode avançar; consulte GitHub antes de iniciar trabalho.
+A linha integrada do projeto é a `main` (antes era `fase-3b/funcionarios-usuarios-vinculos`, removida em 27/11/2026), com a cadeia Alembic chegando até a 044 (021–027 vieram da Central de Alertas e da Camada Operacional, Fases 1–5; 028 do estado "expirado sem registro", #132; 029 da autoria por usuário; 030 da saída do residente; 031 dos grants de medicação; 032 do percentual de refeição; 033 do estorno de dose; 034 da transição do `ilpi_admin`; 035 dos complementares; 036 do portal da família, #271; 037 da configuração do portal por ILPI, #303; 038 do encerramento de alerta pela saída do residente, #173; 039 da auditoria append-only, #337; 040 e 041 do estorno de avaliação, sinal vital e intercorrência, #339; 042 das alergias estruturadas, #344; 043 do alerta de alergia e duplicidade na prescrição, #345; 044 do escore calculado das escalas, #354). A 029 foi para a `main` na v0.6.0 (PR #160). Na homologação (Neon), a cadeia está em **044** desde 09/12/2026 às 01:33 UTC (`alembic current`), aplicada antes do merge do PR #357 com o backup `backup-pre-357` (mantido). Antes: a cadeia chegou à 043 em 05/12/2026; a 041 entrou em 04/12/2026 (backup `backup-pre-041`, mantido); a 042 (#344) e a 043 (#345) foram aplicadas manualmente em 05/12/2026, antes dos merges dos PRs #346 e #348, cada uma com backup próprio (`backup-pre-346` e `backup-pre-348`, apagados em 07/12/2026 após o fechamento da Sprint 1). A conferência de 04/12/2026 achou o banco em **036**, não na 038 registrada em 02/12/2026: o código publicado rodou 5 migrations à frente do banco sem ninguém notar. Desde o #342, `GET /api/health` responde 503 com `schema: atrasado` quando o banco está atrás do código (`docs/RUNBOOK_HOMOLOGACAO.md`). O estado pode avançar; consulte GitHub antes de iniciar trabalho.
 
 ## Capacidades integradas confirmadas na linha de referência
 
@@ -20,6 +20,7 @@ A linha integrada do projeto é a `main` (antes era `fase-3b/funcionarios-usuari
 - Documentos.
 - Quarto/leito, ocupação, ausências e histórico.
 - Avaliações.
+- Escalas com escore calculado no servidor (#354, migration 044; tela por escala na #355): Katz, Lawton, Braden e Morse.
 - Grau de dependência com histórico e confirmação humana.
 - Sinais vitais.
 - Intercorrências.
@@ -74,6 +75,18 @@ Validação: CI completo nos quatro jobs em cada PR, e validação visual do #34
 
 Limitações declaradas na tela e fora desta sprint: classe e reatividade cruzada (ex.: penicilinas e amoxicilina), interações medicamentosas, SOS/PRN, aviso na hora da administração da dose (Meu Plantão), confirmação por segunda pessoa, banco nacional de fármacos e migração automática do texto antigo. Medicamentos cadastrados só com nome casam apenas pelo nome.
 
+### Sprint 2 — Escalas com escore automático (fechada em 09/12/2026)
+Resolve o risco 5 de `docs/AUDITORIA_GAP.md` ("escore das escalas digitado pelo cliente"). Regras em `docs/DOMAIN_RULES.md` (seção Avaliações e grau de dependência).
+
+| Issue | PR | O que entrou |
+|---|---|---|
+| #354 | #357 | Catálogo versionado no código (`backend/src/application/escalas.py`): Katz, Lawton, Braden e Morse. Para escala do catálogo (`instrumento_codigo`), o cliente envia só as respostas; o servidor exige todos os itens e calcula `pontuacao` e `classificacao`. Pontuação ou classificação enviadas junto → 422 `AVALIACAO_ESCORE_CALCULADO`; item ou opção inválidos → 422 `AVALIACAO_RESPOSTAS_INVALIDAS`. Migration 044: `instrumento_codigo`, `instrumento_versao` e `escore_origem` (`calculado` ou `informado`); o histórico ficou `informado`, sem recálculo. `tipo` e `instrumento` canônicos no padrão já gravado na homologação; admissão e alertas ligam o nome antigo ao instrumento sem reescrever o histórico. O substituto do estorno passa pela mesma regra. `GET /api/avaliacoes/instrumentos` serve o catálogo. |
+| #355 | #359 | Tela por escala, com um item por vez no celular, prévia rotulada como prévia (o valor gravado é o do servidor) e a origem da pontuação ("calculada" ou "informada") na lista e no detalhe. A avaliação livre continua como "Outra avaliação (registro livre)". |
+
+Validação: CI 4/4 em cada PR e validação visual em ambiente local descartável com conta sintética, nas duas Issues (inclusive 360 px e 1366 px na #355). Pontos e faixas das quatro escalas foram conferidos e marcados como aprovados na folha do RT; os campos de nome do RT e data do parecer ficaram em branco. A faixa 25–44 da Morse é "Risco médio".
+
+Fora desta sprint: Katz → sugestão de grau de dependência (#356, depende do RT; o grau segue confirmado por uma pessoa), MEEM e MNA (licença), GDS e Tinetti. Avaliação livre (sem `instrumento_codigo`) segue aceita com pontuação informada, marcada como `informado`, mesmo que o texto do instrumento seja o de uma escala do catálogo.
+
 ### Camada Operacional (Fases 1–5 integradas)
 Fluxo diário completo: inicia plantão → área/residentes → prioridades/atividades → assume → resolve na origem → a fonte encerra → passagem → próximo turno confirma. Regras em `docs/DOMAIN_RULES.md`; visão e Fases 6–14 (fora do ciclo, sem design técnico) em `docs/ROADMAP.md`.
 
@@ -114,7 +127,7 @@ Com o merge direto na `main`, o D4 vale **por PR que publica**, conforme o que o
 Até 23/11/2026, o D4 (20/10/2026) valia para o PR de promoção `fase-3b` → `main`, e exigia: os jobs de CI verdes; homologação com contas sintéticas; migrations aplicadas em ordem na homologação, por decisão humana; e aprovação explícita do responsável no PR de promoção.
 
 ### Pendências registradas (03/11/2026)
-- ~~Neon: aplicar as migrations 029 a 034 em ordem~~ — feito. Em 04/12/2026 o Neon estava na 036 (não na 038 registrada antes) e recebeu 037–041; em 05/12/2026 recebeu 042 e 043 e está na 043.
+- ~~Neon: aplicar as migrations 029 a 034 em ordem~~ — feito. Em 04/12/2026 o Neon estava na 036 (não na 038 registrada antes) e recebeu 037–041; em 05/12/2026 recebeu 042 e 043, e em 09/12/2026 a 044; está na 044.
 - ~~Render: configurar o rewrite de `/api/*` e o `VITE_API_BASE_URL`~~ — o rewrite está ativo: `GET https://facilpi-web.onrender.com/api/health` responde 200 (02/12/2026). O `VITE_API_BASE_URL` não foi conferido.
 - Follow-ups: #164, #165, #166, fuso horário da grade de doses (M9), UUID em `Documentos.tsx`, validação visual do M1 e do M5. Resolvidos em 12/2026: #163, #173 e a tela de estorno da saída (#308).
 - Ordem dos complementares (D5) em `docs/ROADMAP.md` §20.
@@ -143,7 +156,7 @@ Ferramental: `ops/backup.sh`, `ops/restore.sh`, `ops/offhost_upload.sh`, `ops/of
 Pendências conhecidas desta frente, **nenhuma bloqueando a VPS**: lifecycle rule do bucket (GATE-5), instalação na VPS (GATE-7) e os testes negativos de `DeleteObject` do GATE-6, não executados porque DELETE permaneceu proibido em todos os gates.
 
 ### CI / cloud / produção
-O CI do GitHub Actions está configurado e é a validação integrada autoritativa: quatro jobs — `Frontend (testes, TypeScript, build)`, `Backend (SQLite)`, `Backend (PostgreSQL)` e `E2E (Playwright, Chromium)`. Existe uma homologação publicada (`docs/RUNBOOK_HOMOLOGACAO.md`): API e frontend no Render, publicados automaticamente **a partir da `main`** (desde 16/10/2026; antes publicavam a `fase-3b`), banco PostgreSQL no Neon (cadeia em 043 desde 05/12/2026). A `v0.5.0` (`aa2bd10`) foi a primeira versão promovida, e a v0.6.0 veio pelo PR #160 (sem release publicada no GitHub); o frontend publicado tem os cabeçalhos de segurança do SEC-02. Produção não está configurada; a VPS com o `docker-compose.yml` (Caddy + PostgreSQL próprio, `docs/RUNBOOK_PILOT.md`) é a frente seguinte. Verifique a situação atual antes de qualquer ação operacional.
+O CI do GitHub Actions está configurado e é a validação integrada autoritativa: quatro jobs — `Frontend (testes, TypeScript, build)`, `Backend (SQLite)`, `Backend (PostgreSQL)` e `E2E (Playwright, Chromium)`. Existe uma homologação publicada (`docs/RUNBOOK_HOMOLOGACAO.md`): API e frontend no Render, publicados automaticamente **a partir da `main`** (desde 16/10/2026; antes publicavam a `fase-3b`), banco PostgreSQL no Neon (cadeia em 044 desde 09/12/2026). A `v0.5.0` (`aa2bd10`) foi a primeira versão promovida, e a v0.6.0 veio pelo PR #160 (sem release publicada no GitHub); o frontend publicado tem os cabeçalhos de segurança do SEC-02. Produção não está configurada; a VPS com o `docker-compose.yml` (Caddy + PostgreSQL próprio, `docs/RUNBOOK_PILOT.md`) é a frente seguinte. Verifique a situação atual antes de qualquer ação operacional.
 
 ```
 FEATURE_FREEZE = ACTIVE
