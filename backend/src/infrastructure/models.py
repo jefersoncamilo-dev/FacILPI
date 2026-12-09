@@ -182,7 +182,7 @@ class QuartoLeito(Base):
         ),
         CheckConstraint("capacidade = 1", name="ck_quartos_leitos_capacidade_1"),
         CheckConstraint(
-            "situacao IN ('livre','reservado','bloqueado','manutencao','inativo')",
+            "situacao IN ('livre','reservado','bloqueado','manutencao','higienizacao','inativo')",
             name="ck_quartos_leitos_situacao",
         ),
         Index(

@@ -44,6 +44,7 @@ from ..infrastructure import models as m
 from ..infrastructure.database import get_db
 from . import escalas, schemas as s
 from .audit import add_audit
+from .fase5a2d import capacidade_e_leitos_ativos
 from .rotina import _has_admin_vigente, _has_execucao_vigente, _utc, garantir_horizonte, local_do_leito
 from .saida_residente import SITUACOES_SAIDA
 from .security import RESOURCE_NOT_FOUND, SecurityContext, allowed_permission_keys, require_permission
@@ -86,6 +87,7 @@ NATUREZA = {
     "pais_parado": "pendencia",
     "pais_vencido": "pendencia",
     "residente_sem_leito": "pendencia",
+    "leitos_acima_capacidade": "pendencia",
     "acesso_nao_utilizado": "pendencia",
 }
 
@@ -339,6 +341,20 @@ def _leitos(ativos, com_leito, c: _Coletor):
                   referencia=residente_id, residente_id=residente_id)
 
 
+async def _capacidade(db, ilpi, c: _Coletor):
+    """#361 (D8): leitos nao inativos acima da capacidade licenciada. Avisa, nao bloqueia.
+
+    Institucional (sem residente): id estavel por ILPI, some quando a conta volta
+    a caber (resolvido pela fonte). Capacidade nula nao gera alerta.
+    """
+    capacidade, ativos = await capacidade_e_leitos_ativos(db, ilpi)
+    if capacidade is not None and ativos > capacidade:
+        c.add("leitos_acima_capacidade", "ocupacao_equipe", "atencao", "Leitos ativos acima da capacidade licenciada",
+              referencia=ilpi,
+              detalhe=f"{_plural(ativos, 'leito ativo', 'leitos ativos')} para capacidade licenciada de "
+                      f"{_plural(capacidade, 'residente', 'residentes')}.")
+
+
 async def _ausencias(db, ilpi, agora, c: _Coletor):
     limite = agora - timedelta(days=DIAS_AUSENCIA_PROLONGADA)
     ausencias = (await db.scalars(select(m.Ausencia).where(
@@ -452,6 +468,9 @@ async def projetar(db: AsyncSession, context: SecurityContext) -> _Projecao:
     if "quartos_leitos:ler" in chaves and ativos is not None:
         _leitos(ativos, set(leitos), c)
         c.avaliou("residente_sem_leito")
+    if "quartos_leitos:ler" in chaves:
+        await _capacidade(db, ilpi, c)
+        c.avaliou("leitos_acima_capacidade")
     if "ausencias:ler" in chaves:
         await _ausencias(db, ilpi, agora, c)
         c.avaliou("ausencia_prolongada")
@@ -485,6 +504,7 @@ ORIGEM_DA_REGRA = {
     "intercorrencia_grave_aberta": {"intercorrencias:ler"},
     "intercorrencia_aberta_prolongada": {"intercorrencias:ler"},
     "residente_sem_leito": {"quartos_leitos:ler", "residentes:ler"},
+    "leitos_acima_capacidade": {"quartos_leitos:ler"},
     "ausencia_prolongada": {"ausencias:ler"},
     "acesso_nao_utilizado": {"funcionarios:ler"},
 }

@@ -27,7 +27,7 @@ from .security import SecurityContext, allowed_permission_keys, require_ilpi_con
 dashboard_router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
 ADMISSAO_ENCERRADA = ("concluida", "cancelada", "desistencia")
-LEITO_INDISPONIVEL = ("reservado", "bloqueado", "manutencao")
+LEITO_INDISPONIVEL = ("reservado", "bloqueado", "manutencao", "higienizacao")
 
 
 async def _contar(db: AsyncSession, model, *condicoes) -> int:

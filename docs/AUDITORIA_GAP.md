@@ -46,8 +46,8 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | Referência | No FacILPI | Status | O que falta |
 |---|---|---|---|
 | Hierarquia unidade → ala → quarto → leito | `areas_operacionais`, `area_leitos`, `quartos_leitos` | ⚠️ | Unidade e quarto são texto em `quartos_leitos`. |
-| Status do leito | CHECK `livre/reservado/bloqueado/manutencao/inativo`; ocupado = `residente_atual_id` | ⚠️ | Faltam `higienizacao` e `isolamento`. |
-| Capacidade licenciada | `instituicoes.capacidade`, `licenca_sanitaria`, `validade_licenca` | ✅ | Falta alerta quando leitos ativos passam do licenciado. |
+| Status do leito | CHECK `livre/reservado/bloqueado/manutencao/higienizacao/inativo` (045, #361); ocupado = `residente_atual_id` | ⚠️ | `higienizacao` entrou na #361. Falta `isolamento`, que exige modelo próprio (D9 da Sprint 3). |
+| Capacidade licenciada | `instituicoes.capacidade`, `licenca_sanitaria`, `validade_licenca` | ✅ | Alerta `leitos_acima_capacidade` e aviso na tela quando os leitos ativos passam do licenciado (#361). |
 | Dimensionamento parametrizável | — | ❌ | Sem regra de proporção por grau e turno. |
 | Alerta ou bloqueio de escala insuficiente | — | ❌ | Recomendado alertar; bloquear é decisão de produto. |
 | Registro de classe | Campos em `funcionarios`, texto livre | ⚠️ | Sem validação de formato nem exigência por profissão. |
@@ -129,7 +129,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | 0 | Integridade e trilha LGPD | Concluída e homologada (039–041 no Neon em 04/12/2026): #337 (cadastro + 039); #339 PR A (estorno de avaliação e sinal vital, 040) e PR B (estorno de intercorrência, 041, e auditoria de leitura do prontuário); #342 (versão correta registrada pela tela no próprio estorno, testes dos leitores e health que acusa schema atrasado). |
 | 1 | Segurança medicamentosa | Concluída e homologada (042 e 043 no Neon em 05/12/2026): #344 (alergias estruturadas, 042); #345 (alerta de alergia e duplicidade na prescrição, 043); #349 e #351 (ajustes). |
 | 2 | Escalas com escore automático | Concluída: #354 (backend: catálogo, cálculo e 044) e #355 (tela por escala). Pendente: #356 ([PLAN] Katz → grau, depende do RT). |
-| 3 | Dimensionamento RDC 502 e leitos | Não iniciada |
+| 3 | Dimensionamento RDC 502 e leitos | Em andamento: #361 (higienização e alerta de capacidade, 045); #362 (backend do dimensionamento) e #363 (tela) abertas. Exceção ao FEATURE_FREEZE dada pelo responsável em 09/12/2026, só para essas três Issues. |
 | 4 | Urgência, eventos adversos e indicadores | Não iniciada |
 | 5 🔒 | Alertas clínicos configuráveis | Depende de decisão |
 | 6 | Rotina estruturada e balanço hídrico | Não iniciada |

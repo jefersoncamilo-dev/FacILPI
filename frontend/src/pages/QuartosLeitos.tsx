@@ -5,7 +5,7 @@ import { ArrowRightLeft, BedDouble, DoorOpen, History, Loader2, LogOut, Plus, Us
 import { api, formatDate, formatDateTime, mensagemDeErro } from '../services/api'
 import {
   ausenciasApi, estadoDoLeito, leitosApi, nomeDoLeito, ROTULO_AUSENCIA, ROTULO_SITUACAO_LEITO, SITUACOES_EDITAVEIS,
-  type Ausencia, type EstadoLeito, type Leito, type MovimentacaoLeito, type SituacaoLeito, type TipoAusencia,
+  type Ausencia, type CapacidadeLeitos, type EstadoLeito, type Leito, type MovimentacaoLeito, type SituacaoLeito, type TipoAusencia,
 } from '../services/leitos'
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
 import { Button } from '../components/ui/button'
@@ -30,6 +30,7 @@ export function QuartosLeitos() {
   const [leitos, setLeitos] = useState<Leito[] | null>(null)
   const [erro, setErro] = useState<'proibido' | string | null>(null)
   const [ausencias, setAusencias] = useState<Ausencia[] | null>(null)
+  const [capacidade, setCapacidade] = useState<CapacidadeLeitos | null>(null)
   const [residentes, setResidentes] = useState<ResidenteRef[]>([])
   const [aba, setAba] = useState<Aba>('leitos')
   const [filtro, setFiltro] = useState<FiltroLeito>('todos')
@@ -46,6 +47,8 @@ export function QuartosLeitos() {
       setLeitos(null)
       setErro(e?.response?.status === 403 ? 'proibido' : mensagemDeErro(e, 'Não foi possível carregar os leitos.'))
     }
+    // Aviso de capacidade (#361) é complementar: se falhar, a tela segue sem ele.
+    leitosApi.capacidade().then(setCapacidade).catch(() => setCapacidade(null))
     if (pode('ausencias:ler')) {
       ausenciasApi.listar().then(setAusencias).catch(() => setAusencias(null))
     }
@@ -110,6 +113,13 @@ export function QuartosLeitos() {
       </div>
 
       {aviso && <Alert variant={aviso.tipo}>{aviso.texto}</Alert>}
+
+      {capacidade?.acima && (
+        <Alert variant="warning" title="Leitos ativos acima da capacidade licenciada">
+          {capacidade.leitos_ativos} leitos ativos para uma capacidade licenciada de {capacidade.capacidade} residentes.
+          Confira os leitos ou a capacidade em Configurações.
+        </Alert>
+      )}
 
       {leitos === null ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4" aria-label="Carregando leitos">

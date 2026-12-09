@@ -39,6 +39,8 @@ PASSAGEM_CONFLITO = "PASSAGEM_CONFLITO"
 HORAS_JANELA_SEM_PLANTAO = 12
 # Cuidados e doses entram como ATIVIDADE (item a item, com horario); o alerta agregado repetiria.
 REGRAS_COBERTAS_POR_ATIVIDADE = {"cuidados_sem_registro", "doses_sem_registro"}
+# #361: pendencia administrativa da ILPI, nao do turno; fica na central, fora da passagem.
+REGRAS_FORA_DA_PASSAGEM = {"leitos_acima_capacidade"}
 Categoria = Literal["assistencial", "comportamento", "familia_visitas", "estrutura_materiais", "outro"]
 Origem = Literal["alerta", "intercorrencia", "atividade", "ausencia", "observacao"]
 AUSENCIA = {"hospitalizacao": "Hospitalização", "saida_temporaria": "Saída temporária"}
@@ -214,7 +216,8 @@ async def montar_previa(db: AsyncSession, context: SecurityContext, areas: list[
     ausencias_com_alerta: set[str] = set()
     proj_itens = (await projetar(db, context)).itens if "alertas:ler" in chaves else []
     for a in proj_itens:
-        if a["regra"] in REGRAS_COBERTAS_POR_ATIVIDADE or not no_escopo(a["residente_id"]):
+        if (a["regra"] in REGRAS_COBERTAS_POR_ATIVIDADE or a["regra"] in REGRAS_FORA_DA_PASSAGEM
+                or not no_escopo(a["residente_id"])):
             continue
         itens.append({"origem": "alerta", "alerta_id": a["id"], "regra": a["regra"], "referencia_id": a["referencia_id"],
                       "residente_id": a["residente_id"], "gravidade": a["gravidade"], "natureza": a["natureza"],

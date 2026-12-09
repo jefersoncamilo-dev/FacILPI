@@ -42,10 +42,13 @@ const AUSENCIAS = [
 ]
 const TUDO = ['quartos_leitos:ler', 'quartos_leitos:criar', 'quartos_leitos:atualizar', 'quartos_leitos:inativar', 'ausencias:ler', 'ausencias:criar', 'ausencias:atualizar', 'residentes:ler']
 
-function responde({ leitos = LEITOS as unknown, ausencias = AUSENCIAS as unknown }: { leitos?: unknown; ausencias?: unknown } = {}) {
+const CAPACIDADE_OK = { capacidade: 10, leitos_ativos: 3, acima: false }
+
+function responde({ leitos = LEITOS as unknown, ausencias = AUSENCIAS as unknown, capacidade = CAPACIDADE_OK as unknown }: { leitos?: unknown; ausencias?: unknown; capacidade?: unknown } = {}) {
   mockGet.mockImplementation((url: string) => {
     const de = (x: unknown) => (x instanceof Error || (x as any)?.response ? Promise.reject(x) : Promise.resolve({ data: x } as any))
     if (url === '/quartos_leitos/') return de(leitos)
+    if (url === '/quartos_leitos/capacidade') return de(capacidade)
     if (url === '/ausencias/') return de(ausencias)
     if (url === '/residentes/') return de(RESIDENTES)
     if (url === '/ocupacao_historico/') return de([])
@@ -96,6 +99,28 @@ describe('Quartos e leitos — visão', () => {
     renderTela()
     expect(await screen.findByText('Não foi possível carregar os leitos')).toBeTruthy()
     expect(screen.queryByText('Nenhum leito cadastrado')).toBeNull()
+  })
+
+  it('avisa quando os leitos ativos passam da capacidade licenciada, sem bloquear (#361)', async () => {
+    responde({ capacidade: { capacidade: 2, leitos_ativos: 3, acima: true } })
+    const acima = renderTela()
+    const aviso = await screen.findByText('Leitos ativos acima da capacidade licenciada')
+    expect(aviso.closest('[role="status"]')?.textContent).toContain('3 leitos ativos para uma capacidade licenciada de 2 residentes.')
+    expect(screen.getByRole('button', { name: /Novo leito/ })).toBeTruthy()
+    acima.unmount()
+
+    responde()
+    renderTela()
+    await screen.findByRole('region', { name: 'Quarto 101' })
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith('/quartos_leitos/capacidade'))
+    expect(screen.queryByText('Leitos ativos acima da capacidade licenciada')).toBeNull()
+  })
+
+  it('falha na consulta de capacidade não derruba a tela', async () => {
+    responde({ capacidade: new Error('rede') })
+    renderTela()
+    expect(await screen.findByRole('region', { name: 'Quarto 101' })).toBeTruthy()
+    expect(screen.queryByText('Leitos ativos acima da capacidade licenciada')).toBeNull()
   })
 })
 
@@ -148,6 +173,21 @@ describe('Quartos e leitos — ações por estado', () => {
     const dialog = within(await screen.findByRole('dialog'))
     await waitFor(() => expect(dialog.queryByLabelText('Alocar residente')).toBeNull())
     expect(dialog.queryByRole('button', { name: 'Inativar leito' })).toBeNull()
+  })
+
+  it('leito vazio vai para higienização e aparece como indisponível (#361)', async () => {
+    const user = userEvent.setup()
+    mockPut.mockResolvedValueOnce({ data: {} } as any)
+    responde({ leitos: [...LEITOS.slice(0, 3), leito({ id: 'l5', quarto: '103', leito: 'A', situacao: 'higienizacao' })] })
+    renderTela()
+    const quarto103 = within(await screen.findByRole('region', { name: 'Quarto 103' }))
+    expect(quarto103.getByText('Em higienização')).toBeTruthy()
+    const resumo = within(screen.getByRole('region', { name: 'Resumo da ocupação' }))
+    expect(resumo.getByText('Indisponíveis').nextElementSibling?.textContent).toBe('2')
+
+    await user.click((await screen.findByRole('region', { name: 'Quarto 101' })).querySelectorAll('button')[1] as HTMLElement)
+    await user.selectOptions(within(await screen.findByRole('dialog')).getByLabelText('Situação do leito vazio'), 'higienizacao')
+    expect(mockPut).toHaveBeenCalledWith('/quartos_leitos/l2', { situacao: 'higienizacao' })
   })
 
   it('409 do backend é mostrado com a mensagem dele', async () => {
