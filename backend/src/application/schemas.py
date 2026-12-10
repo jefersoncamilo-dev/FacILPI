@@ -445,6 +445,9 @@ class PerfilPermissoesResponse(BaseModel):
     permissoes: list[PermissaoDoPerfil]
     # Só é seguro editar pelo PUT local quando todas as permissões são editáveis.
     editavel: bool
+    # #367: perfil padrão (clone de template) e perfil do sistema (Gestor/Administrador, não editável).
+    perfil_padrao: bool = False
+    perfil_sistema: bool = False
 
 class ResetPasswordResponse(BaseModel):
     senha_temporaria: str

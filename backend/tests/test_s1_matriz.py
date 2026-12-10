@@ -338,7 +338,9 @@ def test_04_escalation_bloqueada(s1_db):
                      # 035: agenda e PIA.
                      "agenda:ler", "pia:ler",
                      # 042 (#344): o cuidador le alergias.
-                     "alergias:ler"})
+                     "alergias:ler",
+                     # 047 (#367, R3): grau de dependencia e registro de sinais vitais.
+                     "grau_dependencia:ler", "sinais_vitais:criar"})
         await db.commit()
         hc = _headers(chefe, ilpi_id=ilpi.id)
         r = await client.post("/api/matriz/atribuicoes",

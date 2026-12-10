@@ -38,14 +38,17 @@ def test_devolve_exatamente_as_permissoes_do_perfil(ux01_db):
     asyncio.run(_with_client(ux01_db, op))
 
 
-def test_permissao_clinica_marca_perfil_como_nao_editavel_localmente(ux01_db):
+def test_permissao_nao_concedivel_marca_perfil_como_nao_editavel_localmente(ux01_db):
+    # #367 (D3): modulo assistencial passou a ser editavel; o que o PUT local
+    # recusa (e por isso apagaria) agora e so o nao concedivel em escopo ILPI.
     async def op(client, db):
-        user, ilpi, perfil = await _ilpi_user(db, permissions=ADMIN | {"residentes:ler"})
+        user, ilpi, perfil = await _ilpi_user(db, permissions=ADMIN | {"residentes:ler", "tarefas:ler"})
         r = await client.get(f"/api/perfis/{perfil.id}/permissoes", headers=_headers(user, scope="ilpi", ilpi_id=ilpi.id))
         assert r.status_code == 200, r.text
         body = r.json()
         por_chave = {item["chave"]: item for item in body["permissoes"]}
-        assert por_chave["residentes:ler"]["editavel"] is False
+        assert por_chave["tarefas:ler"]["editavel"] is False
+        assert por_chave["residentes:ler"]["editavel"] is True
         assert por_chave["perfis:ler"]["editavel"] is True
         assert body["editavel"] is False
     asyncio.run(_with_client(ux01_db, op))
@@ -76,7 +79,8 @@ def test_leitura_reflete_o_put(ux01_db):
     async def op(client, db):
         user, ilpi, perfil = await _ilpi_user(db, permissions=ADMIN)
         h = _headers(user, scope="ilpi", ilpi_id=ilpi.id)
-        nova = sorted(ADMIN | {"usuarios:ler"})
+        # #367: anti-escalada — quem edita so concede o que possui; retirar e livre.
+        nova = sorted(ADMIN - {"funcionarios:ler"})
         r = await client.put(f"/api/perfis/{perfil.id}/permissoes", json={"permissoes": nova}, headers=h)
         assert r.status_code == 200, r.text
         r = await client.get(f"/api/perfis/{perfil.id}/permissoes", headers=h)
