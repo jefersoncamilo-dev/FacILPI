@@ -217,6 +217,16 @@ Exceção ao FEATURE_FREEZE pedida pelo responsável em 22/11/2026, só para as 
 - **Mudança:** portais liberados em #271 ficam desligados após a 037 até a equipe ligar.
 - **Pendente (decisão):** resumo escrito pela equipe, pressão "na meta" (exige meta clínica, ver #286), água, sono/humor/dor, agendar visita e mensagens.
 
+## 25. Sprint 3 da auditoria — Dimensionamento RDC 502 e leitos (em andamento)
+
+Exceção ao FEATURE_FREEZE dada pelo responsável em 09/12/2026, só para as Issues #361, #362 e #363, com as decisões D1–D10 do PLAN READ_ONLY. `PILOT_GO` e `REAL_DATA` não mudam.
+
+- **#361:** leito em `higienizacao` (migration 045) e alerta/aviso de leitos ativos acima da capacidade licenciada. Avisa, não bloqueia.
+- **#362:** regra de dimensionamento por ILPI, versionada e gravada só pelo RT, sem valores da RDC no código; categoria assistencial do funcionário; cálculo necessário × escalado por turno; alerta `escala_insuficiente`; chaves `dimensionamento:ler/gerenciar`.
+- **#363:** tela do dimensionamento na Escala e categoria no cadastro do funcionário.
+- **Pré-requisito da homologação com valores reais:** o RT valida proporções, categorias, unidade de contagem e arredondamento contra o texto vigente da RDC 502.
+- **Fora:** `isolamento`, hierarquia unidade → ala → quarto → leito, bloqueio da escala, alerta de validade da licença.
+
 ## Backlog Técnico (Auditoria)
 
 > Resultado da auditoria técnica de 02/12/2026 sobre `main` (`e0ae165`). Complementa as seções funcionais acima; não altera prioridades de produto. Cada item vira Issue antes de ser executado (fluxo do `AGENTS.md`).

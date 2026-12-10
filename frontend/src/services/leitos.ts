@@ -8,18 +8,26 @@ import { api } from './api'
  * leito — o que acontece com o leito durante uma hospitalização é decisão
  * funcional ainda pendente, e a tela só mostra o fato.
  */
-export type SituacaoLeito = 'livre' | 'reservado' | 'bloqueado' | 'manutencao' | 'inativo'
+export type SituacaoLeito = 'livre' | 'reservado' | 'bloqueado' | 'manutencao' | 'higienizacao' | 'inativo'
 
 export const ROTULO_SITUACAO_LEITO: Record<SituacaoLeito, string> = {
   livre: 'Livre',
   reservado: 'Reservado',
   bloqueado: 'Bloqueado',
   manutencao: 'Em manutenção',
+  higienizacao: 'Em higienização',
   inativo: 'Inativo',
 }
 
 /** Situações que um leito VAZIO pode assumir por edição (inativar tem ação própria). */
-export const SITUACOES_EDITAVEIS: SituacaoLeito[] = ['livre', 'reservado', 'bloqueado', 'manutencao']
+export const SITUACOES_EDITAVEIS: SituacaoLeito[] = ['livre', 'reservado', 'bloqueado', 'manutencao', 'higienizacao']
+
+/** #361: capacidade licenciada da ILPI (pode faltar) × leitos não inativos. Só avisa. */
+export interface CapacidadeLeitos {
+  capacidade: number | null
+  leitos_ativos: number
+  acima: boolean
+}
 
 export interface Leito {
   id: string
@@ -76,6 +84,7 @@ export interface MovimentacaoLeito {
 
 export const leitosApi = {
   listar: () => api.get<Leito[]>('/quartos_leitos/', { params: { limit: 500 } }).then(r => r.data),
+  capacidade: () => api.get<CapacidadeLeitos>('/quartos_leitos/capacidade').then(r => r.data),
   criar: (dados: { unidade?: string; quarto: string; leito: string; acessibilidade?: string }) =>
     api.post<Leito>('/quartos_leitos/', dados).then(r => r.data),
   alterarSituacao: (id: string, situacao: SituacaoLeito) =>

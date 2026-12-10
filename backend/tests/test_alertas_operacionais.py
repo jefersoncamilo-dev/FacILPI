@@ -49,6 +49,7 @@ ORIGEM = {
     "intercorrencia_grave_aberta": {"intercorrencias:ler"},
     "intercorrencia_aberta_prolongada": {"intercorrencias:ler"},
     "residente_sem_leito": {"quartos_leitos:ler", "residentes:ler"},
+    "leitos_acima_capacidade": {"quartos_leitos:ler"},
     "ausencia_prolongada": {"ausencias:ler"},
     "acesso_nao_utilizado": {"funcionarios:ler"},
 }
@@ -107,6 +108,10 @@ async def _cenario(client, db):
     assert leito.status_code == 201, leito.text
     r = await client.post(f"/api/quartos_leitos/{leito.json()['id']}/alocar", headers=h, json={"residente_id": hilda.id})
     assert r.status_code == 200, r.text
+    # #361: 2 leitos nao inativos para capacidade licenciada de 1 (leitos_acima_capacidade).
+    db.add(m.QuartoLeito(id=_new_id(), instituicao_id=ilpi.id, unidade="Ala B", quarto="12", leito="B", situacao="livre"))
+    await db.execute(update(m.Instituicao).where(m.Instituicao.id == ilpi.id).values(capacidade=1))
+    await db.commit()
 
     velho = m.User(id=_new_id(), nome="Tiago Sintetico", email=f"tiago-{_new_id()}@example.com",
                    password_hash="fixture-password-hash", ativo=True, exige_troca_senha=True,

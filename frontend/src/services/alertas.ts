@@ -159,6 +159,8 @@ export function destinoDoAlerta(a: Alerta): Destino {
       return { to: '/quartos', rotulo: 'Quartos e Leitos', acao: 'Alocar leito' }
     case 'ausencia_prolongada':
       return { to: '/quartos', rotulo: 'Quartos e Leitos', acao: 'Ver ausência' }
+    case 'leitos_acima_capacidade':
+      return { to: '/quartos', rotulo: 'Quartos e Leitos', acao: 'Conferir leitos' }
     case 'acesso_nao_utilizado':
       return { to: '/equipe', rotulo: 'Equipe', acao: 'Ver equipe' }
     default:

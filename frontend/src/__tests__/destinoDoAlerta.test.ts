@@ -29,6 +29,7 @@ describe('destinoDoAlerta', () => {
     ['intercorrencia_aberta_prolongada', '/intercorrencias?residente=res-1&id=ref-1', 'Ver intercorrência'],
     ['residente_sem_leito', '/quartos', 'Alocar leito'],
     ['ausencia_prolongada', '/quartos', 'Ver ausência'],
+    ['leitos_acima_capacidade', '/quartos', 'Conferir leitos'],
     ['acesso_nao_utilizado', '/equipe', 'Ver equipe'],
     ['regra_desconhecida', '/residentes/res-1', 'Abrir prontuário'],
   ])('%s → %s', (regra, to, acao) => {

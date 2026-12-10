@@ -11,7 +11,7 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel
-from sqlalchemy import select, and_
+from sqlalchemy import func, select, and_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,6 +35,25 @@ def _now_utc() -> datetime:
 # ===== QuartoLeito Router =====
 
 quartos_leitos_router = APIRouter(prefix="/quartos_leitos", tags=["quartos_leitos"])
+
+
+async def capacidade_e_leitos_ativos(db: AsyncSession, ilpi_id: str) -> tuple[Optional[int], int]:
+    """#361 (D8): capacidade licenciada da ILPI e leitos nao inativos (mesma conta do dashboard)."""
+    instituicao = await db.get(m.Instituicao, ilpi_id)
+    ativos = (await db.execute(select(func.count()).select_from(m.QuartoLeito).where(
+        m.QuartoLeito.instituicao_id == ilpi_id, m.QuartoLeito.situacao != "inativo"))).scalar_one()
+    return (instituicao.capacidade if instituicao else None), ativos
+
+
+@quartos_leitos_router.get("/capacidade", response_model=s.CapacidadeLeitosResponse)
+async def capacidade_leitos(
+    db: AsyncSession = Depends(get_db),
+    context: SecurityContext = Depends(require_permission("quartos_leitos:ler")),
+):
+    """Capacidade licenciada x leitos ativos, para o aviso da tela. Avisa, nao bloqueia."""
+    capacidade, ativos = await capacidade_e_leitos_ativos(db, context.ilpi_id)
+    return {"capacidade": capacidade, "leitos_ativos": ativos,
+            "acima": capacidade is not None and ativos > capacidade}
 
 
 @quartos_leitos_router.get("/", response_model=list[s.QuartoLeitoResponse])

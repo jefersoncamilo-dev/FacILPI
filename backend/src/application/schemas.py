@@ -1215,6 +1215,10 @@ class DocumentoValidar(BaseModel):
 
 
 # ---- QuartoLeito (F5A-2D) ----
+# #361: higienizacao = livre e indisponivel (alocar exige `livre`). Mesma lista do CHECK (045).
+SITUACOES_LEITO = frozenset({"livre", "reservado", "bloqueado", "manutencao", "higienizacao", "inativo"})
+
+
 class QuartoLeitoCreate(BaseModel):
     unidade: Optional[str] = None
     quarto: str = Field(..., min_length=1, max_length=50)
@@ -1225,7 +1229,7 @@ class QuartoLeitoCreate(BaseModel):
     @field_validator("situacao")
     @classmethod
     def validate_situacao(cls, v):
-        allowed = {"livre", "reservado", "bloqueado", "manutencao", "inativo"}
+        allowed = SITUACOES_LEITO
         if v not in allowed:
             raise ValueError(f"situacao deve ser uma de: {sorted(allowed)}")
         return v
@@ -1242,10 +1246,17 @@ class QuartoLeitoUpdate(BaseModel):
     def validate_situacao(cls, v):
         if v is None:
             return v
-        allowed = {"livre", "reservado", "bloqueado", "manutencao", "inativo"}
+        allowed = SITUACOES_LEITO
         if v not in allowed:
             raise ValueError(f"situacao deve ser uma de: {sorted(allowed)}")
         return v
+
+class CapacidadeLeitosResponse(BaseModel):
+    # #361: capacidade licenciada (instituicoes.capacidade, pode ser nula) x leitos nao inativos.
+    capacidade: Optional[int] = None
+    leitos_ativos: int
+    acima: bool
+
 
 class QuartoLeitoResponse(BaseModel):
     id: str
