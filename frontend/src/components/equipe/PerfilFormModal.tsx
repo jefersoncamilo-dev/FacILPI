@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Modal } from '../Modal'
-import { Alert } from '../ui/feedback'
+import { Alert, Badge } from '../ui/feedback'
 import { equipeApi } from '../../services/equipe'
 import type { Perfil, PerfilAdminCreate, PerfilPermissoes, Permissao } from '../../types/equipe'
-import { rotuloAcao, rotuloModulo } from '../../lib/rotulos'
+import { rotuloModulo } from '../../lib/rotulos'
+import { agruparPorArea, chaveDoNome, ehClinica, moduloDaChave, nomeDoPerfil, type GrupoArea, type GrupoModulo } from '../../lib/catalogoPermissoes'
 
 interface PerfilFormModalProps {
   open: boolean
@@ -22,6 +23,10 @@ interface PerfilFormModalProps {
  * marcado" e o PUT, que substitui a lista inteira, concedia o que a pessoa não
  * desmarcou. Agora: perfil novo começa vazio; perfil existente parte do que o
  * backend diz que ele tem, e sem essa leitura não há edição.
+ *
+ * #368 (D6): as permissões aparecem por área do menu e por módulo, com nome e
+ * descrição em português e sem a chave técnica. Conceder permissão clínica
+ * pede confirmação. O perfil do sistema (Gestor/Administrador) só se lê.
  */
 type Atuais =
   | { status: 'novo' }
@@ -30,26 +35,23 @@ type Atuais =
   | { status: 'ok'; dados: PerfilPermissoes }
 
 export function PerfilFormModal({ open, onClose, perfil, permissoes, onSubmitPerfil, onSubmitPermissoes, somenteLeitura = false }: PerfilFormModalProps) {
-  const [form, setForm] = useState<{ nome: string; chave: string; descricao: string }>(() => {
-    if (perfil) return { nome: perfil.nome, chave: perfil.chave, descricao: perfil.descricao || '' }
-    return { nome: '', chave: '', descricao: '' }
-  })
+  const [form, setForm] = useState<{ nome: string; descricao: string }>(() => ({ nome: perfil?.nome ?? '', descricao: perfil?.descricao ?? '' }))
   const [selectedPermissoes, setSelectedPermissoes] = useState<Set<string>>(() => new Set())
   const [atuais, setAtuais] = useState<Atuais>({ status: 'novo' })
-  const [isEditingPermissoes, setIsEditingPermissoes] = useState(false)
   const [msg, setMsg] = useState('')
   const [saving, setSaving] = useState(false)
   const [createdPerfil, setCreatedPerfil] = useState<Perfil | null>(perfil || null)
+  const [confirmandoClinicas, setConfirmandoClinicas] = useState(false)
 
   // O componente permanece montado com o modal fechado; sincroniza os
   // dados exibidos a cada abertura (novo perfil x gerenciar perfil distinto).
   useEffect(() => {
     if (!open) return
-    setForm(perfil ? { nome: perfil.nome, chave: perfil.chave, descricao: perfil.descricao || '' } : { nome: '', chave: '', descricao: '' })
+    setForm({ nome: perfil?.nome ?? '', descricao: perfil?.descricao ?? '' })
     setSelectedPermissoes(new Set())
     setMsg('')
     setCreatedPerfil(perfil || null)
-    setIsEditingPermissoes(false)
+    setConfirmandoClinicas(false)
     if (!perfil) { setAtuais({ status: 'novo' }); return }
     let vigente = true
     setAtuais({ status: 'carregando' })
@@ -63,23 +65,20 @@ export function PerfilFormModal({ open, onClose, perfil, permissoes, onSubmitPer
     return () => { vigente = false }
   }, [open, perfil])
 
-  const permissoesAgrupadas = permissoes
-    .filter(p => !p.chave.includes('*'))
-    .reduce<Record<string, Permissao[]>>((acc, p) => {
-      if (!acc[p.modulo]) acc[p.modulo] = []
-      acc[p.modulo].push(p)
-      return acc
-    }, {})
+  const areas = useMemo(() => agruparPorArea(permissoes.filter(p => !p.chave.includes('*'))), [permissoes])
+  const porChave = useMemo(() => new Map(permissoes.map(p => [p.chave, p])), [permissoes])
 
   const originais = atuais.status === 'ok' ? new Set(atuais.dados.permissoes.map(p => p.chave)) : new Set<string>()
   const adicionadas = [...selectedPermissoes].filter(c => !originais.has(c))
   const removidas = [...originais].filter(c => !selectedPermissoes.has(c))
+  const clinicasNovas = adicionadas.filter(c => ehClinica({ chave: c }))
   // Perfil novo: edita a partir do vazio. Existente: só com a leitura em mãos,
-  // com permissão para atribuir e sem permissão fora do catálogo local (que o
-  // PUT apagaria).
+  // com permissão para atribuir, fora do perfil do sistema e sem permissão fora
+  // do catálogo local (que o PUT apagaria).
   const podeEditar = atuais.status === 'novo' || (atuais.status === 'ok' && atuais.dados.editavel && !somenteLeitura)
 
   function togglePermissao(chave: string) {
+    setConfirmandoClinicas(false)
     setSelectedPermissoes(prev => {
       const next = new Set(prev)
       if (next.has(chave)) next.delete(chave)
@@ -88,23 +87,39 @@ export function PerfilFormModal({ open, onClose, perfil, permissoes, onSubmitPer
     })
   }
 
+  function marcarModulo(grupo: GrupoModulo, marcar: boolean) {
+    setConfirmandoClinicas(false)
+    setSelectedPermissoes(prev => {
+      const next = new Set(prev)
+      for (const item of grupo.itens) {
+        if (marcar) next.add(item.chave)
+        else next.delete(item.chave)
+      }
+      return next
+    })
+  }
+
   function handleClose() {
-    setForm(perfil ? { nome: perfil.nome, chave: perfil.chave, descricao: perfil.descricao || '' } : { nome: '', chave: '', descricao: '' })
+    setForm({ nome: perfil?.nome ?? '', descricao: perfil?.descricao ?? '' })
     setSelectedPermissoes(new Set())
     setMsg('')
     setCreatedPerfil(perfil || null)
-    setIsEditingPermissoes(false)
+    setConfirmandoClinicas(false)
     onClose()
   }
 
   async function handleCreatePerfil(e: React.FormEvent) {
     e.preventDefault()
     setMsg('')
+    const chave = chaveDoNome(form.nome)
+    if (chave.length < 2) {
+      setMsg('Use ao menos duas letras ou números no nome do perfil.')
+      return
+    }
     setSaving(true)
     try {
-      const created = await onSubmitPerfil(form)
+      const created = await onSubmitPerfil({ nome: form.nome.trim(), chave, descricao: form.descricao })
       setCreatedPerfil(created)
-      setIsEditingPermissoes(true)
     } catch (e: any) {
       const detail = e.response?.data?.detail
       setMsg(typeof detail === 'string' ? detail : detail?.message || 'Erro ao criar perfil')
@@ -115,6 +130,10 @@ export function PerfilFormModal({ open, onClose, perfil, permissoes, onSubmitPer
 
   async function handleSavePermissoes() {
     if (!createdPerfil || !podeEditar) return
+    if (clinicasNovas.length > 0 && !confirmandoClinicas) {
+      setConfirmandoClinicas(true)
+      return
+    }
     setMsg('')
     setSaving(true)
     try {
@@ -123,36 +142,31 @@ export function PerfilFormModal({ open, onClose, perfil, permissoes, onSubmitPer
     } catch (e: any) {
       const detail = e.response?.data?.detail
       setMsg(typeof detail === 'string' ? detail : detail?.message || 'Erro ao salvar permissões')
+      setConfirmandoClinicas(false)
     } finally {
       setSaving(false)
     }
   }
 
   const semMudanca = atuais.status === 'ok' && adicionadas.length === 0 && removidas.length === 0
+  const sistema = atuais.status === 'ok' && atuais.dados.perfil_sistema === true
+  const titulo = !perfil ? 'Novo perfil' : podeEditar ? 'Editar perfil' : 'Permissões do perfil'
 
   return (
-    <Modal open={open} onClose={handleClose} title={perfil ? (podeEditar ? 'Editar perfil' : 'Permissões do perfil') : 'Novo perfil'}>
-      {!isEditingPermissoes && !createdPerfil ? (
+    <Modal open={open} onClose={handleClose} title={titulo}>
+      {!createdPerfil ? (
         <form onSubmit={handleCreatePerfil} className="space-y-4">
           <div>
-            <label className="text-xs text-textMuted font-medium">Nome do perfil *</label>
-            <input className="input mt-1" value={form.nome} onChange={e => setForm({ ...form, nome: e.target.value })} required minLength={2} maxLength={100} placeholder="Ex: Enfermeiro Chefe" />
+            <label htmlFor="perfil-nome" className="text-xs text-textMuted font-medium">Nome do perfil *</label>
+            <input id="perfil-nome" className="input mt-1" value={form.nome} onChange={e => setForm({ ...form, nome: e.target.value })} required minLength={2} maxLength={100} placeholder="Ex: Enfermeiro Chefe" />
+            <p className="text-xs text-textMuted mt-1">É o nome que a equipe vai ver ao receber este perfil.</p>
           </div>
           <div>
-            <label className="text-xs text-textMuted font-medium">Chave identificadora *</label>
-            <input className="input mt-1" value={form.chave} onChange={e => setForm({ ...form, chave: e.target.value })} required minLength={2} maxLength={100} placeholder="Ex: enfermeiro_chefe" />
-            <p className="text-xs text-textMuted mt-1">Identificador único do perfil nesta ILPI</p>
-          </div>
-          <div>
-            <label className="text-xs text-textMuted font-medium">Descrição</label>
-            <textarea className="input mt-1 min-h-[80px] resize-y" value={form.descricao} onChange={e => setForm({ ...form, descricao: e.target.value })} placeholder="Descreva as responsabilidades deste perfil..." />
+            <label htmlFor="perfil-descricao" className="text-xs text-textMuted font-medium">Descrição</label>
+            <textarea id="perfil-descricao" className="input mt-1 min-h-[80px] resize-y" value={form.descricao} onChange={e => setForm({ ...form, descricao: e.target.value })} placeholder="Descreva as responsabilidades deste perfil..." />
           </div>
 
-          <div className="p-3 rounded-xl bg-info-soft border border-info/20">
-            <p className="text-xs text-primary">
-              <strong>Nota:</strong> O perfil <code>platform_superuser</code> não pode ser criado por administradores ILPI. Apenas perfis com escopo institucional são permitidos.
-            </p>
-          </div>
+          <p className="text-xs text-textMuted">Depois de criar, você escolhe o que o perfil pode ver e fazer em cada módulo.</p>
 
           {msg && <div className="text-sm text-danger bg-critico-soft border border-critico/30 p-3 rounded-xl">{msg}</div>}
 
@@ -166,13 +180,16 @@ export function PerfilFormModal({ open, onClose, perfil, permissoes, onSubmitPer
       ) : (
         <div className="space-y-4">
           <div className="p-3 rounded-xl bg-muted border border-border">
-            <p className="text-xs text-textMuted">Perfil:</p>
-            <p className="text-sm font-semibold text-textMain">{createdPerfil?.nome}</p>
-            <p className="text-xs text-textMuted">Chave: {createdPerfil?.chave}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-semibold text-textMain">{nomeDoPerfil(createdPerfil)}</p>
+              {sistema && <Badge variant="brand">Perfil do sistema</Badge>}
+              {!sistema && atuais.status === 'ok' && atuais.dados.perfil_padrao && <Badge>Perfil padrão</Badge>}
+            </div>
+            {createdPerfil.descricao && <p className="text-xs text-textMuted mt-1">{createdPerfil.descricao}</p>}
           </div>
 
           <div>
-            <h4 className="text-sm font-semibold text-textMain mb-2">Permissões do perfil</h4>
+            <h4 className="text-sm font-semibold text-textMain mb-2">O que este perfil pode ver e fazer</h4>
 
             {atuais.status === 'carregando' && <p className="text-sm text-textMuted" role="status">Carregando as permissões atuais…</p>}
             {atuais.status === 'erro' && (
@@ -182,9 +199,14 @@ export function PerfilFormModal({ open, onClose, perfil, permissoes, onSubmitPer
             )}
             {atuais.status === 'ok' && !podeEditar && (
               <div className="space-y-3">
-                {!atuais.dados.editavel && (
+                {sistema && (
+                  <Alert variant="info" title="Gestor / Administrador da ILPI">
+                    Este perfil tem acesso a tudo o que está disponível no sistema e não é editado aqui, para a instituição nunca ficar sem quem a administre.
+                  </Alert>
+                )}
+                {!sistema && !atuais.dados.editavel && (
                   <Alert variant="warning" title="Edição indisponível nesta tela">
-                    Este perfil tem permissões de módulos que não são geridos aqui ({[...new Set(atuais.dados.permissoes.filter(p => !p.editavel).map(p => rotuloModulo(p.modulo)))].join(', ')}). Salvar por esta tela as removeria.
+                    Este perfil tem permissões de módulos que não são geridos aqui ({[...new Set(atuais.dados.permissoes.filter(p => !p.editavel).map(p => rotuloModulo(moduloDaChave(p.chave))))].join(', ')}). Salvar por esta tela as removeria.
                   </Alert>
                 )}
                 <ListaSomenteLeitura dados={atuais.dados} />
@@ -194,37 +216,12 @@ export function PerfilFormModal({ open, onClose, perfil, permissoes, onSubmitPer
             {podeEditar && (
               <>
                 <p className="text-xs text-textMuted mb-3">
-                  {atuais.status === 'ok' ? 'Marcadas: o que este perfil pode fazer hoje. ' : 'Selecione as permissões que este perfil poderá utilizar. '}
-                  Apenas permissões compatíveis com escopo institucional estão disponíveis.
+                  {atuais.status === 'ok' ? 'Marcadas: o que este perfil pode fazer hoje. ' : 'Marque o que este perfil poderá ver e fazer. '}
+                  As permissões com o selo <strong>Clínica</strong> registram atos assistenciais e pedem confirmação.
                 </p>
-                <div className="space-y-3 max-h-[50vh] overflow-auto pr-1">
-                  {Object.entries(permissoesAgrupadas).map(([modulo, lista]) => (
-                    <div key={modulo} className="border border-border rounded-xl overflow-hidden">
-                      <div className="px-3 py-2 bg-muted border-b border-border">
-                        <span className="text-xs font-semibold text-textMain">{rotuloModulo(modulo)}</span>
-                      </div>
-                      <div className="p-2 space-y-1">
-                        {lista.map(p => (
-                          <label
-                            key={p.chave}
-                            className="flex items-center gap-2 p-2 rounded-lg hover:bg-muted cursor-pointer min-h-[44px]"
-                          >
-                            <input
-                              type="checkbox"
-                              checked={selectedPermissoes.has(p.chave)}
-                              onChange={() => togglePermissao(p.chave)}
-                              className="w-4 h-4 rounded border-input text-primary focus:ring-primary"
-                            />
-                            <div className="min-w-0">
-                              <span className="text-sm text-textMain">{rotuloAcao(p.acao)}</span>
-                              {p.descricao && (
-                                <span className="text-xs text-textMuted ml-2">— {p.descricao}</span>
-                              )}
-                            </div>
-                          </label>
-                        ))}
-                      </div>
-                    </div>
+                <div className="space-y-5 max-h-[55vh] overflow-auto pr-1">
+                  {areas.map(area => (
+                    <AreaEditavel key={area.id} area={area} selecionadas={selectedPermissoes} onToggle={togglePermissao} onModulo={marcarModulo} />
                   ))}
                 </div>
               </>
@@ -239,13 +236,28 @@ export function PerfilFormModal({ open, onClose, perfil, permissoes, onSubmitPer
             </p>
           )}
 
+          {confirmandoClinicas && (
+            <Alert variant="warning" title="Confirme as permissões clínicas">
+              <p>Você está concedendo a este perfil atos assistenciais:</p>
+              <ul className="mt-1 list-disc pl-5">
+                {clinicasNovas.map(chave => {
+                  const item = porChave.get(chave)
+                  return <li key={chave}>{rotuloModulo(moduloDaChave(chave))}: {item?.descricao || item?.acao}</li>
+                })}
+              </ul>
+              <p className="mt-1">Conceda só a quem exerce essa função na rotina da ILPI.</p>
+            </Alert>
+          )}
+
           {msg && <div className="text-sm text-danger bg-critico-soft border border-critico/30 p-3 rounded-xl">{msg}</div>}
 
           <div className="flex gap-3">
-            <button type="button" onClick={handleClose} className="btn-secondary flex-1">{podeEditar ? 'Cancelar' : 'Fechar'}</button>
+            <button type="button" onClick={confirmandoClinicas ? () => setConfirmandoClinicas(false) : handleClose} className="btn-secondary flex-1">
+              {confirmandoClinicas ? 'Voltar' : podeEditar ? 'Cancelar' : 'Fechar'}
+            </button>
             {podeEditar && (
               <button onClick={handleSavePermissoes} className="btn-primary flex-1" disabled={saving || semMudanca}>
-                {saving ? 'Salvando...' : 'Salvar permissões'}
+                {saving ? 'Salvando...' : confirmandoClinicas ? 'Confirmar e salvar' : 'Salvar permissões'}
               </button>
             )}
           </div>
@@ -255,25 +267,85 @@ export function PerfilFormModal({ open, onClose, perfil, permissoes, onSubmitPer
   )
 }
 
-/** O que o perfil pode fazer, agrupado por módulo, sem controles de edição. */
+function AreaEditavel({ area, selecionadas, onToggle, onModulo }: {
+  area: GrupoArea
+  selecionadas: Set<string>
+  onToggle: (chave: string) => void
+  onModulo: (grupo: GrupoModulo, marcar: boolean) => void
+}) {
+  return (
+    <section aria-labelledby={`area-${area.id}`} className="space-y-2">
+      <div>
+        <h5 id={`area-${area.id}`} className="text-sm font-semibold text-textMain">{area.label}</h5>
+        <p className="text-xs text-textMuted">{area.descricao}</p>
+      </div>
+      {area.modulos.map(grupo => {
+        const marcadas = grupo.itens.filter(i => selecionadas.has(i.chave)).length
+        const todas = marcadas === grupo.itens.length
+        return (
+          <div key={grupo.modulo} className="border border-border rounded-xl overflow-hidden">
+            <div className="flex items-center justify-between gap-2 px-3 py-2 bg-muted border-b border-border">
+              <span className="text-xs font-semibold text-textMain">{grupo.label}</span>
+              <span className="flex items-center gap-2">
+                <span className="text-xs text-textMuted">{marcadas} de {grupo.itens.length}</span>
+                {grupo.itens.length > 1 && (
+                  <button type="button" onClick={() => onModulo(grupo, !todas)}
+                    className="text-xs text-primary underline-offset-2 hover:underline min-h-[32px] px-1"
+                    aria-label={`${todas ? 'Limpar' : 'Marcar tudo'} em ${grupo.label}`}>
+                    {todas ? 'Limpar' : 'Marcar tudo'}
+                  </button>
+                )}
+              </span>
+            </div>
+            <div className="p-2 space-y-1">
+              {grupo.itens.map(p => (
+                <label key={p.chave} className="flex items-start gap-2 p-2 rounded-lg hover:bg-muted cursor-pointer min-h-[44px]">
+                  <input
+                    type="checkbox"
+                    checked={selecionadas.has(p.chave)}
+                    onChange={() => onToggle(p.chave)}
+                    className="mt-0.5 w-4 h-4 shrink-0 rounded border-input text-primary focus:ring-primary"
+                  />
+                  <span className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-sm text-textMain">{p.label}</span>
+                      {p.clinica && <Badge variant="warning">Clínica</Badge>}
+                    </span>
+                    {p.descricao && <span className="block text-xs text-textMuted">{p.descricao}</span>}
+                  </span>
+                </label>
+              ))}
+            </div>
+          </div>
+        )
+      })}
+    </section>
+  )
+}
+
+/** O que o perfil pode fazer, por área e módulo, sem controles de edição. */
 export function ListaSomenteLeitura({ dados }: { dados: PerfilPermissoes }) {
   if (dados.permissoes.length === 0) return <p className="text-sm text-textMuted">Este perfil ainda não tem nenhuma permissão.</p>
-  const grupos = dados.permissoes.reduce<Record<string, PerfilPermissoes['permissoes']>>((acc, p) => {
-    (acc[p.modulo] ||= []).push(p)
-    return acc
-  }, {})
+  const areas = agruparPorArea(dados.permissoes)
   return (
-    <dl className="space-y-2">
-      {Object.entries(grupos).map(([modulo, itens]) => (
-        <div key={modulo} className="rounded-lg border border-border px-3 py-2">
-          <dt className="text-xs font-semibold text-textMain">{rotuloModulo(modulo)}</dt>
-          <dd className="mt-1 flex flex-wrap gap-1.5">
-            {itens.map(p => (
-              <span key={p.chave} title={p.descricao || undefined} className="rounded-full bg-muted px-2 py-1 text-xs text-textMain">{rotuloAcao(p.acao)}</span>
+    <div className="space-y-3">
+      {areas.map(area => (
+        <section key={area.id} aria-label={area.label} className="space-y-2">
+          <h5 className="text-xs font-semibold uppercase tracking-wide text-textMuted">{area.label}</h5>
+          <dl className="space-y-2">
+            {area.modulos.map(grupo => (
+              <div key={grupo.modulo} className="rounded-lg border border-border px-3 py-2">
+                <dt className="text-xs font-semibold text-textMain">{grupo.label}</dt>
+                <dd className="mt-1 flex flex-wrap gap-1.5">
+                  {grupo.itens.map(p => (
+                    <span key={p.chave} title={p.descricao || undefined} className="rounded-full bg-muted px-2 py-1 text-xs text-textMain">{p.label}</span>
+                  ))}
+                </dd>
+              </div>
             ))}
-          </dd>
-        </div>
+          </dl>
+        </section>
       ))}
-    </dl>
+    </div>
   )
 }

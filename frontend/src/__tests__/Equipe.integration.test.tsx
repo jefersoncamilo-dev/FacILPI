@@ -307,7 +307,8 @@ describe('Equipe page — profissão regulamentada e perfis', () => {
     await screen.findByText('Ana Souza')
 
     await user.click(screen.getByRole('button', { name: 'Perfis' }))
-    expect(await screen.findByText('Administrador')).toBeInTheDocument()
+    // #368 (R1): o perfil do sistema aparece como Gestor / Administrador da ILPI.
+    expect(await screen.findByText('Gestor / Administrador da ILPI')).toBeInTheDocument()
     expect(await screen.findByText('Enfermeiro Plantão')).toBeInTheDocument()
     // nenhum card de perfil global selecionável (o nome só aparece no texto informativo)
     expect(screen.queryByText('Super')).toBeNull()

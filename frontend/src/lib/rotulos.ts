@@ -37,14 +37,20 @@ export function rotuloSituacaoEvento(valor?: string | null): string {
 }
 
 const MODULO: Record<string, string> = {
-  admissoes: 'Admissões', administracoes: 'Administração de medicamentos', alertas: 'Alertas', auditoria: 'Auditoria',
-  ausencias: 'Ausências', avaliacoes: 'Avaliações', configuracoes: 'Configurações', documentos: 'Documentos', escala: 'Escala',
-  execucoes: 'Execução de cuidados', familiares: 'Familiares', funcionarios: 'Funcionários',
-  grau_dependencia: 'Grau de dependência', ilpis: 'Instituições', intercorrencias: 'Intercorrências',
-  medicamentos: 'Medicamentos', ocorrencias: 'Ocorrências de cuidado', perfis: 'Perfis', permissoes: 'Permissões',
-  planos_cuidados: 'Plano de cuidados', plantao: 'Plantão', prescricoes: 'Prescrições', programacoes: 'Programações de cuidado',
-  quartos_leitos: 'Quartos e leitos', residentes: 'Residentes', sinais_vitais: 'Sinais vitais', tarefas: 'Tarefas',
-  usuarios: 'Usuários',
+  admissoes: 'Admissões', administracoes: 'Administração de medicamentos', agenda: 'Agenda', alergias: 'Alergias',
+  alertas: 'Central de Alertas', auditoria: 'Auditoria', ausencias: 'Ausências e hospitalizações',
+  avaliacoes: 'Avaliações e escalas', configuracoes: 'Configurações', dimensionamento: 'Dimensionamento da equipe',
+  documentos: 'Documentos', doses_previstas: 'Doses previstas', escala: 'Escala', estoque: 'Estoque',
+  execucoes: 'Execução de cuidados', familiares: 'Familiares', financeiro: 'Mensalidades', funcionarios: 'Funcionários',
+  grau_dependencia: 'Grau de dependência', ilpis: 'Dados da instituição', intercorrencias: 'Intercorrências',
+  medicamentos: 'Cadastro de medicamentos', ocorrencias: 'Cuidados previstos', passagem_plantao: 'Passagem de plantão',
+  perfis: 'Perfis', permissoes: 'Permissões', pia: 'PIA', planos_cuidados: 'Plano de cuidados',
+  plantao: 'Meu Plantão e rotina', portal_familia: 'Portal da família', prescricoes: 'Prescrições',
+  programacoes: 'Cuidados programados', quartos_leitos: 'Quartos e leitos', residentes: 'Residentes',
+  sinais_vitais: 'Sinais vitais', tarefas: 'Tarefas', usuarios: 'Usuários',
+  'multidisciplinar.enfermagem': 'Enfermagem (atendimentos)', 'multidisciplinar.fisioterapia': 'Fisioterapia',
+  'multidisciplinar.nutricao': 'Nutrição', 'multidisciplinar.psicologia': 'Psicologia',
+  'multidisciplinar.servico_social': 'Serviço Social',
 }
 
 const ACAO: Record<string, string> = {
@@ -53,6 +59,8 @@ const ACAO: Record<string, string> = {
   validar: 'Validar', ativar: 'Ativar', suspender: 'Suspender', avancar: 'Avançar', concluir: 'Concluir',
   reabrir: 'Reabrir', atribuir_perfil: 'Atribuir perfil', atribuir_permissao: 'Atribuir permissões',
   redefinir_senha: 'Redefinir senha', vincular_usuario: 'Vincular usuário', gerenciar: 'Gerenciar', registrar: 'Registrar',
+  assumir: 'Assumir', movimentar: 'Movimentar', publicar: 'Publicar', confirmar_alerta: 'Confirmar alerta',
+  registrar_saida: 'Registrar saída', estornar_saida: 'Estornar saída',
 }
 
 const semSublinhado = (valor: string) => valor.replace(/_/g, ' ')
