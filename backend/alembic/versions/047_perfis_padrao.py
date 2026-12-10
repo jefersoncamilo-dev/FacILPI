@@ -183,6 +183,87 @@ def _dialeto(bind) -> str:
         raise RuntimeError("047 suporta somente SQLite e PostgreSQL")
     return bind.dialect.name
 
+# Descricoes da 046, restauradas no downgrade: migrations antigas conferem o
+# registro original ao reverter (ex.: 022 recusa permissao "adulterada").
+DESCRICOES_046 = {
+    'administracoes:corrigir': 'Estornar e corrigir administracao na ILPI atual.',
+    'administracoes:criar': 'Registrar administracao na ILPI atual.',
+    'administracoes:ler': 'Consultar administracoes da ILPI atual.',
+    'admissoes:atualizar': 'Admissoes: atualizar na ILPI da sessao; atribuicao explicita S.1.',
+    'admissoes:avancar': 'Admissoes: avancar na ILPI da sessao; atribuicao explicita S.1.',
+    'admissoes:cancelar': 'Admissoes: cancelar na ILPI da sessao; atribuicao explicita S.1.',
+    'admissoes:concluir': 'Admissoes: concluir na ILPI da sessao; atribuicao explicita S.1.',
+    'admissoes:criar': 'Admissoes: criar na ILPI da sessao; atribuicao explicita S.1.',
+    'admissoes:ler': 'Admissoes: ler na ILPI da sessao; atribuicao explicita S.1.',
+    'admissoes:reabrir': 'Admissoes: reabrir na ILPI da sessao; atribuicao explicita S.1.',
+    'agenda:gerenciar': 'Gerenciar em agenda na ILPI atual.',
+    'agenda:ler': 'Ler em agenda na ILPI atual.',
+    'alertas:assumir': 'Assumir, iniciar atendimento e liberar alertas da ILPI atual (a resolucao vem da fonte).',
+    'alertas:ler': 'Ver os alertas derivados da ILPI atual (projecao somente leitura).',
+    'dimensionamento:gerenciar': 'Gravar nova versao da regra de dimensionamento da ILPI atual.',
+    'dimensionamento:ler': 'Ver o dimensionamento da equipe por turno na ILPI atual.',
+    'doses_previstas:ler': 'Consultar doses previstas da ILPI atual.',
+    'escala:gerenciar': 'Gerir areas operacionais, leitos das areas, turnos e responsabilidades da ILPI atual.',
+    'escala:ler': 'Ver areas operacionais, turnos, plantoes e quem responde por cada area na ILPI atual.',
+    'estoque:ler': 'Ler em estoque na ILPI atual.',
+    'estoque:movimentar': 'Movimentar em estoque na ILPI atual.',
+    'execucoes:corrigir': 'Estornar execucao de cuidado na ILPI atual.',
+    'execucoes:criar': 'Registrar execucao de cuidado na ILPI atual.',
+    'execucoes:ler': 'Consultar execucoes de cuidado da ILPI atual.',
+    'financeiro:gerenciar': 'Gerenciar em financeiro na ILPI atual.',
+    'financeiro:ler': 'Ler em financeiro na ILPI atual.',
+    'intercorrencias:atualizar': 'Corrigir intercorrencia aberta ou encerra-la explicitamente na ILPI atual.',
+    'intercorrencias:corrigir': 'Estornar e substituir intercorrencia na ILPI atual.',
+    'intercorrencias:criar': 'Criar intercorrencia na ILPI atual.',
+    'intercorrencias:ler': 'Consultar intercorrencias da ILPI atual.',
+    'medicamentos:atualizar': 'Atualizar medicamento da ILPI atual.',
+    'medicamentos:criar': 'Criar medicamento na ILPI atual.',
+    'medicamentos:ler': 'Consultar medicamentos da ILPI atual.',
+    'multidisciplinar.enfermagem:ler': 'Ler em multidisciplinar.enfermagem na ILPI atual.',
+    'multidisciplinar.enfermagem:registrar': 'Registrar em multidisciplinar.enfermagem na ILPI atual.',
+    'multidisciplinar.fisioterapia:ler': 'Ler em multidisciplinar.fisioterapia na ILPI atual.',
+    'multidisciplinar.fisioterapia:registrar': 'Registrar em multidisciplinar.fisioterapia na ILPI atual.',
+    'multidisciplinar.nutricao:ler': 'Ler em multidisciplinar.nutricao na ILPI atual.',
+    'multidisciplinar.nutricao:registrar': 'Registrar em multidisciplinar.nutricao na ILPI atual.',
+    'multidisciplinar.psicologia:ler': 'Ler em multidisciplinar.psicologia na ILPI atual.',
+    'multidisciplinar.psicologia:registrar': 'Registrar em multidisciplinar.psicologia na ILPI atual.',
+    'multidisciplinar.servico_social:ler': 'Ler em multidisciplinar.servico_social na ILPI atual.',
+    'multidisciplinar.servico_social:registrar': 'Registrar em multidisciplinar.servico_social na ILPI atual.',
+    'ocorrencias:cancelar': 'Cancelar ocorrencia futura sem execucao na ILPI atual.',
+    'ocorrencias:ler': 'Consultar ocorrencias de cuidado da ILPI atual.',
+    'passagem_plantao:ler': 'Ver passagens de plantao da ILPI atual (itens filtrados pela leitura de origem).',
+    'passagem_plantao:registrar': 'Entregar e receber passagens de plantao na ILPI atual.',
+    'pia:ler': 'Ler em pia na ILPI atual.',
+    'pia:registrar': 'Registrar em pia na ILPI atual.',
+    'planos_cuidados:aprovar': 'Aprovar e ativar vigencia do PAIS na ILPI atual.',
+    'planos_cuidados:atualizar': 'Atualizar rascunho do PAIS e gerar nova versao na ILPI atual.',
+    'planos_cuidados:criar': 'Criar plano de cuidados/PAIS na ILPI atual.',
+    'planos_cuidados:encerrar': 'Encerrar PAIS vigente na ILPI atual.',
+    'planos_cuidados:ler': 'Consultar planos de cuidados/PAIS da ILPI atual.',
+    'planos_cuidados:revisar': 'Registrar revisao tecnica do PAIS na ILPI atual.',
+    'plantao:ler': 'Consultar projecao Meu Plantao da ILPI atual.',
+    'plantao:registrar': 'Iniciar e encerrar o proprio plantao na ILPI atual.',
+    'portal_familia:ler': 'Ver o portal do proprio residente vinculado.',
+    'portal_familia:publicar': 'Liberar o portal e publicar recados para a familia.',
+    'prescricoes:atualizar': 'Transicionar prescricao da ILPI atual.',
+    'prescricoes:confirmar_alerta': 'Confirmar, com justificativa, alerta de alergia ou duplicidade ao ativar prescricao.',
+    'prescricoes:criar': 'Criar versao de prescricao na ILPI atual.',
+    'prescricoes:ler': 'Consultar prescricoes da ILPI atual.',
+    'programacoes:atualizar': 'Atualizar ou reconciliar programacao ativa na ILPI atual.',
+    'programacoes:criar': 'Criar programacao de cuidado na ILPI atual.',
+    'programacoes:inativar': 'Cancelar programacao ativa na ILPI atual.',
+    'programacoes:ler': 'Consultar programacoes de cuidado da ILPI atual.',
+    'residentes:estornar_saida': 'Estornar saida registrada por engano, preservando o registro original.',
+    'residentes:registrar_saida': 'Registrar a saida do residente (obito, transferencia, desligamento, retorno a familia).',
+    'sinais_vitais:corrigir': 'Estornar e substituir sinal vital na ILPI atual.',
+    'sinais_vitais:criar': 'Registrar sinais vitais de residente da ILPI atual.',
+    'sinais_vitais:ler': 'Consultar sinais vitais de residentes da ILPI atual.',
+    'tarefas:atualizar': 'Atualizar e transitar a situaÃ§Ã£o da tarefa com justificativa quando exigida.',
+    'tarefas:criar': 'Criar tarefa vinculada a residente da ILPI atual.',
+    'tarefas:inativar': 'Cancelar ou inativar tarefa preservando o histÃ³rico.',
+    'tarefas:ler': 'Consultar tarefas da ILPI atual.',
+}
+
 
 def _permissao_ids(bind) -> dict[str, str]:
     return dict(bind.execute(sa.text("SELECT chave, id FROM permissoes")).all())
@@ -261,3 +342,5 @@ def downgrade() -> None:
             bind.execute(sa.text(
                 "DELETE FROM perfil_permissoes WHERE permissao_id = :m "
                 "AND perfil_id IN (SELECT id FROM perfis WHERE chave = :c)"), {"m": ids[chave], "c": perfil_chave})
+    for chave, descricao in DESCRICOES_046.items():
+        bind.execute(sa.text("UPDATE permissoes SET descricao = :d WHERE chave = :c"), {"d": descricao, "c": chave})
