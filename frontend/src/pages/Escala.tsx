@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useSearchParams } from 'react-router'
 import { MapPin, Plus, RefreshCw, UserRound } from 'lucide-react'
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
 import { api, formatDateTime, mensagemDeErro } from '../services/api'
@@ -10,8 +11,9 @@ import { Button } from '../components/ui/button'
 import { Alert, Skeleton } from '../components/ui/feedback'
 import { EmptyState, ErrorState } from '../components/ui/states'
 import { cn } from '../lib/utils'
+import { Dimensionamento } from '../components/dimensionamento/Dimensionamento'
 
-type Aba = 'agora' | 'dia' | 'areas' | 'turnos'
+type Aba = 'agora' | 'dia' | 'dimensionamento' | 'areas' | 'turnos'
 type Carga<T> = { status: 'carregando' } | { status: 'ok'; dados: T } | { status: 'erro'; mensagem: string }
 
 interface LeitoOpcao { id: string; unidade: string | null; quarto: string; leito: string }
@@ -39,10 +41,16 @@ function useCarga<T>(buscar: () => Promise<T>) {
 export function Escala() {
   const { pode } = usePermissoesOuPadrao()
   const gerenciar = pode('escala:gerenciar')
-  const [aba, setAba] = useState<Aba>('agora')
+  // #363: o alerta escala_insuficiente abre direto em ?aba=dimensionamento.
+  const [params] = useSearchParams()
+  const [aba, setAba] = useState<Aba>(params.get('aba') === 'dimensionamento' ? 'dimensionamento' : 'agora')
+  // Sem a chave (ou enquanto as permissoes carregam), cai em "Agora".
+  const abaAtual: Aba = aba === 'dimensionamento' && !pode('dimensionamento:ler') ? 'agora' : aba
   const abas: { id: Aba; rotulo: string }[] = [
     { id: 'agora', rotulo: 'Agora' },
     { id: 'dia', rotulo: 'Dia' },
+    // #363: só com dimensionamento:ler (o backend recusa sem a chave).
+    ...(pode('dimensionamento:ler') ? [{ id: 'dimensionamento' as Aba, rotulo: 'Dimensionamento' }] : []),
     { id: 'areas', rotulo: 'Áreas' },
     { id: 'turnos', rotulo: 'Turnos' },
   ]
@@ -51,26 +59,33 @@ export function Escala() {
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="font-display text-titulo-tela text-brand-ink">Escala</h1>
-        <p className="text-sm text-muted-foreground">Quem responde por cada área agora, a escala do dia (previsto × efetivo), as áreas e os turnos.</p>
+        <p className="text-sm text-muted-foreground">Quem responde por cada área agora, a escala do dia (previsto × efetivo), o dimensionamento, as áreas e os turnos.</p>
       </div>
-      <div role="tablist" aria-label="Escala" className="flex gap-1 rounded-lg bg-muted p-1">
+      <div role="tablist" aria-label="Escala" className="flex flex-wrap gap-1 rounded-lg bg-muted p-1">
         {abas.map(x => (
           <button
             key={x.id}
             role="tab"
-            aria-selected={aba === x.id}
+            aria-selected={abaAtual === x.id}
             onClick={() => setAba(x.id)}
             className={cn('min-h-[44px] flex-1 rounded-md px-3 text-sm font-medium sm:flex-none',
-              aba === x.id ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')}
+              abaAtual === x.id ? 'bg-card text-foreground shadow-xs' : 'text-muted-foreground hover:text-foreground')}
           >
             {x.rotulo}
           </button>
         ))}
       </div>
-      {aba === 'agora' && <Agora gerenciar={gerenciar} />}
-      {aba === 'dia' && <Dia gerenciar={gerenciar} podeEquipe={pode('funcionarios:ler')} />}
-      {aba === 'areas' && <Areas gerenciar={gerenciar} podeLeitos={pode('quartos_leitos:ler')} />}
-      {aba === 'turnos' && <Turnos gerenciar={gerenciar} />}
+      {abaAtual === 'agora' && <Agora gerenciar={gerenciar} />}
+      {abaAtual === 'dia' && <Dia gerenciar={gerenciar} podeEquipe={pode('funcionarios:ler')} />}
+      {abaAtual === 'dimensionamento' && (
+        <Dimensionamento
+          gerenciar={pode('dimensionamento:gerenciar')}
+          podeVerCategorias={pode('funcionarios:ler')}
+          podeEditarCategorias={pode('funcionarios:atualizar')}
+        />
+      )}
+      {abaAtual === 'areas' && <Areas gerenciar={gerenciar} podeLeitos={pode('quartos_leitos:ler')} />}
+      {abaAtual === 'turnos' && <Turnos gerenciar={gerenciar} />}
     </div>
   )
 }

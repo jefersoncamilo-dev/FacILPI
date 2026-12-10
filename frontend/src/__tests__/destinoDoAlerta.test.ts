@@ -30,6 +30,7 @@ describe('destinoDoAlerta', () => {
     ['residente_sem_leito', '/quartos', 'Alocar leito'],
     ['ausencia_prolongada', '/quartos', 'Ver ausência'],
     ['leitos_acima_capacidade', '/quartos', 'Conferir leitos'],
+    ['escala_insuficiente', '/escala?aba=dimensionamento', 'Ver dimensionamento'],
     ['acesso_nao_utilizado', '/equipe', 'Ver equipe'],
     ['regra_desconhecida', '/residentes/res-1', 'Abrir prontuário'],
   ])('%s → %s', (regra, to, acao) => {
