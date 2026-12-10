@@ -170,6 +170,22 @@ describe('Dimensionamento (#363)', () => {
     await waitFor(() => expect(mockPut).toHaveBeenCalledWith('/dimensionamento/categorias/f2', { categoria: 'enfermeiro' }))
   })
 
+  it('?aba=dimensionamento (destino do alerta) abre direto na aba', async () => {
+    comPermissoes(['dimensionamento:ler'])
+    responder(BASE)
+    render(<MemoryRouter initialEntries={['/escala?aba=dimensionamento']}><PermissoesProvider><Escala /></PermissoesProvider></MemoryRouter>)
+    expect(await screen.findByRole('region', { name: 'Turno Noturno' })).toBeTruthy()
+    expect(screen.getByRole('tab', { name: 'Dimensionamento' }).getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('?aba=dimensionamento sem a chave cai em Agora', async () => {
+    comPermissoes(['escala:ler'])
+    responder(BASE)
+    render(<MemoryRouter initialEntries={['/escala?aba=dimensionamento']}><PermissoesProvider><Escala /></PermissoesProvider></MemoryRouter>)
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Agora' }).getAttribute('aria-selected')).toBe('true'))
+    expect(mockGet).not.toHaveBeenCalledWith('/escala/dimensionamento', expect.anything())
+  })
+
   it('categoria: sem funcionarios:atualizar não há seletor', async () => {
     comPermissoes(['dimensionamento:ler', 'funcionarios:ler'])
     responder(BASE)

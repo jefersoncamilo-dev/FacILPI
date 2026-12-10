@@ -161,6 +161,8 @@ export function destinoDoAlerta(a: Alerta): Destino {
       return { to: '/quartos', rotulo: 'Quartos e Leitos', acao: 'Ver ausência' }
     case 'leitos_acima_capacidade':
       return { to: '/quartos', rotulo: 'Quartos e Leitos', acao: 'Conferir leitos' }
+    case 'escala_insuficiente':
+      return { to: '/escala?aba=dimensionamento', rotulo: 'Escala', acao: 'Ver dimensionamento' }
     case 'acesso_nao_utilizado':
       return { to: '/equipe', rotulo: 'Equipe', acao: 'Ver equipe' }
     default:
