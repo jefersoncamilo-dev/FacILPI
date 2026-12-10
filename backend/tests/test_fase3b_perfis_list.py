@@ -365,6 +365,9 @@ def test_fase3b_perfis_list_backend(perfis_db, monkeypatch):
         # +1 permissao e +3 vinculos: a 043 (#345, D4) cria prescricoes:confirmar_alerta (enfermagem, medico, RT).
         # +2 permissoes e +4 vinculos: a 046 (#362, D10) cria dimensionamento:ler (enfermagem, RT, ilpi_admin)
         # e dimensionamento:gerenciar (RT).
-        assert counts == {"permissoes": 132, "template_perfis": 12, "template_permissoes": 291}
+        # +122 vinculos: a 047 (#367, R2/R3) completa o ilpi_admin (+46) e acrescenta permissoes
+        # por funcao (+76: administrativo 19, cuidador 2, enfermagem 8, medico 7, RT 13,
+        # fisioterapeuta 6, nutricionista 7, psicologo 5, assistente social 9). Sem permissao nova.
+        assert counts == {"permissoes": 132, "template_perfis": 12, "template_permissoes": 413}
 
     asyncio.run(_with_client(perfis_db, monkeypatch, scenario))

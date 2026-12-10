@@ -21,7 +21,8 @@ from ..infrastructure import models as m
 from ..infrastructure.database import get_db
 from . import schemas as s
 from .audit import add_audit
-from .security import ILPI_SCOPE, RESOURCE_NOT_FOUND, SecurityContext, require_ilpi_context, require_permission
+from .security import (ILPI_SCOPE, RESOURCE_NOT_FOUND, SecurityContext, administra_a_ilpi, require_ilpi_context,
+                       require_permission)
 
 
 matriz_router = APIRouter(prefix="/matriz", tags=["matriz"], dependencies=[Depends(require_ilpi_context)])
@@ -53,6 +54,17 @@ async def _template_keys(db, template):
         m.PerfilPermissao, m.PerfilPermissao.permissao_id == m.Permissao.id).where(
             m.PerfilPermissao.perfil_id == template.id))).scalars().all()
     return set(rows)
+
+
+async def _clone_local(db, chave, ilpi_id):
+    return (await db.execute(select(m.Perfil).where(
+        m.Perfil.chave == chave, m.Perfil.ilpi_id == ilpi_id))).scalar_one_or_none()
+
+
+async def _chaves_efetivas(db, template, ilpi_id):
+    """#367: o que a pessoa recebe e o clone da ILPI (editavel); sem clone, o template."""
+    clone = await _clone_local(db, template.chave, ilpi_id)
+    return clone, await _template_keys(db, clone or template)
 
 
 async def _ensure_clone(db, template, context, request):
@@ -97,11 +109,10 @@ async def listar_institucionais(db: AsyncSession = Depends(get_db),
         template = await _template(db, chave)
         if template is None:
             continue
-        clone = (await db.execute(select(m.Perfil).where(
-            m.Perfil.chave == chave, m.Perfil.ilpi_id == context.ilpi_id))).scalar_one_or_none()
+        clone, chaves = await _chaves_efetivas(db, template, context.ilpi_id)
         result.append({"chave": chave, "nome": template.nome, "descricao": template.descricao,
                        "clone_id": clone.id if clone else None,
-                       "permissoes": sorted(await _template_keys(db, template))})
+                       "permissoes": sorted(chaves)})
     return result
 
 
@@ -115,10 +126,9 @@ async def atribuir_institucional(payload: s.MatrizAtribuir, request: Request,
     # Anti-escalation: só conceda o que possui. Exceção nomeada: ilpi_admin
     # mantém gestão de usuários/vínculos/perfis (§5: perfil administrativo
     # institucional); demais perfis obedecem ao subconjunto estrito.
-    faltantes = await _template_keys(db, template) - set(context.permission_keys)
-    administracao_institucional = (
-        context.perfil.chave == "ilpi_admin" and context.perfil.ilpi_id == context.ilpi_id)
-    if faltantes and not administracao_institucional:
+    _, chaves = await _chaves_efetivas(db, template, context.ilpi_id)
+    faltantes = chaves - set(context.permission_keys)
+    if faltantes and not administra_a_ilpi(context):
         _deny("PERMISSAO_ESCALATION", status.HTTP_403_FORBIDDEN,
               "Atribuidor não possui todas as permissões do perfil")
     target = await _target_no_tenant(db, payload.usuario_id, context)

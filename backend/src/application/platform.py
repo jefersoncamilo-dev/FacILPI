@@ -38,6 +38,7 @@ from .fase3a import (
     _activation_admin_exists,
     _assign_profile_to_user,
     _clone_ilpi_admin_profile,
+    provisionar_perfis_padrao,
     _http_error,
     _new_id,
     _normalise_email,
@@ -113,6 +114,7 @@ async def criar_instituicao_plataforma(
     try:
         db.add(obj)
         await db.flush()
+        await provisionar_perfis_padrao(db, obj.id, request, context.user.id)
         add_audit(
             db,
             acao="ilpi.criada",

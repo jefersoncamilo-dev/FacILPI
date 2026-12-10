@@ -284,10 +284,12 @@ def test_019_alcanca_clone_local_preexistente(c4_db):
             "WHERE pp.perfil_id = :p"
         ), {"p": perfil_id})).all()}
         # Em head a 023 (#117), a 024 (#120), a 026 (#123) e a 042 (#344, alergias:ler)
-        # tambem alcancam o clone preexistente.
+        # tambem alcancam o clone preexistente; a 047 (#367, R3) acrescenta grau_dependencia:ler
+        # e sinais_vitais:criar ao cuidador.
         assert chaves == CUIDADOR_KEYS | {"alertas:ler", "escala:ler", "plantao:registrar", "alertas:assumir",
                                           "passagem_plantao:ler", "passagem_plantao:registrar",
-                                          "agenda:ler", "pia:ler", "alergias:ler"}
+                                          "agenda:ler", "pia:ler", "alergias:ler",
+                                          "grau_dependencia:ler", "sinais_vitais:criar"}
     asyncio.run(_with_client(c4_db, conferir))
 
 

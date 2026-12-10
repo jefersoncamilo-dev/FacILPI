@@ -40,10 +40,11 @@ def test_m10_templates_clones_e_downgrade(tmp_path):
         for chave in ("enfermagem", "responsavel_tecnico"):
             assert D1 <= _chaves(con, _template(con, chave))
             assert D1 <= _chaves(con, clones[chave])
-        # D1: cuidador e ilpi_admin nao cadastram; medico mantem so prescrever.
+        # D1: cuidador nao cadastra; medico mantem so prescrever. O ilpi_admin recebe D1
+        # pela 047 (#367, R2: Gestor com tudo o que e concedivel), nao pela 031.
         assert not D1 & _chaves(con, _template(con, "cuidador"))
         assert not D1 & _chaves(con, clones["cuidador"])
-        assert not D1 & _chaves(con, _template(con, "ilpi_admin"))
+        assert D1 <= _chaves(con, _template(con, "ilpi_admin"))
         assert _chaves(con, _template(con, "medico")) & D1 == antes_medico
         assert con.execute("SELECT COUNT(*) FROM perfil_permissoes GROUP BY perfil_id, permissao_id "
                            "HAVING COUNT(*) > 1").fetchone() is None

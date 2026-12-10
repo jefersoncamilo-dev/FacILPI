@@ -581,7 +581,8 @@ def test_fase3b_funcionarios_usuarios_vinculos_backend(fase3b_db, monkeypatch):
         # +1 permissao e +3 vinculos: a 043 (#345, D4) cria prescricoes:confirmar_alerta (enfermagem, medico, RT).
         # +2 permissoes e +4 vinculos: a 046 (#362, D10) cria dimensionamento:ler (enfermagem, RT, ilpi_admin)
         # e dimensionamento:gerenciar (RT).
-        assert counts == {"permissoes": 132, "template_perfis": 12, "template_permissoes": 291}
+        # +122 vinculos: a 047 (#367, R2/R3) completa o ilpi_admin (+46) e acrescenta 76 por funcao.
+        assert counts == {"permissoes": 132, "template_perfis": 12, "template_permissoes": 413}
 
         platform_still_works = await client.get("/api/instituicoes/", headers=_auth_headers(context["global_access"]))
         assert platform_still_works.status_code == 200, platform_still_works.text

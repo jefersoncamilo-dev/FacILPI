@@ -49,9 +49,11 @@ from .security import (
     ILPI_INATIVA,
     ILPI_SCOPE,
     SecurityContext,
+    administra_a_ilpi,
     allowed_permission_keys,
     get_security_context,
     load_security_context,
+    permissao_concedivel_ilpi,
     require_permission,
 )
 
@@ -62,39 +64,6 @@ ADMIN_EMAIL = "admin@ilpi.com"
 ILPI_ACTIVE = "ATIVA"
 ILPI_INACTIVE = "INATIVA"
 ILPI_DRAFT = "ILPI_RASCUNHO"
-
-GLOBAL_ONLY_PERMISSIONS = {
-    "ilpis:criar",
-    "ilpis:ativar",
-    "ilpis:suspender",
-    "ilpis:inativar",
-}
-CLINICAL_MODULES = {
-    "residentes",
-    "familiares",
-    "documentos",
-    "quartos_leitos",
-    "admissoes",
-    "avaliacoes",
-    "planos_cuidados",
-    "tarefas",
-    "cuidados_diarios",
-    "medicamentos",
-    "prescricoes",
-    "sinais_vitais",
-    "intercorrencias",
-    "agenda",
-    "passagem_plantao",
-    "alertas",
-    "estoque",
-    "financeiro",
-    "portal_familia",
-    "relatorios",
-    "supervisao",
-    "compliance",
-    "uploads",
-}
-
 
 bootstrap_router = APIRouter(prefix="/bootstrap", tags=["bootstrap"])
 auth_session_router = APIRouter(prefix="/auth", tags=["auth"])
@@ -671,6 +640,7 @@ async def create_instituicao(
         assert_state(state, FIRST_PASSWORD_CHANGED)
         db.add(obj)
         await db.flush()
+        await provisionar_perfis_padrao(db, obj.id, request, context.user.id)
         add_audit(
             db,
             acao="ilpi.criada",
@@ -863,20 +833,34 @@ async def delete_instituicao_logico(
     return None
 
 
-async def _clone_ilpi_admin_profile(db: AsyncSession, ilpi_id: str, request: Request, user_id: str) -> m.Perfil:
-    template = (
-        await db.execute(
-            select(m.Perfil).where(m.Perfil.chave == ILPI_ADMIN_KEY, m.Perfil.ilpi_id.is_(None))
-        )
-    ).scalar_one()
+# #367 (D1): perfis padrao de toda ILPI, clonados dos templates globais na
+# criacao. `familiar_portal` fica de fora: e papel do portal da familia e segue
+# clonado na primeira liberacao (portal_familia.py).
+PERFIS_PADRAO_ILPI = (
+    ILPI_ADMIN_KEY, "administrativo", "cuidador", "enfermagem", "medico", "responsavel_tecnico",
+    "fisioterapeuta", "nutricionista", "psicologo", "assistente_social",
+)
+
+
+async def _clonar_template(
+    db: AsyncSession, chave: str, ilpi_id: str, request: Request | None, user_id: str | None
+) -> m.Perfil | None:
+    """Clone local do template `chave` para a ILPI; idempotente (devolve o existente)."""
     existing = (
-        await db.execute(
-            select(m.Perfil).where(m.Perfil.chave == ILPI_ADMIN_KEY, m.Perfil.ilpi_id == ilpi_id)
-        )
+        await db.execute(select(m.Perfil).where(m.Perfil.chave == chave, m.Perfil.ilpi_id == ilpi_id))
     ).scalar_one_or_none()
     if existing is not None:
         return existing
-
+    template = (
+        await db.execute(
+            select(m.Perfil).where(
+                m.Perfil.chave == chave, m.Perfil.ilpi_id.is_(None),
+                m.Perfil.escopo == ILPI_SCOPE, m.Perfil.situacao == "ativo",
+            )
+        )
+    ).scalar_one_or_none()
+    if template is None:
+        return None
     profile = m.Perfil(
         id=_new_id(),
         ilpi_id=ilpi_id,
@@ -895,6 +879,7 @@ async def _clone_ilpi_admin_profile(db: AsyncSession, ilpi_id: str, request: Req
     ).scalars().all()
     for permission_id in permission_ids:
         db.add(m.PerfilPermissao(perfil_id=profile.id, permissao_id=permission_id))
+    await db.flush()
     add_audit(
         db,
         acao="perfil.clonado",
@@ -905,6 +890,21 @@ async def _clone_ilpi_admin_profile(db: AsyncSession, ilpi_id: str, request: Req
         valores_posteriores={"chave": profile.chave, "template_id": template.id, "permissoes": len(permission_ids)},
         request=request,
     )
+    return profile
+
+
+async def provisionar_perfis_padrao(
+    db: AsyncSession, ilpi_id: str, request: Request | None, user_id: str | None
+) -> None:
+    """#367 (D1): a ILPI nasce com todos os perfis padrao prontos para editar."""
+    for chave in PERFIS_PADRAO_ILPI:
+        await _clonar_template(db, chave, ilpi_id, request, user_id)
+
+
+async def _clone_ilpi_admin_profile(db: AsyncSession, ilpi_id: str, request: Request, user_id: str) -> m.Perfil:
+    profile = await _clonar_template(db, ILPI_ADMIN_KEY, ilpi_id, request, user_id)
+    if profile is None:
+        raise RuntimeError("template ilpi_admin ausente: execute as migrations")
     return profile
 
 
@@ -1163,6 +1163,14 @@ async def _assign_profile_to_user(
     ).scalar_one_or_none()
     if profile is None:
         raise _http_error(status.HTTP_403_FORBIDDEN, "PERFIL_LOCAL_REQUIRED", "Perfil institucional obrigatório")
+    if context.scope == ILPI_SCOPE:
+        # #367 (D3): quem atribui dentro da ILPI so entrega perfil cujas permissoes
+        # possui (mesma regra da matriz). O primeiro gestor, atribuido pela
+        # plataforma em escopo global, segue o contrato proprio (platform.py).
+        chaves = set((await db.execute(
+            select(m.Permissao.chave).join(m.PerfilPermissao, m.PerfilPermissao.permissao_id == m.Permissao.id)
+            .where(m.PerfilPermissao.perfil_id == profile.id))).scalars().all())
+        _escalada(context, chaves)
     link = m.UsuarioIlpiPerfil(
         id=_new_id(),
         usuario_id=target.id,
@@ -1428,7 +1436,15 @@ async def criar_perfil(
 
 
 def _permission_allowed_for_local(permission: m.Permissao) -> bool:
-    return permission.modulo not in CLINICAL_MODULES and permission.chave not in GLOBAL_ONLY_PERMISSIONS and "*" not in permission.chave
+    # #367 (D3): regra unica de `security`; modulos assistenciais deixam de ser
+    # recusados aqui. A protecao passa a ser a anti-escalada e o perfil do sistema.
+    return permissao_concedivel_ilpi(permission.chave, permission.modulo)
+
+
+def _escalada(context: SecurityContext, chaves: set[str]) -> None:
+    """Anti-escalada (#367): so concede o que possui; excecao nomeada do `ilpi_admin` da propria ILPI."""
+    if chaves - set(context.permission_keys) and not administra_a_ilpi(context):
+        raise _http_error(status.HTTP_403_FORBIDDEN, "PERMISSAO_ESCALATION", "Você não pode conceder permissões que não possui")
 
 
 @perfis_router.put("/{perfil_id}/permissoes")
@@ -1447,6 +1463,10 @@ async def atualizar_permissoes_perfil(
     ).scalar_one_or_none()
     if profile is None:
         raise _http_error(status.HTTP_404_NOT_FOUND, "PERFIL_NOT_FOUND", "Perfil não encontrado")
+    if profile.chave == ILPI_ADMIN_KEY:
+        # #367 (R2): perfil do sistema. Tem tudo o que e concedivel e nao se edita,
+        # para a ILPI nunca ficar sem quem a administre.
+        raise _http_error(status.HTTP_403_FORBIDDEN, "PERFIL_SISTEMA", "O perfil do Gestor/Administrador da ILPI não é editável")
     permissions = (
         await db.execute(select(m.Permissao).where(m.Permissao.chave.in_(payload.permissoes)))
     ).scalars().all()
@@ -1459,6 +1479,10 @@ async def atualizar_permissoes_perfil(
         await db.execute(select(m.PerfilPermissao).where(m.PerfilPermissao.perfil_id == profile.id))
     ).scalars().all()
     before = [item.permissao_id for item in existing]
+    antes = set(
+        (await db.execute(select(m.Permissao.chave).where(m.Permissao.id.in_(before)))).scalars().all()
+    ) if before else set()
+    _escalada(context, found - antes)
     for item in existing:
         await db.delete(item)
     for permission in permissions:
@@ -1517,7 +1541,14 @@ async def listar_permissoes_perfil(
         }
         for permission in permissions
     ]
-    return {"perfil_id": profile.id, "permissoes": items, "editavel": all(item["editavel"] for item in items)}
+    sistema = profile.chave == ILPI_ADMIN_KEY
+    return {
+        "perfil_id": profile.id,
+        "permissoes": items,
+        "editavel": not sistema and all(item["editavel"] for item in items),
+        "perfil_padrao": profile.chave in PERFIS_PADRAO_ILPI,
+        "perfil_sistema": sistema,
+    }
 
 
 @funcionarios_router.get("/", response_model=list[s.FuncionarioResponse])

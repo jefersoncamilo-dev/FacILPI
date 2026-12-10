@@ -496,10 +496,11 @@ def test_10_ciclo_administrativo_preservado(p0_db):
         institution, admin, _victim, _platform = await _base_seed(db)
         headers = _headers(admin, ilpi_id=institution.id)
         # The administrative reset requires an ACTIVE institutional link, so the
-        # new user is created already bound to a profile of this ILPI.
+        # new user is created already bound to a profile of this ILPI. Since #367
+        # (anti-escalation) the admin may only grant a profile within its own keys.
         perfil = (
             await db.execute(
-                select(m.Perfil).where(m.Perfil.ilpi_id == institution.id, m.Perfil.chave == "p0_clinico")
+                select(m.Perfil).where(m.Perfil.ilpi_id == institution.id, m.Perfil.chave == "p0_admin")
             )
         ).scalar_one()
 

@@ -17,9 +17,16 @@ SV = "/api/sinais-vitais/"
 LEITURAS = {"residentes:ler", "sinais_vitais:ler", "alertas:ler", "avaliacoes:ler", "planos_cuidados:ler"}
 
 
+# A 047 (#367, R2) devolveu ao ilpi_admin todas as escritas clinicas: o recorte
+# da 034 vale de 034 ate 046. O mecanismo de carencia continua no codigo
+# (security._carencia_clinica) e segue testado na ultima revisao em que o template
+# nao tem as escritas. O estado da 047 e coberto por test_367_perfis_padrao.
+REVISAO_DO_RECORTE = "046_dimensionamento"
+
+
 @pytest.fixture
 def head_db(c5_migration_db):
-    migrar_de_modelo(_url(c5_migration_db), "head")
+    migrar_de_modelo(_url(c5_migration_db), REVISAO_DO_RECORTE)
     return c5_migration_db
 
 

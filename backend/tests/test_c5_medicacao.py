@@ -543,7 +543,8 @@ def test_11_estorno_de_dose_so_enfermagem_e_rt(c5_head_db, clock):
         assert lista[0]["descricao"] == medicine["nome"] and lista[0]["executor_nome"] == user.nome
         assert (await client.get(ADM, headers=headers, params={"a_partir_de": (NOW + timedelta(hours=1)).isoformat()})).json() == []
         url = ADM + original["id"] + "/estornar"
-        for chave in ("cuidador", "medico", "ilpi_admin"):
+        # Desde a 047 (#367, R2) o ilpi_admin tem administracoes:corrigir; segue negado a cuidador e medico.
+        for chave in ("cuidador", "medico"):
             negado = await client.post(url, headers=await _clone_do_template(db, ilpi, chave), json={"motivo": "Erro"})
             assert negado.status_code == 403, (chave, negado.text)
         enfermagem = await _clone_do_template(db, ilpi, "enfermagem")

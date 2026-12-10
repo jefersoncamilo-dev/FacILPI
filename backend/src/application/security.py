@@ -142,6 +142,26 @@ ESCRITAS_CLINICAS_ADMIN = frozenset(
     }
 )
 ILPI_ADMIN_KEY = "ilpi_admin"
+# #367 (D3/R2): o que nenhum perfil institucional recebe pela tela de perfis e o
+# que fica fora do Gestor/Administrador da ILPI. Lista fechada e unica: tudo o
+# mais do catalogo e concedivel em escopo ILPI e pertence ao `ilpi_admin`
+# (template e clones). `portal_familia:ler` e exclusiva do familiar; `tarefas`
+# nao tem rota nem tela (o catalogo guarda as chaves, ninguem as recebe).
+PERMISSOES_NAO_CONCEDIVEIS_ILPI = frozenset({"ilpis:criar", "ilpis:ativar", "ilpis:suspender", "ilpis:inativar",
+                                             "portal_familia:ler"})
+MODULOS_NAO_CONCEDIVEIS_ILPI = frozenset({"tarefas"})
+
+
+def permissao_concedivel_ilpi(chave: str, modulo: str) -> bool:
+    """#367: a chave pode estar num perfil institucional editavel?"""
+    return ("*" not in chave and chave not in PERMISSOES_NAO_CONCEDIVEIS_ILPI
+            and modulo not in MODULOS_NAO_CONCEDIVEIS_ILPI)
+
+
+def administra_a_ilpi(context: "SecurityContext") -> bool:
+    """Excecao nomeada da anti-escalada: o Gestor/Administrador da propria ILPI."""
+    return context.perfil.chave == ILPI_ADMIN_KEY and context.perfil.ilpi_id == context.ilpi_id
+
 # 036 (#271): papel do familiar. So enxerga o portal (e o proprio login/senha):
 # qualquer outra rota da API recusa a sessao, mesmo que tenha so contexto de ILPI.
 PORTAL_FAMILIA_KEY = "familiar_portal"
