@@ -1093,6 +1093,58 @@ class Funcionario(Base):
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), onupdate=func.now())
 
 
+CATEGORIAS_ASSISTENCIAIS = ("cuidador", "tecnico_enfermagem", "enfermeiro", "outra", "nao_assistencial")
+
+
+class FuncionarioCategoria(Base):
+    """046 (#362, D5): categoria assistencial do funcionario, para o dimensionamento.
+
+    Uma linha por funcionario (mesma ILPI pela FK composta). Descreve; nao concede
+    permissao. Sem linha = sem categoria. Mudancas auditadas.
+    """
+    __tablename__ = "funcionario_categorias"
+    __table_args__ = (
+        ForeignKeyConstraint(["funcionario_id", "ilpi_id"], ["funcionarios.id", "funcionarios.ilpi_id"],
+                             name="fk_funcionario_categorias_funcionario_ilpi", ondelete="RESTRICT"),
+        CheckConstraint("categoria IN ('cuidador','tecnico_enfermagem','enfermeiro','outra','nao_assistencial')",
+                        name="ck_funcionario_categorias_categoria"),
+        Index("ix_funcionario_categorias_ilpi", "ilpi_id"),
+    )
+    funcionario_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    ilpi_id: Mapped[str] = mapped_column(String(36), ForeignKey("instituicoes.id", ondelete="RESTRICT"), nullable=False)
+    categoria: Mapped[str] = mapped_column(String(30), nullable=False)
+    atualizado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    atualizado_em: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), nullable=False)
+
+
+class RegraDimensionamento(Base):
+    """046 (#362, D2): regra de dimensionamento da ILPI, versionada.
+
+    Uma versao ``ativa`` por ILPI; gravar outra marca a anterior ``substituida``.
+    Nada e editado nem apagado. Os valores sao dado da ILPI (RT), nao do codigo.
+    """
+    __tablename__ = "regras_dimensionamento"
+    __table_args__ = (
+        UniqueConstraint("ilpi_id", "versao", name="uq_regras_dimensionamento_versao"),
+        CheckConstraint("situacao IN ('ativa','substituida')", name="ck_regras_dimensionamento_situacao"),
+        CheckConstraint("(situacao = 'ativa') = (substituida_em IS NULL)", name="ck_regras_dimensionamento_substituicao"),
+        CheckConstraint("length(trim(referencia_normativa)) > 0 AND length(trim(justificativa)) > 0",
+                        name="ck_regras_dimensionamento_textos"),
+        Index("uq_regras_dimensionamento_ativa", "ilpi_id", unique=True,
+              sqlite_where=sa.text("situacao = 'ativa'"), postgresql_where=sa.text("situacao = 'ativa'")),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
+    ilpi_id: Mapped[str] = mapped_column(String(36), ForeignKey("instituicoes.id", ondelete="RESTRICT"), nullable=False)
+    versao: Mapped[int] = mapped_column(Integer, nullable=False)
+    situacao: Mapped[str] = mapped_column(String(20), nullable=False, default="ativa")
+    regra: Mapped[dict] = mapped_column(sa.JSON, nullable=False)
+    referencia_normativa: Mapped[str] = mapped_column(Text, nullable=False)
+    justificativa: Mapped[str] = mapped_column(Text, nullable=False)
+    criado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), nullable=False)
+    substituida_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
+
+
 class Admissao(Base):
     # D.3: somente processo. situacao e a unica maquina de estados;
     # pessoa, documentos, avaliacoes, ocupacao e PAIS continuam nas fontes.

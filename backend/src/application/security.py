@@ -239,6 +239,9 @@ _ILPI_ONLY_PERMISSIONS = frozenset(
         "escala:ler",
         "escala:gerenciar",
         "plantao:registrar",
+        # 046 (#362): dimensionamento (grau agregado x escala) da ILPI da sessao.
+        "dimensionamento:ler",
+        "dimensionamento:gerenciar",
         # 042 (#344): alergias estruturadas do residente.
         "alergias:ler",
         "alergias:registrar",
@@ -315,6 +318,8 @@ _CLINICAL_MODULES = frozenset(
         # N6 (#206): ausencia e escala revelam afastamento/saude da equipe.
         "ausencias",
         "escala",
+        # 046 (#362): conta residentes por grau de dependencia.
+        "dimensionamento",
         "multidisciplinar",
         "pia",
     }

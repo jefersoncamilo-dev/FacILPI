@@ -74,6 +74,7 @@ from .application.saida_residente import router as saida_residente_router
 from .application.dashboard import dashboard_router
 from .application.alertas import central_alertas_router
 from .application.operacao import escala_router, plantoes_router
+from .application.dimensionamento import dimensionamento_router, escala_dimensionamento_router
 from .application.passagem import passagens_router
 from .application.meu_plantao import meu_plantao_router
 from .application.fase5a2d import (
@@ -1829,6 +1830,9 @@ app.include_router(central_alertas_router, prefix="/api")
 # #120: estrutura operacional (areas, turnos, plantao real, responsabilidade).
 app.include_router(escala_router, prefix="/api")
 app.include_router(plantoes_router, prefix="/api")
+# #362: dimensionamento por grau e turno (regra da ILPI x escala planejada).
+app.include_router(escala_dimensionamento_router, prefix="/api")
+app.include_router(dimensionamento_router, prefix="/api")
 # #125: passagem de plantao persistida.
 app.include_router(passagens_router, prefix="/api")
 # #126: Meu Plantao como destino operacional (agregador de apresentacao).

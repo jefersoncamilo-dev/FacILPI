@@ -75,6 +75,7 @@ NATUREZA = {
     "cuidados_sem_registro": "alerta",
     "intercorrencia_grave_aberta": "alerta",
     "intercorrencia_aberta_prolongada": "alerta",
+    "escala_insuficiente": "alerta",
     "ausencia_prolongada": "alerta",
     "admissao_parada": "pendencia",
     "documento_aguardando_validacao": "pendencia",
@@ -355,6 +356,31 @@ async def _capacidade(db, ilpi, c: _Coletor):
                       f"{_plural(capacidade, 'residente', 'residentes')}.")
 
 
+async def _dimensionamento(db, ilpi, agora, cal: _Calendario, c: _Coletor):
+    """#362 (D7): turno de ontem ou de hoje, ainda nao encerrado, com escala abaixo do necessario.
+
+    Institucional (sem residente). Avisa, nao bloqueia. Sem regra ativa, nada.
+    Quando o turno acaba, o estado aberto expira (``_reconciliar``), nao e "resolvido".
+    """
+    from .dimensionamento import calcular, regra_ativa  # dimensionamento importa este modulo
+
+    regra = await regra_ativa(db, ilpi)
+    if regra is None:
+        return
+    for dia in (cal.hoje - timedelta(days=1), cal.hoje):
+        resultado = await calcular(db, ilpi, dia, fuso=cal.fuso, agora=agora, regra=regra)
+        for item in resultado.itens:
+            if item.situacao != "insuficiente" or item.fim <= agora:
+                continue
+            parcial = (f" Cálculo parcial: {_plural(resultado.residentes.sem_grau, 'residente', 'residentes')} "
+                       "sem grau confirmado." if resultado.parcial else "")
+            c.add("escala_insuficiente", "ocupacao_equipe", "critico",
+                  f"Escala insuficiente: {item.turno_nome} de {_data_br(dia)}",
+                  referencia=item.turno_id, chave=f"{dia.isoformat()}:{item.turno_id}:{item.requisito_indice}",
+                  detalhe=f"{item.requisito}: necessário {item.necessario}, escalado {item.escalados}.{parcial}",
+                  desde=item.inicio, prazo=item.fim)
+
+
 async def _ausencias(db, ilpi, agora, c: _Coletor):
     limite = agora - timedelta(days=DIAS_AUSENCIA_PROLONGADA)
     ausencias = (await db.scalars(select(m.Ausencia).where(
@@ -477,6 +503,9 @@ async def projetar(db: AsyncSession, context: SecurityContext) -> _Projecao:
     if "funcionarios:ler" in chaves:
         await _acessos(db, ilpi, agora, c)
         c.avaliou("acesso_nao_utilizado")
+    if "dimensionamento:ler" in chaves:
+        await _dimensionamento(db, ilpi, agora, cal, c)
+        c.avaliou("escala_insuficiente")
 
     c.itens.sort(key=lambda a: _ordem(a, agora))
     return _Projecao(c.itens, c.avaliadas, c.truncadas, agora, cal.fuso.key, saidos)
@@ -507,6 +536,7 @@ ORIGEM_DA_REGRA = {
     "leitos_acima_capacidade": {"quartos_leitos:ler"},
     "ausencia_prolongada": {"ausencias:ler"},
     "acesso_nao_utilizado": {"funcionarios:ler"},
+    "escala_insuficiente": {"dimensionamento:ler"},
 }
 
 
@@ -534,6 +564,15 @@ async def _expirou_sem_registro(db, ilpi: str, estado: m.AlertaEstado, agora: da
         modelo.ilpi_id == ilpi, modelo.residente_id == estado.referencia_id, modelo.situacao == "prevista",
         modelo.previsto_em >= assumido - janela, modelo.previsto_em < agora - janela, ~registrado())
         .limit(1))).first() is not None
+
+
+async def _turno_encerrado(db, ilpi: str, estado: m.AlertaEstado, agora: datetime) -> bool:
+    if estado.regra != "escala_insuficiente":
+        return False
+    from .dimensionamento import fim_do_turno_do_alerta
+
+    fim = await fim_do_turno_do_alerta(db, ilpi, estado.alerta_id)
+    return fim is not None and fim <= agora
 
 
 ACAO_DO_ENCERRAMENTO = {
@@ -569,6 +608,9 @@ async def _reconciliar(db: AsyncSession, context: SecurityContext, request: Requ
         if estado.residente_id is not None and estado.residente_id in proj.saidos:
             # #173: o alerta sumiu porque o residente saiu, nao porque foi resolvido.
             situacao, encerramento = "encerrado", "saida"
+        elif await _turno_encerrado(db, context.ilpi_id, estado, proj.agora):
+            # #362: o turno acabou com a escala ainda insuficiente; nao foi resolvido.
+            situacao, encerramento = "expirado", "janela"
         elif await _expirou_sem_registro(db, context.ilpi_id, estado, proj.agora):
             # #132: sumir da janela de 24 h sem registro nao e resolver.
             situacao, encerramento = "expirado", "janela"

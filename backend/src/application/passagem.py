@@ -39,8 +39,8 @@ PASSAGEM_CONFLITO = "PASSAGEM_CONFLITO"
 HORAS_JANELA_SEM_PLANTAO = 12
 # Cuidados e doses entram como ATIVIDADE (item a item, com horario); o alerta agregado repetiria.
 REGRAS_COBERTAS_POR_ATIVIDADE = {"cuidados_sem_registro", "doses_sem_registro"}
-# #361: pendencia administrativa da ILPI, nao do turno; fica na central, fora da passagem.
-REGRAS_FORA_DA_PASSAGEM = {"leitos_acima_capacidade"}
+# #361/#362: alertas institucionais (capacidade, dimensionamento) ficam na central, fora da passagem.
+REGRAS_FORA_DA_PASSAGEM = {"leitos_acima_capacidade", "escala_insuficiente"}
 Categoria = Literal["assistencial", "comportamento", "familia_visitas", "estrutura_materiais", "outro"]
 Origem = Literal["alerta", "intercorrencia", "atividade", "ausencia", "observacao"]
 AUSENCIA = {"hospitalizacao": "Hospitalização", "saida_temporaria": "Saída temporária"}

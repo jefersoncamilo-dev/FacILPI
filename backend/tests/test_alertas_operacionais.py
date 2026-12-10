@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select, update
 
 from .test_alertas_gestor import (  # noqa: F401 - fixture alertas_db
-    _agora, _alertas, _gestor, _hoje, _por_regra, _residente, _run, _um, alertas_db,
+    GESTOR, _agora, _alertas, _gestor, _hoje, _por_regra, _residente, _run, _um, alertas_db,
 )
 from .test_d2_rotina import (
     _create_funcionario, _create_ilpi_user, _headers, _new_id, _new_institution, _prog_payload, _setup_pais_vigente,
@@ -52,10 +52,11 @@ ORIGEM = {
     "leitos_acima_capacidade": {"quartos_leitos:ler"},
     "ausencia_prolongada": {"ausencias:ler"},
     "acesso_nao_utilizado": {"funcionarios:ler"},
+    "escala_insuficiente": {"dimensionamento:ler"},
 }
 NATUREZA = {
     "doses_sem_registro": "alerta", "cuidados_sem_registro": "alerta", "intercorrencia_grave_aberta": "alerta",
-    "intercorrencia_aberta_prolongada": "alerta", "ausencia_prolongada": "alerta",
+    "intercorrencia_aberta_prolongada": "alerta", "ausencia_prolongada": "alerta", "escala_insuficiente": "alerta",
 }
 
 
@@ -99,7 +100,8 @@ async def _dose_atrasada(client, db, h, residente_id):
 
 async def _cenario(client, db):
     """Uma ILPI com pelo menos um item de cada origem relevante."""
-    ilpi, gestor, h = await _gestor(db)
+    # #362: dimensionamento:ler so aqui (nao em GESTOR, que testes de migration antigos reusam).
+    ilpi, gestor, h = await _gestor(db, permissions=GESTOR | {"dimensionamento:ler"})
     hilda = await _residente(db, ilpi.id, "Hilda Sintetica")
     joao = await _residente(db, ilpi.id, "Joao Sintetico")
     maria = await _residente(db, ilpi.id, "Maria Sintetica", situacao="Em admissao")
@@ -112,6 +114,10 @@ async def _cenario(client, db):
     db.add(m.QuartoLeito(id=_new_id(), instituicao_id=ilpi.id, unidade="Ala B", quarto="12", leito="B", situacao="livre"))
     await db.execute(update(m.Instituicao).where(m.Instituicao.id == ilpi.id).values(capacidade=1))
     await db.commit()
+    # #362: turno em curso, regra pedindo 1 cuidador e ninguem escalado (escala_insuficiente).
+    from .test_362_dimensionamento import _regra_minima, _turno_em_curso
+    turno = await _turno_em_curso(db, ilpi.id)
+    await _regra_minima(db, ilpi.id, gestor.id, [turno.id])
 
     velho = m.User(id=_new_id(), nome="Tiago Sintetico", email=f"tiago-{_new_id()}@example.com",
                    password_hash="fixture-password-hash", ativo=True, exige_troca_senha=True,
