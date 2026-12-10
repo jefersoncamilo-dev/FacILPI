@@ -273,6 +273,9 @@ def test_gestor_edita_modulo_assistencial_mas_nao_o_perfil_do_sistema(api_db):
         # Matriz mostra o que o clone tem, nao o template.
         matriz = {p["chave"]: p for p in (await client.get("/api/matriz/perfis", headers=h)).json()}
         assert "prescricoes:ler" in matriz["cuidador"]["permissoes"]
+        # O aviso da #15 ("registro clinico bloqueado") nao vale mais para o Gestor.
+        r = await client.get("/api/transicao-clinica/", headers=h)
+        assert r.status_code == 200 and r.json()["afeta_esta_sessao"] is False, r.text
     _run(api_db, operation)
 
 

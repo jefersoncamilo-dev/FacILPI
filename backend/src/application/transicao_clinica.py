@@ -81,7 +81,10 @@ async def situacao_da_ilpi(
         m.TransicaoAdminClinico.ilpi_id == context.ilpi_id))).scalar_one_or_none()
     prazo, em_carencia = _situacao(prazo, datetime.now(timezone.utc))
     return {
-        "afeta_esta_sessao": context.perfil.chave == ILPI_ADMIN_KEY,
+        # #367 (047): o Gestor voltou a ter as escritas clinicas no proprio perfil; o
+        # aviso so vale quando ainda falta alguma delas.
+        "afeta_esta_sessao": context.perfil.chave == ILPI_ADMIN_KEY
+        and not ESCRITAS_CLINICAS_ADMIN <= context.permission_keys - context.carencia_clinica,
         "prazo": prazo,
         "em_carencia": em_carencia,
         "perfil_clinico_atribuido": context.ilpi_id in await _ilpis_com_perfil_clinico(db, [context.ilpi_id]),

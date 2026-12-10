@@ -107,6 +107,8 @@ _MULTI_AREA = {"enfermagem": "Enfermagem", "fisioterapia": "Fisioterapia", "nutr
 
 # D6: descricoes que estavam genericas ou sem acento.
 DESCRICOES = {
+    "residentes:inativar": "Inativar residente preservando prontuário e histórico.",
+    "familiares:inativar": "Inativar familiar preservando o histórico.",
     "administracoes:corrigir": "Estornar e corrigir o registro de administração de dose.",
     "administracoes:criar": "Registrar a administração de dose (administrada, recusada ou omitida).",
     "administracoes:ler": "Ver as doses administradas aos residentes.",
@@ -183,9 +185,17 @@ def _dialeto(bind) -> str:
         raise RuntimeError("047 suporta somente SQLite e PostgreSQL")
     return bind.dialect.name
 
+# D6: descricoes de perfil com termo tecnico (035). So onde ainda esta o texto original.
+PERFIS_DESCRICOES = {
+    "nutricionista": ("Atendimentos de nutricao, agenda e PIA.", "Atendimentos de nutrição, agenda e PIA."),
+    "assistente_social": ("Atendimentos de servico_social, agenda e PIA.", "Atendimentos de Serviço Social, agenda e PIA."),
+}
+
 # Descricoes da 046, restauradas no downgrade: migrations antigas conferem o
 # registro original ao reverter (ex.: 022 recusa permissao "adulterada").
 DESCRICOES_046 = {
+    'familiares:inativar': 'Inativar familiar preservando o histÃ³rico.',
+    'residentes:inativar': 'Inativar residente preservando prontuÃ¡rio e histÃ³rico.',
     'administracoes:corrigir': 'Estornar e corrigir administracao na ILPI atual.',
     'administracoes:criar': 'Registrar administracao na ILPI atual.',
     'administracoes:ler': 'Consultar administracoes da ILPI atual.',
@@ -319,6 +329,9 @@ def upgrade() -> None:
 
     for chave, descricao in DESCRICOES.items():
         bind.execute(sa.text("UPDATE permissoes SET descricao = :d WHERE chave = :c"), {"d": descricao, "c": chave})
+    for chave, (antiga, nova) in PERFIS_DESCRICOES.items():
+        bind.execute(sa.text("UPDATE perfis SET descricao = :n WHERE chave = :c AND descricao = :a"),
+                     {"n": nova, "c": chave, "a": antiga})
 
 
 def downgrade() -> None:
@@ -344,3 +357,6 @@ def downgrade() -> None:
                 "AND perfil_id IN (SELECT id FROM perfis WHERE chave = :c)"), {"m": ids[chave], "c": perfil_chave})
     for chave, descricao in DESCRICOES_046.items():
         bind.execute(sa.text("UPDATE permissoes SET descricao = :d WHERE chave = :c"), {"d": descricao, "c": chave})
+    for chave, (antiga, nova) in PERFIS_DESCRICOES.items():
+        bind.execute(sa.text("UPDATE perfis SET descricao = :a WHERE chave = :c AND descricao = :n"),
+                     {"n": nova, "c": chave, "a": antiga})
