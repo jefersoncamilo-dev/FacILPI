@@ -10,8 +10,9 @@ import { Button } from '../components/ui/button'
 import { Alert, Skeleton } from '../components/ui/feedback'
 import { EmptyState, ErrorState } from '../components/ui/states'
 import { cn } from '../lib/utils'
+import { Dimensionamento } from '../components/dimensionamento/Dimensionamento'
 
-type Aba = 'agora' | 'dia' | 'areas' | 'turnos'
+type Aba = 'agora' | 'dia' | 'dimensionamento' | 'areas' | 'turnos'
 type Carga<T> = { status: 'carregando' } | { status: 'ok'; dados: T } | { status: 'erro'; mensagem: string }
 
 interface LeitoOpcao { id: string; unidade: string | null; quarto: string; leito: string }
@@ -43,6 +44,8 @@ export function Escala() {
   const abas: { id: Aba; rotulo: string }[] = [
     { id: 'agora', rotulo: 'Agora' },
     { id: 'dia', rotulo: 'Dia' },
+    // #363: só com dimensionamento:ler (o backend recusa sem a chave).
+    ...(pode('dimensionamento:ler') ? [{ id: 'dimensionamento' as Aba, rotulo: 'Dimensionamento' }] : []),
     { id: 'areas', rotulo: 'Áreas' },
     { id: 'turnos', rotulo: 'Turnos' },
   ]
@@ -51,9 +54,9 @@ export function Escala() {
     <div className="space-y-6">
       <div className="space-y-1">
         <h1 className="font-display text-titulo-tela text-brand-ink">Escala</h1>
-        <p className="text-sm text-muted-foreground">Quem responde por cada área agora, a escala do dia (previsto × efetivo), as áreas e os turnos.</p>
+        <p className="text-sm text-muted-foreground">Quem responde por cada área agora, a escala do dia (previsto × efetivo), o dimensionamento, as áreas e os turnos.</p>
       </div>
-      <div role="tablist" aria-label="Escala" className="flex gap-1 rounded-lg bg-muted p-1">
+      <div role="tablist" aria-label="Escala" className="flex flex-wrap gap-1 rounded-lg bg-muted p-1">
         {abas.map(x => (
           <button
             key={x.id}
@@ -69,6 +72,13 @@ export function Escala() {
       </div>
       {aba === 'agora' && <Agora gerenciar={gerenciar} />}
       {aba === 'dia' && <Dia gerenciar={gerenciar} podeEquipe={pode('funcionarios:ler')} />}
+      {aba === 'dimensionamento' && (
+        <Dimensionamento
+          gerenciar={pode('dimensionamento:gerenciar')}
+          podeVerCategorias={pode('funcionarios:ler')}
+          podeEditarCategorias={pode('funcionarios:atualizar')}
+        />
+      )}
       {aba === 'areas' && <Areas gerenciar={gerenciar} podeLeitos={pode('quartos_leitos:ler')} />}
       {aba === 'turnos' && <Turnos gerenciar={gerenciar} />}
     </div>

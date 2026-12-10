@@ -202,6 +202,7 @@ Responde, por turno, se a escala planejada cobre a equipe mínima pedida pela re
 - **Necessário:** `max(mínimo, ⌈Σ residentes do grau ÷ residentes por profissional do grau⌉)`, com fração exata e um único arredondamento para cima — regra a confirmar pelo RT.
 - **Alerta `escala_insuficiente` (D7).** Crítico, natureza `alerta`, institucional (sem residente): turno de ontem ou de hoje ainda não encerrado com escalados abaixo do necessário. Id `escala_insuficiente:<data>:<turno>:<requisito>`. Some quando a escala passa a cobrir (resolvido pela fonte). Quando o turno acaba, o estado aberto vira `expirado` (`janela`), não "resolvido". Fora do Meu Plantão e da passagem de plantão.
 - **Permissões (D10, ILPI-only, módulo `dimensionamento`):** `dimensionamento:ler` (Enfermagem, RT, Administrador da ILPI) para `GET /api/escala/dimensionamento?data=`, `GET /api/dimensionamento/regras` e o alerta; `dimensionamento:gerenciar` (só RT) para `POST /api/dimensionamento/regras`. Cuidador, médico e Platform Superuser não recebem.
+- **Tela (#363).** Aba Escala → Dimensionamento, só com `dimensionamento:ler`: seletor de dia, necessário × escalado por turno e requisito, "Faltam N" no insuficiente, aviso de cálculo parcial e contagens (sem grau, grau vencido, sem categoria, escala sem turno). Formulário da regra só com `dimensionamento:gerenciar`, com aviso para conferir os valores contra a RDC 502 e nada pré-preenchido; histórico de versões só leitura. Categoria da equipe na mesma aba (`funcionarios:ler` vê, `funcionarios:atualizar` altera).
 
 ## IA e voz
 
