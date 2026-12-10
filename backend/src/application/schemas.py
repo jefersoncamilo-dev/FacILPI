@@ -1948,3 +1948,129 @@ class AlergiaResponse(BaseModel):
     inativada_por: Optional[str]
     motivo_inativacao: Optional[str]
     ativa: bool
+
+
+# ---- Dimensionamento (#362, Sprint 3) ----
+# D5: categoria assistencial do funcionario; descreve, nao concede permissao.
+CategoriaAssistencial = Literal["cuidador", "tecnico_enfermagem", "enfermeiro", "outra", "nao_assistencial"]
+
+
+class CategoriaFuncionarioDefinir(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    categoria: Optional[CategoriaAssistencial]  # nulo = sem categoria
+
+
+class CategoriaFuncionarioResposta(BaseModel):
+    funcionario_id: str
+    funcionario_nome: str
+    situacao: str
+    categoria: Optional[str]
+    atualizado_por: Optional[str]
+    atualizado_em: Optional[datetime]
+
+
+GrauOficial = Literal["Grau I", "Grau II", "Grau III"]
+GRAUS_OFICIAIS = ("Grau I", "Grau II", "Grau III")
+
+
+class RequisitoDimensionamento(BaseModel):
+    """Um requisito da regra: quais categorias contam, em quais turnos e quantos residentes
+    por profissional em cada grau. Os numeros sao da ILPI (RT), nunca do codigo."""
+    model_config = ConfigDict(extra="forbid")
+    nome: str = Field(..., min_length=1, max_length=80)
+    categorias: list[Literal["cuidador", "tecnico_enfermagem", "enfermeiro", "outra"]] = Field(..., min_length=1)
+    turno_ids: list[str] = Field(..., min_length=1, max_length=20)
+    residentes_por_profissional: dict[GrauOficial, int]
+    minimo: int = Field(1, ge=0, le=100)
+
+    @field_validator("nome")
+    @classmethod
+    def _nome(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("nome obrigatório")
+        return v
+
+    @model_validator(mode="after")
+    def _coerente(self):
+        if len(set(self.categorias)) != len(self.categorias):
+            raise ValueError("categoria repetida")
+        if len(set(self.turno_ids)) != len(self.turno_ids):
+            raise ValueError("turno repetido")
+        if set(self.residentes_por_profissional) != set(GRAUS_OFICIAIS):
+            raise ValueError("informe residentes por profissional para Grau I, Grau II e Grau III")
+        if any(not 1 <= n <= 1000 for n in self.residentes_por_profissional.values()):
+            raise ValueError("residentes por profissional deve estar entre 1 e 1000")
+        return self
+
+
+class RegraDimensionamentoCriar(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    requisitos: list[RequisitoDimensionamento] = Field(..., min_length=1, max_length=20)
+    referencia_normativa: str = Field(..., min_length=3, max_length=500)
+    justificativa: str = Field(..., min_length=3, max_length=2000)
+
+    @field_validator("referencia_normativa", "justificativa")
+    @classmethod
+    def _texto(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 3:
+            raise ValueError("texto obrigatório")
+        return v
+
+    @model_validator(mode="after")
+    def _nomes_unicos(self):
+        nomes = [r.nome.casefold() for r in self.requisitos]
+        if len(set(nomes)) != len(nomes):
+            raise ValueError("nome de requisito repetido")
+        return self
+
+
+class RegraDimensionamentoResposta(BaseModel):
+    id: str
+    versao: int
+    situacao: str
+    requisitos: list[RequisitoDimensionamento]
+    referencia_normativa: str
+    justificativa: str
+    criado_por: str
+    criado_por_nome: Optional[str] = None
+    created_at: Optional[datetime] = None
+    substituida_em: Optional[datetime] = None
+
+
+class DimensionamentoResidentes(BaseModel):
+    ativos: int
+    por_grau: dict[str, int]
+    sem_grau: int
+    graus_vencidos: int
+
+
+class DimensionamentoItem(BaseModel):
+    requisito: str
+    requisito_indice: int
+    categorias: list[str]
+    turno_id: str
+    turno_nome: str
+    inicio: datetime
+    fim: datetime
+    necessario: int
+    escalados: int
+    sem_categoria: int
+    faltam: int
+    situacao: Literal["suficiente", "insuficiente"]
+    presentes: Optional[int] = None
+
+
+class DimensionamentoResposta(BaseModel):
+    data: date
+    fuso: str
+    configurado: bool
+    regra_versao: Optional[int] = None
+    referencia_normativa: Optional[str] = None
+    parcial: bool = False
+    residentes: Optional[DimensionamentoResidentes] = None
+    itens: list[DimensionamentoItem] = []
+    escalas_sem_turno: int = 0
+    turnos_inativos: int = 0
+    gerado_em: datetime
