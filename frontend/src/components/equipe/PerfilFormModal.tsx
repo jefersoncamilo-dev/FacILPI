@@ -4,7 +4,7 @@ import { Alert, Badge } from '../ui/feedback'
 import { equipeApi } from '../../services/equipe'
 import type { Perfil, PerfilAdminCreate, PerfilPermissoes, Permissao } from '../../types/equipe'
 import { rotuloModulo } from '../../lib/rotulos'
-import { agruparPorArea, chaveDoNome, ehClinica, moduloDaChave, nomeDoPerfil, type GrupoArea, type GrupoModulo } from '../../lib/catalogoPermissoes'
+import { agruparPorArea, chaveDoNome, ehClinica, descricaoDoPerfil, moduloDaChave, nomeDoPerfil, type GrupoArea, type GrupoModulo } from '../../lib/catalogoPermissoes'
 
 interface PerfilFormModalProps {
   open: boolean
@@ -185,7 +185,7 @@ export function PerfilFormModal({ open, onClose, perfil, permissoes, onSubmitPer
               {sistema && <Badge variant="brand">Perfil do sistema</Badge>}
               {!sistema && atuais.status === 'ok' && atuais.dados.perfil_padrao && <Badge>Perfil padrão</Badge>}
             </div>
-            {createdPerfil.descricao && <p className="text-xs text-textMuted mt-1">{createdPerfil.descricao}</p>}
+            {descricaoDoPerfil(createdPerfil) && <p className="text-xs text-textMuted mt-1">{descricaoDoPerfil(createdPerfil)}</p>}
           </div>
 
           <div>
@@ -219,7 +219,7 @@ export function PerfilFormModal({ open, onClose, perfil, permissoes, onSubmitPer
                   {atuais.status === 'ok' ? 'Marcadas: o que este perfil pode fazer hoje. ' : 'Marque o que este perfil poderá ver e fazer. '}
                   As permissões com o selo <strong>Clínica</strong> registram atos assistenciais e pedem confirmação.
                 </p>
-                <div className="space-y-5 max-h-[55vh] overflow-auto pr-1">
+                <div className="space-y-5">
                   {areas.map(area => (
                     <AreaEditavel key={area.id} area={area} selecionadas={selectedPermissoes} onToggle={togglePermissao} onModulo={marcarModulo} />
                   ))}

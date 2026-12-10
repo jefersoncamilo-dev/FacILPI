@@ -72,9 +72,11 @@ export function ehClinica(item: Pick<ItemCatalogo, 'chave'>): boolean {
   return MODULOS_CLINICOS.has(moduloDaChave(item.chave)) && acaoDaChave(item.chave) !== 'ler'
 }
 
-/** Ordem das ações dentro do módulo: ver primeiro, depois o resto como vier. */
+/** Ordem das ações dentro do módulo: ver, cadastrar/registrar, editar; o resto depois, como vier. */
+const ORDEM_ACOES = ['ler', 'criar', 'registrar', 'atualizar', 'gerenciar']
 function ordemAcao(acao: string): number {
-  return acao === 'ler' ? 0 : 1
+  const i = ORDEM_ACOES.indexOf(acao)
+  return i < 0 ? ORDEM_ACOES.length : i
 }
 
 export interface GrupoModulo {
@@ -111,7 +113,7 @@ export function agruparPorArea(itens: ItemCatalogo[]): GrupoArea[] {
         const ia = ordemModulos.indexOf(a.modulo), ib = ordemModulos.indexOf(b.modulo)
         return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib) || a.label.localeCompare(b.label)
       })
-      .map(g => ({ ...g, itens: [...g.itens].sort((a, b) => ordemAcao(a.acao) - ordemAcao(b.acao)) })),
+      .map(g => ({ ...g, itens: [...g.itens].sort((a, b) => ordemAcao(acaoDaChave(a.chave)) - ordemAcao(acaoDaChave(b.chave))) })),
   })).filter(area => area.modulos.length > 0)
 }
 
