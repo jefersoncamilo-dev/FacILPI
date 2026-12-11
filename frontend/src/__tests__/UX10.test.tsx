@@ -107,8 +107,10 @@ describe('UX-10 — permissões de perfil partem do que o perfil tem', () => {
     const onSubmitPerfil = vi.fn(async () => ({ ...PERFIL, id: 'novo' }))
     renderModal({ perfil: null, onSubmitPerfil })
     await user.type(screen.getByPlaceholderText('Ex: Enfermeiro Chefe'), 'Recepção')
-    await user.type(screen.getByPlaceholderText('Ex: enfermeiro_chefe'), 'recepcao')
+    // #368: a chave técnica não é pedida; nasce do nome.
+    expect(screen.queryByPlaceholderText('Ex: enfermeiro_chefe')).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Criar perfil' }))
+    expect(onSubmitPerfil).toHaveBeenCalledWith({ nome: 'Recepção', chave: 'recepcao', descricao: '' })
     const caixas = await screen.findAllByRole('checkbox') as HTMLInputElement[]
     expect(caixas.every(c => !c.checked)).toBe(true)
     expect(mockGet).not.toHaveBeenCalled()

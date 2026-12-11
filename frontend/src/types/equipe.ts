@@ -88,8 +88,12 @@ export interface Permissao {
 export interface PerfilPermissoes {
   perfil_id: string
   permissoes: (Pick<Permissao, 'chave' | 'modulo' | 'acao' | 'descricao'> & { editavel: boolean })[]
-  /** false: há permissão fora do catálogo local; o PUT local a apagaria. */
+  /** false: há permissão fora do catálogo local (o PUT local a apagaria) ou é o perfil do sistema. */
   editavel: boolean
+  /** #367: clone de um perfil padrão (Administrativo, Cuidador, Enfermagem...). */
+  perfil_padrao?: boolean
+  /** #367: Gestor/Administrador da ILPI — tem tudo o que é concedível e não se edita. */
+  perfil_sistema?: boolean
 }
 
 export interface ResetPasswordResponse {

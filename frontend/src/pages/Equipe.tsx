@@ -2,7 +2,8 @@ import { useEffect, useCallback, useState } from 'react'
 import { useAberturaPorParametro } from '../hooks/useAberturaPorParametro'
 import { ShieldCheck, UsersRound } from 'lucide-react'
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
-import { Alert } from '../components/ui/feedback'
+import { Alert, Badge } from '../components/ui/feedback'
+import { PERFIL_SISTEMA, descricaoDoPerfil, ehPerfilPadrao, nomeDoPerfil } from '../lib/catalogoPermissoes'
 import { EmptyState, ErrorState } from '../components/ui/states'
 import { useEquipe } from '../hooks/useEquipe'
 import type { Tab } from '../hooks/useEquipe'
@@ -244,16 +245,19 @@ export function Equipe() {
             {perfis.map(p => (
               <div key={p.id} className="card hover:shadow-cardHover transition min-w-0">
                 <div className="flex items-start justify-between">
-                  <div>
-                    <div className="font-semibold text-textMain">{p.nome}</div>
-                    <div className="text-xs text-textMuted mt-0.5">Chave: {p.chave}</div>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-textMain">{nomeDoPerfil(p)}</div>
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      {p.chave === PERFIL_SISTEMA ? <Badge variant="brand">Perfil do sistema</Badge>
+                        : ehPerfilPadrao(p.chave) ? <Badge>Perfil padrão</Badge> : <Badge>Personalizado</Badge>}
+                    </div>
                   </div>
                   <span className={p.situacao === 'ativo' ? 'badge-success' : 'badge-danger'}>
                     {p.situacao === 'ativo' ? 'Ativo' : 'Inativo'}
                   </span>
                 </div>
-                {p.descricao && (
-                  <p className="text-xs text-textMuted mt-2 line-clamp-2">{p.descricao}</p>
+                {descricaoDoPerfil(p) && (
+                  <p className="text-xs text-textMuted mt-2 line-clamp-2">{descricaoDoPerfil(p)}</p>
                 )}
                 <div className="mt-3 flex gap-2">
                   <button
@@ -261,7 +265,7 @@ export function Equipe() {
                     className="text-xs px-3 py-2 rounded-lg border border-border hover:bg-muted text-textMuted min-h-[44px] min-w-[44px] flex items-center justify-center gap-1.5"
                   >
                     <ShieldCheck className="size-3.5" aria-hidden="true" />
-                    {pode('perfis:atribuir_permissao') ? 'Ver e editar permissões' : 'Ver permissões'}
+                    {pode('perfis:atribuir_permissao') && p.chave !== PERFIL_SISTEMA ? 'Ver e editar permissões' : 'Ver permissões'}
                   </button>
                 </div>
               </div>
@@ -274,9 +278,8 @@ export function Equipe() {
           </div>
 
           <Alert variant="info" title="Perfis definem o que cada usuário pode fazer">
-            <p>Abra um perfil para ver exatamente as permissões que ele tem hoje.</p>
-            <p>Aqui não se editam permissões de módulos assistenciais (como residentes, documentos, avaliações, sinais vitais e intercorrências). Perfis que têm alguma delas ficam só para leitura, para não perdê-las ao salvar.</p>
-            <p>O perfil <code>platform_superuser</code> é exclusivo do escopo global e não pode ser atribuído por administradores ILPI.</p>
+            <p>Toda instituição já vem com os perfis padrão de cada função. Abra um perfil para ver e ajustar, por área e módulo, o que ele pode ver e fazer.</p>
+            <p>O Gestor / Administrador da ILPI tem acesso a tudo e não é editado. Ninguém concede a outro perfil uma permissão que não tem.</p>
           </Alert>
         </div>
       )}
