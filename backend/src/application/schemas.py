@@ -1404,9 +1404,15 @@ class AvaliacaoResponse(_EstornoLeitura, AvaliacaoCreate):
     instrumento_codigo: Optional[str] = None
     instrumento_versao: Optional[str] = None
     escore_origem: Literal["calculado", "informado"] = "informado"
+    # E1.8 (#374, P8): so a Katz origina grau; a calculada sugere (aviso, nao decide).
+    origina_grau: bool = False
+    grau_sugerido: Optional[str] = None
+    avd_dependentes: Optional[int] = None
 
     @model_validator(mode="after")
     def tipo_na_avaliacao_livre(self):
+        from .escalas import grau_da_avaliacao
+        self.origina_grau, self.grau_sugerido, self.avd_dependentes = grau_da_avaliacao(self)
         return self
     id: str
     profissional: Optional[str] = None
@@ -1465,6 +1471,8 @@ class GrauDependenciaCreate(BaseModel):
     avaliacao_id: Optional[str] = None
     validade: Optional[date] = None
     justificativa: str = Field(..., min_length=1)
+    # E1.8 (#374, P8 = avisar): escolha diferente do grau sugerido pela Katz exige ciencia explicita.
+    ciente_divergencia: bool = False
 
     @field_validator("justificativa")
     @classmethod
@@ -1963,6 +1971,8 @@ class AlergiaInativacao(C5Input):
 
 
 class AlergiaResponse(BaseModel):
+    # E1.7 (#374): quem registrou, para a tela (resolvido do usuario autor).
+    autor_nome: Optional[str] = None
     model_config = ConfigDict(from_attributes=True)
     id: str
     residente_id: str

@@ -63,6 +63,7 @@ function responde({ resumo: r = resumo(), plantao = PENDENCIAS, residentes = RES
     if (url === '/dashboard/resumo') return de(r)
     if (url === '/plantao/') return de(plantao)
     if (url === '/residentes/') return de(residentes)
+    if (url === '/graus-dependencia/') return de([{ residente_id: 'res-1', situacao: 'ativo', classificacao: 'Grau II' }])
     if (url === '/dashboard/intercorrencias-semanais') return de(semanais)
     // UX-11: "Atividade recente no turno" lê as listas oficiais.
     if (url === '/sinais-vitais/' || url === '/intercorrencias/') return de([])
@@ -251,8 +252,15 @@ describe('Dashboard — só afirma o que tem fonte (PH-02 / #71)', () => {
   it('10. nenhum selo "Ativo" é inventado — a situação exibida é a real', async () => {
     responde()
     renderDashboard()
-    expect(await screen.findByText(/^Em admissão •/)).toBeTruthy()
+    expect(await screen.findByText(/^Em admissão/)).toBeTruthy()
     expect(screen.queryByText('Ativo')).toBeNull()
+  })
+
+  it('10b. E1.7: Início mostra o grau oficial confirmado, não o campo legado', async () => {
+    responde()
+    renderDashboard([...GESTAO, 'grau_dependencia:ler'])
+    expect(await screen.findByText('Em admissão • Grau II')).toBeTruthy()
+    expect(screen.queryByText(/• II$/)).toBeNull()
   })
 })
 

@@ -404,7 +404,8 @@ function DetalheAvaliacao({ avaliacao: a, escalas, nome, aoFechar, aoEstornar }:
                 </p>
               )}
               {resultado && <Alert variant={resultado.tipo}>{resultado.texto}</Alert>}
-              {Array.isArray(graus) && !desta && pode('grau_dependencia:criar') && !confirmando && (
+              {/* E1.8 (#374, P8): só a Katz origina grau; Lawton e as demais não oferecem confirmar. */}
+              {Array.isArray(graus) && !desta && a.origina_grau && pode('grau_dependencia:criar') && !confirmando && (
                 <Button variant="outline" size="sm" className="h-10" onClick={() => { setResultado(null); setConfirmando(true) }}>Confirmar grau a partir desta avaliação</Button>
               )}
               {confirmando && (
@@ -429,10 +430,13 @@ function ConfirmarGrau({ avaliacao: a, ativo, aoCancelar, aoConfirmar, aoFalhar 
   avaliacao: Avaliacao; ativo: GrauDependencia | null; aoCancelar: () => void
   aoConfirmar: (g: GrauDependencia) => void; aoFalhar: (texto: string) => void
 }) {
-  // A classificação da avaliação só pré-seleciona quando é literalmente um dos
-  // graus oficiais; a decisão continua sendo da pessoa que confirma.
-  const sugerido = (GRAUS as readonly string[]).includes(a.classificacao || '') ? (a.classificacao as Grau) : ''
+  // E1.8 (#374): a Katz calculada sugere o grau (backend). Sem cálculo, só
+  // pré-seleciona quando a classificação já é um grau oficial. A decisão é de quem confirma.
+  const sugerido: Grau | '' = a.grau_sugerido
+    ?? ((GRAUS as readonly string[]).includes(a.classificacao || '') ? (a.classificacao as Grau) : '')
   const [classificacao, setClassificacao] = useState<Grau | ''>(sugerido)
+  const [ciente, setCiente] = useState(false)
+  const divergente = !!a.grau_sugerido && !!classificacao && classificacao !== a.grau_sugerido
   const [justificativa, setJustificativa] = useState('')
   const [validade, setValidade] = useState('')
   const [salvando, setSalvando] = useState(false)
@@ -445,6 +449,7 @@ function ConfirmarGrau({ avaliacao: a, ativo, aoCancelar, aoConfirmar, aoFalhar 
       aoConfirmar(await grausApi.confirmarPorAvaliacao({
         residente_id: a.residente_id, avaliacao_id: a.id, classificacao, justificativa: justificativa.trim(),
         ...(validade ? { validade } : {}),
+        ...(divergente ? { ciente_divergencia: true } : {}),
       }))
     } catch (err) {
       aoFalhar(mensagemDeErro(err, 'Não foi possível confirmar o grau.'))
@@ -455,7 +460,12 @@ function ConfirmarGrau({ avaliacao: a, ativo, aoCancelar, aoConfirmar, aoFalhar 
 
   return (
     <form onSubmit={confirmar} className="space-y-3 border-t border-border pt-3">
-      {a.classificacao && <p className="text-xs text-muted-foreground">Classificação registrada na avaliação: <strong>{a.classificacao}</strong> (sugestão; a confirmação é sua).</p>}
+      {a.grau_sugerido ? (
+        <p className="text-sm text-foreground">
+          Grau sugerido pela Katz: <strong>{a.grau_sugerido}</strong>
+          {a.avd_dependentes != null && ` (${a.avd_dependentes} ${a.avd_dependentes === 1 ? 'atividade' : 'atividades'} com dependência)`}. A confirmação é sua.
+        </p>
+      ) : a.classificacao && <p className="text-xs text-muted-foreground">Classificação registrada na avaliação: <strong>{a.classificacao}</strong> (sugestão; a confirmação é sua).</p>}
       {ativo && <Alert variant="warning">Ao confirmar, o grau atual ({ativo.classificacao}) passa a “substituído” e fica no histórico.</Alert>}
       <div className="space-y-2">
         <Label htmlFor="cg-classificacao">Grau confirmado</Label>
@@ -464,6 +474,15 @@ function ConfirmarGrau({ avaliacao: a, ativo, aoCancelar, aoConfirmar, aoFalhar 
           {GRAUS.map(g => <option key={g} value={g}>{g}</option>)}
         </select>
       </div>
+      {divergente && (
+        <Alert variant="warning">
+          {classificacao} é diferente do grau sugerido pela Katz ({a.grau_sugerido}). Explique o motivo na justificativa.
+          <label className="mt-2 flex min-h-[44px] items-center gap-3 font-medium">
+            <input type="checkbox" className="size-5" checked={ciente} onChange={e => setCiente(e.target.checked)} />
+            Confirmo {classificacao} mesmo assim
+          </label>
+        </Alert>
+      )}
       <div className="space-y-2">
         <Label htmlFor="cg-justificativa">Justificativa</Label>
         <textarea id="cg-justificativa" required rows={2} className={AREA} value={justificativa} onChange={e => setJustificativa(e.target.value)} />
@@ -473,7 +492,7 @@ function ConfirmarGrau({ avaliacao: a, ativo, aoCancelar, aoConfirmar, aoFalhar 
         <Input id="cg-validade" type="date" value={validade} onChange={e => setValidade(e.target.value)} />
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={!classificacao || !justificativa.trim() || salvando}>
+        <Button type="submit" disabled={!classificacao || !justificativa.trim() || (divergente && !ciente) || salvando}>
           {salvando && <Loader2 className="animate-spin" aria-hidden="true" />} Confirmar grau
         </Button>
         <Button type="button" variant="ghost" onClick={aoCancelar}>Cancelar</Button>

@@ -43,6 +43,7 @@ import { acoesDoPerfil, type AcaoRapida } from '../components/shell/acoesRapidas
 import { rotuloSituacaoResidente } from '../lib/rotulos'
 import { cn } from '../lib/utils'
 import { AvisoTransicaoClinica } from '../components/transicao/AvisoTransicaoClinica'
+import { useGrausAtivos } from '../hooks/useGrausAtivos'
 
 /**
  * Início (UX-02 / #85; visual UX-11 / #101). Responde à pergunta de quem abre:
@@ -1018,6 +1019,8 @@ function LinhaDoTempo({ carga, nomes, vazio }: { carga: Carga<PlantaoItem[]>; no
 const AVATAR = ['bg-accent text-primary', 'bg-info-soft text-info', 'bg-info-soft text-info', 'bg-alerta-soft text-alerta-forte', 'bg-critico-soft text-critico-texto']
 
 function ListaResidentes({ carga, podeCriar }: { carga: Carga<ResidenteResumo[]>; podeCriar: boolean }) {
+  // E1.7 (#374): grau oficial confirmado (fonte única), nunca o campo legado do residente.
+  const { grauDe } = useGrausAtivos()
   if (carga.status === 'carregando') return <Carregando />
   if (carga.status === 'erro') {
     return <Falha titulo="Não foi possível carregar os residentes" texto="Isso não significa que não há residentes cadastrados." />
@@ -1040,7 +1043,10 @@ function ListaResidentes({ carga, podeCriar }: { carga: Carga<ResidenteResumo[]>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-sm font-medium text-foreground">{r.nome}</span>
               {/* PH02-03 (#71): a situação exibida é a real; nenhum selo "Ativo" inventado. */}
-              <span className="block truncate text-xs text-muted-foreground">{r.situacao ? rotuloSituacaoResidente(r.situacao) : 'Situação não informada'} • {r.grau_dependencia || 'Sem grau'}</span>
+              <span className="block truncate text-xs text-muted-foreground">
+                {r.situacao ? rotuloSituacaoResidente(r.situacao) : 'Situação não informada'}
+                {grauDe(r.id) !== undefined && ` • ${grauDe(r.id) ?? 'Sem grau'}`}
+              </span>
             </span>
           </Link>
         </li>
