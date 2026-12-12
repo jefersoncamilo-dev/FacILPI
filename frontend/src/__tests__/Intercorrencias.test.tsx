@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { deCampoDataHora } from '../lib/tempo'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router'
@@ -256,7 +257,8 @@ describe('Intercorrências — ocorrido_em', () => {
     const dialog = await abrirModal(user)
     const campo = within(dialog).getByLabelText('Data e hora da ocorrência') as HTMLInputElement
     expect(campo.value).toBeTruthy()
-    const diferenca = Math.abs(new Date(campo.value).getTime() - Date.now())
+    // E1.1 (#371): o campo é hora local da ILPI (America/Sao_Paulo, UTC-3), não do aparelho.
+    const diferenca = Math.abs(deCampoDataHora(campo.value)!.getTime() - Date.now())
     expect(diferenca).toBeLessThan(120_000)
   })
 
@@ -298,7 +300,8 @@ describe('Intercorrências — ocorrido_em', () => {
 
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
     const payload = mockPost.mock.calls[0][1] as { ocorrido_em?: string }
-    expect(payload.ocorrido_em).toBe(new Date('2026-09-10T03:20').toISOString())
+    // E1.1 (#371): o campo é hora local da ILPI (America/Sao_Paulo, UTC-3), não do aparelho.
+    expect(payload.ocorrido_em).toBe('2026-09-10T06:20:00.000Z')
   })
 
   it('15. hora futura é recusada na tela, sem chamar a API', async () => {

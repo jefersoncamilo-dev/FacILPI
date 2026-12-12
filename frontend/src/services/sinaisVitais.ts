@@ -1,4 +1,5 @@
 import { api } from './api'
+import { deCampoDataHora } from '../lib/tempo'
 
 // Espelha SinalVitalCreate/SinalVitalResponse (backend/src/application/schemas.py:795-829)
 // e o roteador de backend/src/main.py:1102-1194.
@@ -33,6 +34,14 @@ export interface SinalVital extends Partial<Record<CampoSinal, number | null>> {
   estornado_em?: string | null
   motivo_estorno?: string | null
   substitui_id?: string | null
+  /** E1.6 (#373): valores na faixa de alerta da ILPI, calculado pelo backend na leitura. */
+  fora_da_faixa?: ForaDaFaixa[]
+}
+
+export interface ForaDaFaixa {
+  campo: CampoSinal
+  /** Ex.: "Temperatura 38,5 °C (acima de 37,8)". */
+  texto: string
 }
 
 export interface DefinicaoSinal {
@@ -142,10 +151,9 @@ export function parseNumero(bruto: string): number | null {
 export function dataLocalParaISO(valor: string): string | null {
   const texto = valor.trim()
   if (!texto) return null
-  // Formas date-time sem offset são interpretadas como hora local (ES2020+),
-  // que é exatamente o que o plantonista digitou.
-  const instante = new Date(texto)
-  if (Number.isNaN(instante.getTime())) return null
+  // E1.1 (#371): o que o plantonista digitou é hora local da ILPI, não do aparelho.
+  const instante = deCampoDataHora(texto)
+  if (!instante) return null
   return instante.toISOString()
 }
 
@@ -217,8 +225,8 @@ export function montarPayload(residenteId: string, form: FormularioSinais): Resu
 }
 
 /**
- * Aviso NÃO bloqueante. O backend não compara sistólica e diastólica
- * (main.py:1099-1100), então a tela avisa e deixa registrar.
+ * Aviso na digitação. Por padrão o backend aceita; se a ILPI configurou
+ * "bloquear" (E1.6, #373), o backend recusa com mensagem própria.
  */
 export function avisoPressao(form: FormularioSinais): string | null {
   const sistolica = parseNumero(form.valores.pressao_sistolica)
@@ -226,16 +234,30 @@ export function avisoPressao(form: FormularioSinais): string | null {
   if (sistolica === null || diastolica === null) return null
   if (Number.isNaN(sistolica) || Number.isNaN(diastolica)) return null
   if (sistolica > diastolica) return null
-  return 'Sistólica menor ou igual à diastólica. Confira os valores — o registro será aceito assim mesmo.'
+  return 'Sistólica menor ou igual à diastólica. Confira a ordem dos valores.'
+}
+
+export interface SinalMedido {
+  label: string
+  texto: string
+  /** E1.6 (#373): fora da faixa de alerta da ILPI (destacar no cartão). */
+  alterado: boolean
 }
 
 /** Só os sinais realmente medidos, já com unidade, para exibição em lista. */
-export function sinaisMedidos(registro: SinalVital): { label: string; texto: string }[] {
-  const medidos: { label: string; texto: string }[] = []
+export function sinaisMedidos(registro: SinalVital): SinalMedido[] {
+  const alterados = new Set((registro.fora_da_faixa ?? []).map(f => f.campo))
+  const medidos: SinalMedido[] = []
   for (const def of SINAIS_VITAIS_CAMPOS) {
     const valor = registro[def.campo]
     if (valor === null || valor === undefined) continue
-    medidos.push({ label: def.label, texto: `${String(valor).replace('.', ',')} ${def.unidade}` })
+    medidos.push({ label: def.label, texto: `${String(valor).replace('.', ',')} ${def.unidade}`, alterado: alterados.has(def.campo) })
   }
   return medidos
+}
+
+/** Texto curto para quem lê só o resumo: "Temperatura 38,5 °C (acima de 37,8)". */
+export function resumoForaDaFaixa(registro: SinalVital): string | null {
+  const itens = registro.fora_da_faixa ?? []
+  return itens.length ? itens.map(f => f.texto).join(' · ') : null
 }

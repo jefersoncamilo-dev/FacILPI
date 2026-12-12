@@ -44,6 +44,9 @@ def clock(monkeypatch):
 
 async def _setup(db, permissions=None):
     ilpi = h._new_institution("ILPI C5")
+    # E1.1 (#371): o horario fixo e interpretado no fuso da ILPI (nao no do payload).
+    # Os cenarios deste arquivo foram escritos com horarios em UTC.
+    ilpi.fuso_horario = "UTC"
     user = await h._create_ilpi_user(
         db, ilpi, permissions=KEYS if permissions is None else permissions,
         profile_key="c5_explicit", nome="Digitador C5",

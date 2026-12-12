@@ -8,6 +8,7 @@ import { Input, Label } from '../components/ui/input'
 import { Alert, Skeleton } from '../components/ui/feedback'
 import { EmptyState } from '../components/ui/states'
 import { PortalFamiliaConfig } from '../components/portal/PortalFamiliaConfig'
+import { FaixasSinaisConfig } from '../components/configuracoes/FaixasSinaisConfig'
 
 const CAMPOS: { chave: keyof Dados; rotulo: string; tipo?: string }[] = [
   { chave: 'nome_fantasia', rotulo: 'Nome fantasia' },
@@ -22,6 +23,11 @@ const CAMPOS: { chave: keyof Dados; rotulo: string; tipo?: string }[] = [
   { chave: 'licenca_sanitaria', rotulo: 'Licença sanitária' },
   { chave: 'validade_licenca', rotulo: 'Validade da licença', tipo: 'date' },
   { chave: 'fuso_horario', rotulo: 'Fuso horário' },
+  // E1.3/E1.4 (#372, P5): sem valor padrão. Vazio = sem checagem de horário.
+  { chave: 'janela_dose_antes_min', rotulo: 'Dose: tolerância antes do horário (min)', tipo: 'number' },
+  { chave: 'janela_dose_depois_min', rotulo: 'Dose: tolerância depois do horário (min)', tipo: 'number' },
+  { chave: 'janela_cuidado_antes_min', rotulo: 'Cuidado: tolerância antes do horário (min)', tipo: 'number' },
+  { chave: 'janela_cuidado_depois_min', rotulo: 'Cuidado: tolerância depois do horário (min)', tipo: 'number' },
 ]
 
 /** Dados da instituição da sessão. Razão social e CNPJ vêm da Plataforma. */
@@ -86,6 +92,7 @@ export function Configuracoes() {
         ))}
         {editavel && <div className="md:col-span-2"><Button type="submit" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</Button></div>}
       </form>
+      <FaixasSinaisConfig dados={dados} editavel={editavel} aoSalvar={setDados} />
       {pode('portal_familia:publicar') && <PortalFamiliaConfig />}
     </div>
   )
