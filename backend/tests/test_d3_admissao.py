@@ -102,7 +102,7 @@ async def _ready(client, db, *, documents=True):
     bed_id = r.json()["id"]
     r = await client.post(f"/api/quartos_leitos/{bed_id}/alocar", headers=h, json={"residente_id": resident.id})
     assert r.status_code == 200, r.text
-    pais_id, _ = await _setup_pais_vigente(client, h, resident.id, employee.id)
+    pais_id, _ = await _setup_pais_vigente(client, h, resident.id, employee.id, db=db)
     obj = await _until(client, h, obj, "pais")
     return tenant, user, resident, employee, h, obj, bed_id, pais_id
 

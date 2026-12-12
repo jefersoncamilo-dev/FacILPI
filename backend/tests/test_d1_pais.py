@@ -209,6 +209,25 @@ def _headers(user, *, scope="ilpi", ilpi_id=None):
     return headers
 
 
+async def _headers_aprovador(db, ilpi, autor) -> dict:
+    """P14: a aprovacao final e de outra pessoa (nao de quem elaborou ou revisou).
+
+    Cria um segundo usuario no mesmo perfil do autor, com Funcionario ativo.
+    """
+    vinculo = (await db.scalars(select(m.UsuarioIlpiPerfil).where(
+        m.UsuarioIlpiPerfil.usuario_id == autor.id, m.UsuarioIlpiPerfil.ilpi_id == ilpi.id))).first()
+    ap = _new_user(nome="Aprovadora RT")
+    db.add(ap)
+    await db.flush()
+    db.add_all([m.Funcionario(id=_new_id(), ilpi_id=ilpi.id, usuario_id=ap.id, nome=ap.nome,
+                              email=ap.email, situacao="ativo"),
+                _new_link(ap.id, vinculo.perfil_id, ilpi.id)])
+    await db.flush()
+    await abrir_sessao(db, ap)
+    await db.commit()
+    return _headers(ap, ilpi_id=ilpi.id)
+
+
 def _code(response):
     detail = response.json().get("detail")
     return detail.get("code") if isinstance(detail, dict) else None
@@ -225,7 +244,7 @@ def _plano_payload(residente_id):
     return {"residente_id": residente_id, "data_inicial": "2026-09-01", "objetivos": "Manter autonomia"}
 
 
-async def _lifecycle(client, headers, residente_id, *, revisor_id, aprovador_id):
+async def _lifecycle(client, headers, residente_id, *, revisor_id, aprovador_id, headers_aprovador):
     """Cria plano e avança até vigente; retorna plano completo."""
     r = await client.post("/api/planos-cuidados/", json=_plano_payload(residente_id), headers=headers)
     assert r.status_code == 201, r.text
@@ -242,7 +261,7 @@ async def _lifecycle(client, headers, residente_id, *, revisor_id, aprovador_id)
     assert r.status_code == 201, r.text
     r = await client.post(f"/api/planos-cuidados/{plano_id}/revisar", json={"funcionario_id": revisor_id}, headers=headers)
     assert r.status_code == 200, r.text
-    r = await client.post(f"/api/planos-cuidados/{plano_id}/aprovar", json={"funcionario_id": aprovador_id}, headers=headers)
+    r = await client.post(f"/api/planos-cuidados/{plano_id}/aprovar", json={"funcionario_id": aprovador_id}, headers=headers_aprovador)
     assert r.status_code == 200, r.text
     r = await client.post(f"/api/planos-cuidados/{plano_id}/ativar", headers=headers)
     assert r.status_code == 200, r.text
@@ -363,11 +382,12 @@ def test_08_completude_422(pais_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
+        ha = await _headers_aprovador(db, ilpi, user)
         r = await client.post("/api/planos-cuidados/", json=_plano_payload(res.id), headers=h)
         pid = r.json()["id"]
         await client.patch(f"/api/planos-cuidados/{pid}", json={"situacao": "em_elaboracao"}, headers=h)
         await client.post(f"/api/planos-cuidados/{pid}/revisar", json={"funcionario_id": rev.id}, headers=h)
-        r = await client.post(f"/api/planos-cuidados/{pid}/aprovar", json={"funcionario_id": rev.id}, headers=h)
+        r = await client.post(f"/api/planos-cuidados/{pid}/aprovar", json={"funcionario_id": rev.id}, headers=ha)
         assert r.status_code == 422, r.text
     asyncio.run(_with_client(pais_db, op))
 
@@ -381,14 +401,17 @@ def test_09_lifecycle_vigente_e_unico_vigente(pais_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
-        plano = await _lifecycle(client, h, res.id, revisor_id=rev.id, aprovador_id=apr.id)
+        ha = await _headers_aprovador(db, ilpi, user)
+        plano = await _lifecycle(client, h, res.id, revisor_id=rev.id, aprovador_id=apr.id, headers_aprovador=ha)
         assert plano["situacao"] == "vigente"
         # E2.3 (#381): revisor e aprovador sao quem registra (o funcionario da sessao);
         # o funcionario_id escolhido no corpo e ignorado.
         proprio = (await db.scalars(select(m.Funcionario).where(m.Funcionario.usuario_id == user.id))).one()
-        assert plano["revisor_funcionario_id"] == proprio.id == plano["aprovador_funcionario_id"]
+        assert plano["revisor_funcionario_id"] == proprio.id and plano["revisor_nome"] == proprio.nome
         assert rev.id != proprio.id and apr.id != proprio.id
-        assert plano["revisor_nome"] == proprio.nome == plano["aprovador_nome"]
+        # P14: aprovou outra pessoa (a da sessao que aprovou), nunca quem revisou.
+        assert plano["aprovador_funcionario_id"] not in (proprio.id, apr.id)
+        assert plano["aprovador_nome"] == "Aprovadora RT"
         assert len(plano["necessidades"]) == 1 and len(plano["metas"]) == 1 and len(plano["intervencoes"]) == 1
         # segundo plano não pode ativar com vigente existente
         r = await client.post("/api/planos-cuidados/", json=_plano_payload(res.id), headers=h)
@@ -398,7 +421,7 @@ def test_09_lifecycle_vigente_e_unico_vigente(pais_db):
         await client.post(f"/api/planos-cuidados/{pid2}/metas", json={"descricao": "M"}, headers=h)
         await client.post(f"/api/planos-cuidados/{pid2}/intervencoes", json={"descricao": "I"}, headers=h)
         await client.post(f"/api/planos-cuidados/{pid2}/revisar", json={"funcionario_id": rev.id}, headers=h)
-        await client.post(f"/api/planos-cuidados/{pid2}/aprovar", json={"funcionario_id": apr.id}, headers=h)
+        await client.post(f"/api/planos-cuidados/{pid2}/aprovar", json={"funcionario_id": apr.id}, headers=ha)
         r = await client.post(f"/api/planos-cuidados/{pid2}/ativar", headers=h)
         assert r.status_code == 409, r.text
     asyncio.run(_with_client(pais_db, op))
@@ -412,6 +435,7 @@ def test_10_bloqueio_edicao_pos_aprovacao(pais_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
+        ha = await _headers_aprovador(db, ilpi, user)
         r = await client.post("/api/planos-cuidados/", json=_plano_payload(res.id), headers=h)
         pid = r.json()["id"]
         await client.patch(f"/api/planos-cuidados/{pid}", json={"situacao": "em_elaboracao"}, headers=h)
@@ -419,7 +443,7 @@ def test_10_bloqueio_edicao_pos_aprovacao(pais_db):
         await client.post(f"/api/planos-cuidados/{pid}/metas", json={"descricao": "M"}, headers=h)
         await client.post(f"/api/planos-cuidados/{pid}/intervencoes", json={"descricao": "I"}, headers=h)
         await client.post(f"/api/planos-cuidados/{pid}/revisar", json={"funcionario_id": rev.id}, headers=h)
-        await client.post(f"/api/planos-cuidados/{pid}/aprovar", json={"funcionario_id": rev.id}, headers=h)
+        await client.post(f"/api/planos-cuidados/{pid}/aprovar", json={"funcionario_id": rev.id}, headers=ha)
         assert (await client.patch(f"/api/planos-cuidados/{pid}", json={"objetivos": "novo"}, headers=h)).status_code == 409
         r = await client.post(f"/api/planos-cuidados/{pid}/necessidades", json={"descricao": "N2", "origem": "manual"}, headers=h)
         assert r.status_code == 409, r.text
@@ -434,7 +458,8 @@ def test_11_nova_versao_e_substituicao(pais_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
-        v1 = await _lifecycle(client, h, res.id, revisor_id=rev.id, aprovador_id=rev.id)
+        ha = await _headers_aprovador(db, ilpi, user)
+        v1 = await _lifecycle(client, h, res.id, revisor_id=rev.id, aprovador_id=rev.id, headers_aprovador=ha)
         nid_v1 = v1["intervencoes"][0]["necessidade_id"]
         assert nid_v1 == v1["necessidades"][0]["id"]
         r = await client.post(f"/api/planos-cuidados/{v1['id']}/nova-versao", json={"motivo": "Reavaliacao trimestral"}, headers=h)
@@ -453,7 +478,7 @@ def test_11_nova_versao_e_substituicao(pais_db):
         # avança v2 até ativar: v1 passa a substituido
         await client.patch(f"/api/planos-cuidados/{v2['id']}", json={"situacao": "em_elaboracao"}, headers=h)
         await client.post(f"/api/planos-cuidados/{v2['id']}/revisar", json={"funcionario_id": rev.id}, headers=h)
-        await client.post(f"/api/planos-cuidados/{v2['id']}/aprovar", json={"funcionario_id": rev.id}, headers=h)
+        await client.post(f"/api/planos-cuidados/{v2['id']}/aprovar", json={"funcionario_id": rev.id}, headers=ha)
         # vigente impede ativação da v2 antes de encerrar v1
         assert (await client.post(f"/api/planos-cuidados/{v2['id']}/ativar", headers=h)).status_code == 409
         r = await client.post(f"/api/planos-cuidados/{v1['id']}/encerrar", json={"motivo": "Substituido por v2", "funcionario_id": rev.id}, headers=h)
@@ -472,6 +497,7 @@ def test_12_substituicao_direta_aprovado(pais_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
+        ha = await _headers_aprovador(db, ilpi, user)
         # v1 até aprovado (sem ativar)
         r = await client.post("/api/planos-cuidados/", json=_plano_payload(res.id), headers=h)
         v1 = r.json()["id"]
@@ -480,12 +506,12 @@ def test_12_substituicao_direta_aprovado(pais_db):
         await client.post(f"/api/planos-cuidados/{v1}/metas", json={"descricao": "M"}, headers=h)
         await client.post(f"/api/planos-cuidados/{v1}/intervencoes", json={"descricao": "I"}, headers=h)
         await client.post(f"/api/planos-cuidados/{v1}/revisar", json={"funcionario_id": rev.id}, headers=h)
-        await client.post(f"/api/planos-cuidados/{v1}/aprovar", json={"funcionario_id": rev.id}, headers=h)
+        await client.post(f"/api/planos-cuidados/{v1}/aprovar", json={"funcionario_id": rev.id}, headers=ha)
         r = await client.post(f"/api/planos-cuidados/{v1}/nova-versao", json={"motivo": "Ajuste"}, headers=h)
         v2 = r.json()["id"]
         await client.patch(f"/api/planos-cuidados/{v2}", json={"situacao": "em_elaboracao"}, headers=h)
         await client.post(f"/api/planos-cuidados/{v2}/revisar", json={"funcionario_id": rev.id}, headers=h)
-        await client.post(f"/api/planos-cuidados/{v2}/aprovar", json={"funcionario_id": rev.id}, headers=h)
+        await client.post(f"/api/planos-cuidados/{v2}/aprovar", json={"funcionario_id": rev.id}, headers=ha)
         assert (await client.post(f"/api/planos-cuidados/{v2}/ativar", headers=h)).status_code == 200
         r = await client.get(f"/api/planos-cuidados/{v1}", headers=h)
         assert r.json()["situacao"] == "substituido" and r.json()["superseded_by"] == v2
@@ -500,7 +526,8 @@ def test_13_encerramento_exige_motivo_e_historico_somente_leitura(pais_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
-        v = await _lifecycle(client, h, res.id, revisor_id=rev.id, aprovador_id=rev.id)
+        ha = await _headers_aprovador(db, ilpi, user)
+        v = await _lifecycle(client, h, res.id, revisor_id=rev.id, aprovador_id=rev.id, headers_aprovador=ha)
         assert (await client.post(f"/api/planos-cuidados/{v['id']}/encerrar", json={"funcionario_id": rev.id}, headers=h)).status_code == 422
         r = await client.post(f"/api/planos-cuidados/{v['id']}/encerrar", json={"motivo": "Obito", "funcionario_id": rev.id}, headers=h)
         assert r.status_code == 200 and r.json()["situacao"] == "encerrado"
@@ -591,7 +618,8 @@ def test_17_auditoria_lifecycle(pais_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
-        v = await _lifecycle(client, h, res.id, revisor_id=rev.id, aprovador_id=rev.id)
+        ha = await _headers_aprovador(db, ilpi, user)
+        v = await _lifecycle(client, h, res.id, revisor_id=rev.id, aprovador_id=rev.id, headers_aprovador=ha)
         await client.post(f"/api/planos-cuidados/{v['id']}/encerrar",
                           json={"motivo": "Alta", "funcionario_id": rev.id}, headers=h)
         rows = (await db.execute(select(m.Auditoria.acao).where(m.Auditoria.ilpi_id == ilpi.id))).scalars().all()
@@ -618,4 +646,33 @@ def test_18_rbac_granular_por_acao(pais_db):
         assert (await client.patch(f"/api/planos-cuidados/{pid}", json={"objetivos": "x"}, headers=hr)).status_code == 403
         r = await client.post(f"/api/planos-cuidados/{pid}/necessidades", json={"descricao": "N", "origem": "manual"}, headers=hr)
         assert r.status_code == 403, r.text
+    asyncio.run(_with_client(pais_db, op))
+
+
+def test_19_p14_quem_elaborou_ou_revisou_nao_aprova(pais_db):
+    """P14 (decisao do PO): segregacao entre elaborar/revisar e a aprovacao final."""
+    async def op(client, db):
+        ilpi = _new_institution()
+        autora = await _create_ilpi_user(db, ilpi, permissions=ALL6)
+        res = await _create_residente(db, ilpi.id)
+        await db.commit()
+        h_autora = _headers(autora, ilpi_id=ilpi.id)
+        h_revisora = await _headers_aprovador(db, ilpi, autora)
+        h_rt = await _headers_aprovador(db, ilpi, autora)
+        pid = (await client.post("/api/planos-cuidados/", json=_plano_payload(res.id), headers=h_autora)).json()["id"]
+        await client.patch(f"/api/planos-cuidados/{pid}", json={"situacao": "em_elaboracao"}, headers=h_autora)
+        await client.post(f"/api/planos-cuidados/{pid}/necessidades", json={"descricao": "N", "origem": "manual"}, headers=h_autora)
+        await client.post(f"/api/planos-cuidados/{pid}/metas", json={"descricao": "M"}, headers=h_autora)
+        await client.post(f"/api/planos-cuidados/{pid}/intervencoes", json={"descricao": "I"}, headers=h_autora)
+        assert (await client.post(f"/api/planos-cuidados/{pid}/revisar", headers=h_revisora)).status_code == 200
+        # Quem elaborou nao aprova; quem revisou tambem nao.
+        for h in (h_autora, h_revisora):
+            r = await client.post(f"/api/planos-cuidados/{pid}/aprovar", headers=h)
+            assert r.status_code == 403 and _code(r) == "SEGREGACAO_PAIS", r.text
+            assert "não pode aprová-lo" in r.json()["detail"]["message"]
+        assert (await client.get(f"/api/planos-cuidados/{pid}", headers=h_autora)).json()["situacao"] == "em_revisao"
+        # Outra pessoa habilitada aprova; o aprovador gravado e a sessao dela.
+        r = await client.post(f"/api/planos-cuidados/{pid}/aprovar", headers=h_rt)
+        assert r.status_code == 200 and r.json()["situacao"] == "aprovado", r.text
+        assert r.json()["aprovador_funcionario_id"] != r.json()["revisor_funcionario_id"]
     asyncio.run(_with_client(pais_db, op))

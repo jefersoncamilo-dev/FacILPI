@@ -31,6 +31,7 @@ planos_router = APIRouter(prefix="/planos-cuidados", tags=["planos-cuidados"], d
 DRAFT_STATES = ("rascunho", "em_elaboracao")
 PAIS_CONFLITO = "PAIS_CONFLITO"
 PAIS_INVALIDO = "PAIS_INVALIDO"
+SEGREGACAO_PAIS = "SEGREGACAO_PAIS"
 
 
 def _now():
@@ -305,6 +306,13 @@ async def aprovar_plano(id: str, request: Request, payload: s.FuncionarioRef | N
         # E2.3 (#381): o aprovador e quem registra; `funcionario_id` do corpo e ignorado.
         aprovador = await _funcionario_da_sessao(db, context, "aprovacao")
         await _ensure_funcionario(db, aprovador.id, context, "aprovador")
+        # P14 (decisao do PO, 12/12): segregacao. Quem elaborou (autor do plano) ou
+        # revisou nao da a aprovacao final; ela e de outra pessoa habilitada (ex.: RT).
+        if obj.autor_id == context.user.id or obj.revisor_funcionario_id == aprovador.id:
+            raise HTTPException(status_code=403, detail={
+                "code": SEGREGACAO_PAIS,
+                "message": "Quem elaborou ou revisou este plano não pode aprová-lo. "
+                           "Peça a aprovação a outra pessoa habilitada (ex.: RT)."})
         await _completude(db, obj, context)
         before = _data(obj)
         obj.situacao, obj.aprovador_funcionario_id, obj.aprovado_em = "aprovado", aprovador.id, _now()

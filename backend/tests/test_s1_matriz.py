@@ -388,6 +388,8 @@ def test_06_cuidador_executa_sem_aprovar_nem_medicar(s1_db):
             {"planos_cuidados:ler", "planos_cuidados:criar", "planos_cuidados:atualizar",
              "planos_cuidados:revisar", "planos_cuidados:aprovar",
              "programacoes:ler", "programacoes:criar", "ocorrencias:ler", "execucoes:ler"})
+        # P14: quem elaborou o PAIS nao o aprova; a aprovacao e de outra pessoa habilitada.
+        aprovadora = await _apoio_clinico(db, ilpi, {"planos_cuidados:ler", "planos_cuidados:aprovar"})
         alvo = await _create_plain_user(db, ilpi, nome="Cuidador")
         res = m.Residente(id=_new_id(), instituicao_id=ilpi.id, nome="Res S.1", data_nascimento=date(1940, 5, 1))
         db.add(res)
@@ -410,7 +412,8 @@ def test_06_cuidador_executa_sem_aprovar_nem_medicar(s1_db):
         r = await client.post(f"/api/planos-cuidados/{pid}/intervencoes", json={"descricao": "I"}, headers=hs)
         iid = r.json()["id"]
         await client.post(f"/api/planos-cuidados/{pid}/revisar", json={"funcionario_id": rev.id}, headers=hs)
-        await client.post(f"/api/planos-cuidados/{pid}/aprovar", json={"funcionario_id": rev.id}, headers=hs)
+        assert (await client.post(f"/api/planos-cuidados/{pid}/aprovar",
+                                  headers=_headers(aprovadora, ilpi_id=ilpi.id))).status_code == 200
         await client.post(f"/api/planos-cuidados/{pid}/ativar", headers=hs)
         inicio = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
         r = await client.post("/api/programacoes-cuidado/",

@@ -69,7 +69,7 @@ async def _cenario(client, db):
     hp = _headers(gestor_pais, ilpi_id=ilpi.id)
     revisor = await _create_funcionario(db, ilpi)
     await db.commit()
-    pais_id, intervencao_id = await _setup_pais_vigente(client, hp, rita.id, revisor.id)
+    pais_id, intervencao_id = await _setup_pais_vigente(client, hp, rita.id, revisor.id, db=db)
     prog = await _ok(await client.post("/api/programacoes-cuidado/", headers=hp, json=_prog_payload(pais_id, intervencao_id, inicio_horas=-3)), 201)
     ocorrencia = (await db.scalars(select(m.OcorrenciaCuidado).where(
         m.OcorrenciaCuidado.programacao_id == prog["id"]).order_by(m.OcorrenciaCuidado.previsto_em))).first()

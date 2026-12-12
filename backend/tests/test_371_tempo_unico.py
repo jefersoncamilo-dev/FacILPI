@@ -75,7 +75,7 @@ def test_programacao_de_cuidado_grava_fuso_da_ilpi(rotina_db):
         res = await d2._create_residente(db, ilpi.id)
         await db.commit()
         h = d2._headers(user, ilpi_id=ilpi.id)
-        pid, iid = await d2._setup_pais_vigente(client, h, res.id, rev.id)
+        pid, iid = await d2._setup_pais_vigente(client, h, res.id, rev.id, db=db)
         payload = d2._prog_payload(pid, iid) | {"timezone": "Etc/UTC"}
         r = await client.post("/api/programacoes-cuidado/", json=payload, headers=h)
         assert r.status_code == 201, r.text

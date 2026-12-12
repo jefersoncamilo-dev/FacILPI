@@ -176,7 +176,7 @@ def test_avaliacao_grau_e_pais(alertas_db):
                               validade=_hoje() - timedelta(days=1)),
         ])
         await db.commit()
-        pais_id, _ = await _setup_pais_vigente(client, h, ativo.id, revisor.id)
+        pais_id, _ = await _setup_pais_vigente(client, h, ativo.id, revisor.id, db=db)
         meio = await _alertas(client, h)
         assert not _por_regra(meio, "avaliacao_vencida") and not _por_regra(meio, "grau_ausente")
         assert not _por_regra(meio, "pais_ausente")
@@ -205,7 +205,7 @@ def test_plantao_cuidados_doses_e_intercorrencias(alertas_db):
         await db.commit()
 
         # Cuidado: PAIS vigente -> programacao; uma ocorrencia passa do horario.
-        pais_id, intervencao_id = await _setup_pais_vigente(client, h, res.id, revisor.id)
+        pais_id, intervencao_id = await _setup_pais_vigente(client, h, res.id, revisor.id, db=db)
         r = await client.post("/api/programacoes-cuidado/", headers=h, json=_prog_payload(pais_id, intervencao_id, inicio_horas=-3))
         assert r.status_code == 201, r.text
         ocorrencia = (await db.scalars(select(m.OcorrenciaCuidado).where(

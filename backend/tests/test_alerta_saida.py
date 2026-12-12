@@ -45,7 +45,7 @@ async def _cuidado_assumido(client, db):
     res = await _residente(db, ilpi.id, "Iolanda Sintetica")
     revisor = await _create_funcionario(db, ilpi)
     await db.commit()
-    pais_id, intervencao_id = await _setup_pais_vigente(client, h, res.id, revisor.id)
+    pais_id, intervencao_id = await _setup_pais_vigente(client, h, res.id, revisor.id, db=db)
     r = await client.post("/api/programacoes-cuidado/", headers=h, json=_prog_payload(pais_id, intervencao_id, inicio_horas=-3))
     assert r.status_code == 201, r.text
     ocorrencias = (await db.scalars(select(m.OcorrenciaCuidado).where(

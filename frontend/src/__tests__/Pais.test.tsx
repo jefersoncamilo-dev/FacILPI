@@ -217,6 +217,18 @@ describe('PAIS — ciclo no detalhe', () => {
     expect(await screen.findByText('Somente plano em revisao pode ser aprovado')).toBeTruthy()
   })
 
+  it('P14: quem elaborou ou revisou é avisado antes e recebe a recusa do backend', async () => {
+    const user = userEvent.setup()
+    responde([plano({ id: 'p1', situacao: 'em_revisao', ...COMPLETO })])
+    const msg = 'Quem elaborou ou revisou este plano não pode aprová-lo. Peça a aprovação a outra pessoa habilitada (ex.: RT).'
+    mockPost.mockRejectedValueOnce({ response: { status: 403, data: { detail: { code: 'SEGREGACAO_PAIS', message: msg } } } })
+    renderEm('/plano/p1')
+    const etapa = within(await screen.findByRole('region', { name: 'Próxima etapa' }))
+    expect(etapa.getByText(/Quem elaborou ou revisou o plano não pode aprová-lo/)).toBeTruthy()
+    await user.click(etapa.getByRole('button', { name: 'Registrar aprovação' }))
+    expect(await screen.findByText(msg)).toBeTruthy()
+  })
+
   it('nova versão aprovada não entra em vigência enquanto a anterior estiver vigente', async () => {
     responde([
       plano({ id: 'v1', situacao: 'vigente', ...COMPLETO }),

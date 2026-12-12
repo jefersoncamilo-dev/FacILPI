@@ -156,7 +156,8 @@ async def _cenario() -> dict:
         iid = _ok(await c.post(f"/api/planos-cuidados/{pid}/intervencoes", headers=h,
                                json={"descricao": INTERVENCAO, "frequencia": "diaria"}), 201)["id"]
         _ok(await c.post(f"/api/planos-cuidados/{pid}/revisar", headers=h, json={"funcionario_id": revisor.id}))
-        _ok(await c.post(f"/api/planos-cuidados/{pid}/aprovar", headers=h, json={"funcionario_id": revisor.id}))
+        # P14: quem elaborou o PAIS nao o aprova; aprova outra pessoa do mesmo perfil.
+        _ok(await c.post(f"/api/planos-cuidados/{pid}/aprovar", headers=_h(colega_a, ilpi_a)))
         _ok(await c.post(f"/api/planos-cuidados/{pid}/ativar", headers=h))
         _ok(await c.post("/api/programacoes-cuidado/", headers=h, json={
             "plano_id": pid, "intervencao_id": iid, "horarios": ["08:00", "20:00"], "timezone": "America/Sao_Paulo",
