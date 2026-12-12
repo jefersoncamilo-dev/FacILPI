@@ -3,6 +3,7 @@ import { ArrowLeft, Pill } from 'lucide-react'
 import { formatDateTime, mensagemDeErro } from '../../services/api'
 import { Dialog, DialogContent } from '../ui/dialog'
 import { cn } from '../../lib/utils'
+import { formatarHoraDoItem } from '../../lib/tempo'
 import {
   ROTULO_RESULTADO_DOSE,
   corrigirDose,
@@ -140,12 +141,21 @@ function Lista({
         const nome = nomes[registro.residente_id] || registro.residente_id
         const remedio = registro.descricao || 'Medicamento prescrito'
         const corrigido = Boolean(registro.estornado_em)
+        // E1.5 (#372): estorno sem substituto = dose anulada (volta a ficar pendente).
+        const anulada = corrigido && registro.anulada === true
+        const qtd = registro.quantidade_realizada != null
+          ? `${Number(registro.quantidade_realizada)}${registro.unidade ? ` ${registro.unidade}` : ''}` : null
         return (
           <li key={registro.id} className={cn('rounded-lg border p-3', corrigido ? 'border-border bg-muted/50' : 'border-border')}>
             <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{nome}</div>
-                <div className="truncate text-sm text-muted-foreground">{remedio} • {formatDateTime(registro.ocorrido_em)}</div>
+                <div className="truncate text-sm text-muted-foreground">{remedio}</div>
+                <div className="text-sm text-muted-foreground">
+                  {registro.previsto_em ? `Previsto ${formatarHoraDoItem(registro.previsto_em)} · ` : ''}
+                  {registro.resultado === 'administrada' ? 'Dada' : 'Registrada'} {formatarHoraDoItem(registro.ocorrido_em)}
+                  {qtd ? ` · Qtd ${qtd}` : ''}
+                </div>
                 <div className={cn('mt-1 text-sm font-medium', corrigido ? 'text-muted-foreground line-through' : registro.resultado === 'administrada' ? 'text-primary' : 'text-alerta-forte')}>
                   {ROTULO_RESULTADO_DOSE[registro.resultado]}{registro.justificativa ? `: ${registro.justificativa}` : ''}
                 </div>
@@ -153,8 +163,8 @@ function Lista({
                   {registro.substitui_id ? 'Correção' : 'Registrado'}{registro.executor_nome ? ` por ${registro.executor_nome}` : ''}
                 </div>
                 {corrigido && (
-                  <div className="mt-1 text-sm font-medium text-foreground">
-                    Corrigido{registro.motivo_estorno ? `: ${registro.motivo_estorno}` : ''}
+                  <div className={cn('mt-1 text-sm font-medium', anulada ? 'text-critico-texto' : 'text-foreground')}>
+                    {anulada ? 'Anulado' : 'Corrigido'}{registro.motivo_estorno ? `: ${registro.motivo_estorno}` : ''}
                   </div>
                 )}
               </div>
@@ -223,7 +233,15 @@ function FormCorrecao({
     <div className="space-y-4">
       <div className="rounded-lg bg-muted px-4 py-3">
         <div className="font-medium text-foreground">{registro.descricao || 'Medicamento prescrito'}</div>
-        <div className="mt-0.5 text-sm text-muted-foreground">{nome} • {formatDateTime(registro.ocorrido_em)}</div>
+        <div className="mt-0.5 text-sm text-muted-foreground">
+          {nome}{registro.previsto_em ? ` • previsto ${formatarHoraDoItem(registro.previsto_em)}` : ''} • registrado {formatarHoraDoItem(registro.ocorrido_em)}
+        </div>
+        {registro.quantidade_realizada != null && (
+          <div className="text-sm text-muted-foreground">
+            Quantidade: {Number(registro.quantidade_realizada)}{registro.unidade ? ` ${registro.unidade}` : ''}
+            {registro.dose_prescrita ? ` (prescrita: ${registro.dose_prescrita}${registro.unidade ? ` ${registro.unidade}` : ''})` : ''}
+          </div>
+        )}
         <div className="mt-1 text-sm">
           Registrado como <strong>{ROTULO_RESULTADO_DOSE[registro.resultado]}</strong>
           {registro.justificativa ? `: ${registro.justificativa}` : ''}

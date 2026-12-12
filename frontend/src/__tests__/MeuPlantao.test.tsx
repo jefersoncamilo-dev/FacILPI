@@ -165,6 +165,39 @@ describe('MeuPlantao — ações usam o endpoint oficial de cada origem', () => 
     expect(payload).toMatchObject({ dose_prevista_id: 'dose-1', resultado: 'administrada', quantidade_realizada: 2 })
   })
 
+  it('7b. E1.3 (#372): diálogo mostra a prescrição, quantidade vem preenchida e divergência pede justificativa', async () => {
+    const user = userEvent.setup()
+    const dose = { ...DOSE, medicacao: { medicamento: 'Paracetamol 500 mg', dose: '1', unidade: 'cp', via: 'oral' } }
+    respondeCom([dose])
+    mockPost
+      .mockRejectedValueOnce({ response: { status: 409, data: { detail: {
+        code: 'REGISTRO_DIVERGENTE', message: 'Confira',
+        divergencias: [{ chave: 'quantidade', texto: 'Quantidade 2 cp diferente da prescrita (1 cp).' }] } } } })
+      .mockResolvedValueOnce({ data: {} } as any)
+    renderPlantao()
+
+    await user.click(await screen.findByRole('button', { name: 'Registrar administração' }))
+    const resumo = screen.getByLabelText('Dose a registrar')
+    expect(resumo.textContent).toContain('João Souza')
+    expect(resumo.textContent).toContain('Paracetamol 500 mg')
+    expect(resumo.textContent).toContain('1 cp')
+    expect(resumo.textContent).toContain('oral')
+    expect(resumo.textContent).toContain('10:00') // 13:00 UTC = 10:00 na ILPI
+    const qtd = screen.getByLabelText('Quantidade administrada') as HTMLInputElement
+    expect(qtd.value).toBe('1')
+    await user.clear(qtd)
+    await user.type(qtd, '2')
+    await user.click(screen.getByRole('button', { name: 'Confirmar' }))
+
+    expect(await screen.findByText('Quantidade 2 cp diferente da prescrita (1 cp).')).toBeTruthy()
+    const registrar = screen.getByRole('button', { name: 'Registrar mesmo assim' })
+    expect((registrar as HTMLButtonElement).disabled).toBe(true)
+    await user.type(screen.getByLabelText('Justificativa (obrigatória)'), 'Médico autorizou')
+    await user.click(registrar)
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(2))
+    expect(mockPost.mock.calls[1][1]).toMatchObject({ quantidade_realizada: 2, justificativa_divergencia: 'Médico autorizou' })
+  })
+
   it('8. intercorrência encerra em /intercorrencias/{id}/encerrar', async () => {
     const user = userEvent.setup()
     respondeCom(TRES_ITENS)

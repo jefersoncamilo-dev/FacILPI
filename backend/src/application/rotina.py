@@ -25,6 +25,7 @@ from ..infrastructure import models as m
 from ..infrastructure.database import get_db
 from . import schemas as s
 from .audit import add_audit
+from . import divergencias as dv
 from .medicacao import garantir_horizonte_doses
 from .saida_residente import SITUACOES_SAIDA
 from .tempo import fuso_da_ilpi
@@ -484,8 +485,10 @@ async def _validate_fato(db, programacao, ocorrencia, payload, context, now):
         _fail("Ocorrido em nao pode estar no futuro", 422)
 
 
-async def _record(db, ocorrencia, programacao, payload, context, request, now, substitui_id=None):
-    values = payload.model_dump(exclude={"ocorrencia_id"})
+async def _record(db, ocorrencia, programacao, payload, context, request, now, substitui_id=None, divergencias=None,
+                  justificativa_divergencia=None):
+    values = payload.model_dump(exclude={"ocorrencia_id", "justificativa_divergencia"})
+    values["divergencias"], values["justificativa_divergencia"] = divergencias, justificativa_divergencia
     values["ocorrido_em"] = _utc(values["ocorrido_em"])
     obj = m.ExecucaoCuidado(**values, ocorrencia_id=ocorrencia.id, ilpi_id=context.ilpi_id,
         residente_id=ocorrencia.residente_id, programacao_id=programacao.id,
@@ -506,8 +509,22 @@ async def registrar_execucao(payload: s.ExecucaoCreate, request: Request, db: As
         await _validate_fato(db, programacao, ocorrencia, payload, context, now)
         if not (await _ocorrencia_response(db, ocorrencia))["pendente"]:
             _fail("Ocorrencia ja possui execucao vigente")
-        result = _data(await _record(db, ocorrencia, programacao, payload, context, request, now))
+        chaves, justificativa = await _divergencias_cuidado(db, ocorrencia, payload, context)
+        result = _data(await _record(db, ocorrencia, programacao, payload, context, request, now,
+                                     divergencias=chaves, justificativa_divergencia=justificativa))
     return result
+
+
+async def _divergencias_cuidado(db, ocorrencia, payload, context):
+    """E1.4 (#372): item de dia futuro nao vira "feito hoje"; fora da janela pede justificativa."""
+    fuso = await fuso_da_ilpi(db, context.ilpi_id)
+    previsto, ocorrido = _utc(ocorrencia.previsto_em), _utc(payload.ocorrido_em)
+    dv.bloquear_outro_dia(previsto, ocorrido, fuso)
+    if payload.resultado != "executada":
+        return None, None
+    antes, depois = await dv.janela(db, context.ilpi_id, "cuidado")
+    itens = dv.de_janela(previsto, ocorrido, antes, depois, fuso)
+    return dv.exigir_justificativa(itens, payload.justificativa_divergencia)
 
 
 @execucoes_router.get("/", response_model=list[s.ExecucaoResponse])
@@ -649,7 +666,12 @@ async def meu_plantao(a_partir_de: AwareDatetime | None = None, ate: AwareDateti
         ~_has_admin_vigente(),
         *([m.DosePrevista.residente_id == residente_id] if residente_id is not None else []),
     ).order_by(m.DosePrevista.previsto_em, m.DosePrevista.id).limit(limit))).all()
+    # E1.3 (#372): o dialogo de registro mostra medicamento, dose e via (snapshot da prescricao, mesma ILPI).
+    prescricoes = {p.id: p for p in (await db.scalars(select(m.Prescricao).where(
+        m.Prescricao.ilpi_id == context.ilpi_id,
+        m.Prescricao.id.in_({dose.prescricao_id for dose, _ in doses})))).all()} if doses else {}
     for dose, _ in doses:
+        prescricao = prescricoes.get(dose.prescricao_id)
         items.append({
             "origem": "medicacao",
             "registro_id": dose.id,
@@ -657,6 +679,10 @@ async def meu_plantao(a_partir_de: AwareDatetime | None = None, ate: AwareDateti
             "descricao": "Dose prevista de medicacao",
             "previsto_em": _utc(dose.previsto_em),
             "prioridade": None,
+            "medicacao": None if prescricao is None else {
+                "medicamento": (prescricao.medicamento_snapshot or {}).get("nome"),
+                "dose": prescricao.dose, "unidade": prescricao.unidade, "via": prescricao.via,
+            },
         })
     # B1: com `limit` atingido, quem sobrevive ao corte passa a ser decidido pela
     # hora do evento, nao pela de criacao. `previsto_em` segue None: intercorrencia
