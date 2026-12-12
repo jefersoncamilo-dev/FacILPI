@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, Check, CheckCircle2, CircleDot, Clock, Copy, Loader2, Plus, Trash2, XCircle } from 'lucide-react'
 import { api, formatDate, formatDateTime, mensagemDeErro } from '../services/api'
@@ -43,20 +43,27 @@ export function PaisDetalhe() {
   const [anterior, setAnterior] = useState<Plano | null>(null)
   const [programar, setProgramar] = useState<Intervencao | null>(null)
 
+  // E3.1 (D71): só vale a resposta da versão aberta agora; outra que chegue
+  // atrasada (rede lenta) não mostra a v1 no endereço da v2.
+  const seq = useRef(0)
   const carregar = useCallback(async () => {
+    const meu = ++seq.current
     try {
       const p = await paisApi.obter(id)
+      if (meu !== seq.current) return
       setPlano(p)
       setFalha(null)
       api.get<{ nome: string }>(`/residentes/${p.residente_id}`).then(r => setNome(r.data?.nome || null)).catch(() => setNome(null))
       if (p.anterior_id) paisApi.obter(p.anterior_id).then(setAnterior).catch(() => setAnterior(null))
       else setAnterior(null)
     } catch (e: any) {
+      if (meu !== seq.current) return
       setFalha(e?.response?.status === 404 ? 'nao_encontrado' : 'erro')
     }
   }, [id])
 
-  useEffect(() => { carregar() }, [carregar])
+  // Outra versão (ou outro plano): carregando, sem o conteúdo da anterior.
+  useEffect(() => { setPlano(null); setAnterior(null); setFalha(null); carregar() }, [carregar])
   useEffect(() => {
     // Revisor, aprovador e responsável são designados entre os funcionários
     // ativos (contrato do backend). Sem acesso à equipe, as ações que exigem

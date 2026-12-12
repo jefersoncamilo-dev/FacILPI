@@ -18,6 +18,8 @@ import { CamposSubstitutoAvaliacao } from '../components/registro/CamposSubstitu
 import { AvisoEstornado, EstornarRegistro } from '../components/registro/EstornarRegistro'
 import { FormularioEscala } from '../components/avaliacoes/FormularioEscala'
 import { deCampoDataHora } from '../lib/tempo'
+import { CLASSE_DESTAQUE, useCarga, useDestaque } from '../hooks/useCarga'
+import { cn } from '../lib/utils'
 
 type ResidenteRef = { id: string; nome: string }
 const SELECT = 'flex h-12 w-full rounded-lg border border-input bg-card px-3 text-[16px] text-foreground focus-visible:border-brand-strong focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40'
@@ -28,8 +30,12 @@ export function Avaliacoes() {
   const { pode } = usePermissoesOuPadrao()
   const [params, setParams] = useSearchParams()
   const residenteFiltro = params.get('residente') || ''
-  const [avaliacoes, setAvaliacoes] = useState<Avaliacao[] | null>(null)
-  const [erro, setErro] = useState<string | null>(null)
+  // E3.1: carga comum; a avaliação registrada entra na lista na hora, destacada.
+  const { carga, recarregar: carregar, ajustar } = useCarga<Avaliacao[]>(avaliacoesApi.listar, [],
+    'Não foi possível carregar as avaliações.')
+  const avaliacoes = carga.status === 'ok' ? carga.dados : null
+  const erro = carga.status === 'negado' ? 'proibido' : carga.status === 'erro' ? carga.mensagem : null
+  const [destaque, destacar] = useDestaque()
   const [residentes, setResidentes] = useState<ResidenteRef[]>([])
   const [busca, setBusca] = useState('')
   const [aberta, setAberta] = useState<Avaliacao | null>(null)
@@ -45,17 +51,6 @@ export function Avaliacoes() {
   const escalasPermitidas = escalas === null ? null
     : escalas.filter(e => e.codigo !== 'katz' || pode('avaliacoes:aplicar_katz'))
 
-  const carregar = useCallback(async () => {
-    try {
-      setAvaliacoes(await avaliacoesApi.listar())
-      setErro(null)
-    } catch (e: any) {
-      setAvaliacoes(null)
-      setErro(e?.response?.status === 403 ? 'proibido' : mensagemDeErro(e, 'Não foi possível carregar as avaliações.'))
-    }
-  }, [])
-
-  useEffect(() => { carregar() }, [carregar])
   // M5 (#177): `?novo=1&id=` chega do alerta de avaliação vencida, que não traz
   // tipo nem instrumento — a nova copia os da avaliação vencida, se visível.
   const idBase = params.get('id')
@@ -137,7 +132,7 @@ export function Avaliacoes() {
                 return (
                   <li key={a.id}>
                     <button type="button" onClick={() => { setAviso(''); setAberta(a) }}
-                      className="glass flex min-h-[72px] w-full items-start gap-4 rounded-card px-4 py-3 text-left transition-colors hover:border-brand/50 sm:px-5">
+                      className={cn('glass flex min-h-[72px] w-full items-start gap-4 rounded-card px-4 py-3 text-left transition-colors hover:border-brand/50 sm:px-5', destaque === a.id && CLASSE_DESTAQUE)}>
                       <span aria-hidden="true" className="mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-soft text-primary">
                         <ClipboardCheck className="size-5" />
                       </span>
@@ -171,7 +166,9 @@ export function Avaliacoes() {
             setNova(null)
             setAviso(`Avaliação registrada para ${nomes.get(a.residente_id) || 'o residente'}.`)
             filtrarResidente(residenteFiltro)
-            carregar()
+            ajustar(lista => [a, ...lista.filter(x => x.id !== a.id)])
+            destacar(a.id)
+            void carregar()
           }} />
       )}
       {aberta && <DetalheAvaliacao avaliacao={aberta} escalas={escalas || []} nome={nomes.get(aberta.residente_id) || 'Residente'} aoFechar={() => setAberta(null)}
@@ -180,7 +177,7 @@ export function Avaliacoes() {
           setAviso(comSub
             ? 'Avaliação estornada e versão correta registrada. A estornada continua no histórico.'
             : 'Avaliação estornada. Ela continua no histórico; registre a avaliação correta se for o caso.')
-          carregar()
+          void carregar()
         }} />}
     </div>
   )

@@ -140,11 +140,15 @@ export function Medicacao() {
   const porPrescricao = useMemo(() => Object.fromEntries(prescricoes.map(p => [p.id, p])), [prescricoes])
 
   // `tratar` devolve true quando o próprio chamador cuidou do erro (ex.: alerta pendente, #345).
-  async function executar(promessa: Promise<unknown>, mensagem: string, tratar?: (e: unknown) => boolean) {
+  // E3.1 (D62): `aoSucesso` (fechar o formulário) roda assim que a ação dá certo,
+  // antes da nova consulta: com rede lenta o formulário não fica aberto após o sucesso.
+  async function executar(promessa: Promise<unknown>, mensagem: string, tratar?: (e: unknown) => boolean,
+                          aoSucesso?: () => void) {
     try {
       await promessa
       setSucesso(mensagem)
       setErro('')
+      aoSucesso?.()
       await carregar()
       return true
     } catch (e) {
@@ -370,7 +374,7 @@ function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, podeConfirmarAle
   nome: string
   podeAtualizar: boolean
   podeConfirmarAlerta: boolean
-  executar: (promessa: Promise<unknown>, mensagem: string, tratar?: (e: unknown) => boolean) => Promise<boolean>
+  executar: (promessa: Promise<unknown>, mensagem: string, tratar?: (e: unknown) => boolean, aoSucesso?: () => void) => Promise<boolean>
 }) {
   const [acao, setAcao] = useState<Acao | null>(null)
   const [motivo, setMotivo] = useState('')
@@ -420,7 +424,7 @@ function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, podeConfirmarAle
       setAlertas(pendentes)
       return true
     }
-    if (await executar(promessa, mensagens[acao], tratar)) fechar()
+    await executar(promessa, mensagens[acao], tratar, fechar)
   }
 
   function fechar() {

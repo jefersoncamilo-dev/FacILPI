@@ -140,6 +140,37 @@ describe('Medicacao (M9)', () => {
     })))
   })
 
+  it('E3.1 (D62): substituir com sucesso fecha o formulário, confirma e mostra a nova versão', async () => {
+    const user = userEvent.setup()
+    const prog = { id: 'g', horarios: ['08:00'], timezone: 'UTC', vigencia_inicio: 'x', situacao: 'ativa' }
+    prescricoes = [{ ...BASE, id: 'p-ativa', situacao: 'ativa', programacao: prog }]
+    mockPost.mockImplementation(async () => {
+      prescricoes = [
+        { ...BASE, id: 'p-ativa', situacao: 'substituida', motivo_substituicao: 'Ajuste de dose', programacao: prog },
+        { ...BASE, id: 'p-nova', situacao: 'ativa', dose: '2', anterior_id: 'p-ativa', programacao: prog },
+      ]
+      return { data: {} } as any
+    })
+    montar(TODAS)
+    const ativas = await screen.findByRole('region', { name: 'Ativas' })
+    // Rede lenta: a consulta depois do sucesso demora; o formulário fecha mesmo assim.
+    let liberar: () => void = () => {}
+    const original = mockGet.getMockImplementation()!
+    mockGet.mockImplementation(((url: string) => url === '/prescricoes/'
+      ? new Promise(res => { liberar = () => res({ data: prescricoes }) }) : original(url)) as any)
+    await user.click(within(ativas).getByRole('button', { name: 'Substituir' }))
+    const dose = within(ativas).getByLabelText('Nova dose')
+    await user.clear(dose)
+    await user.type(dose, '2')
+    await user.type(within(ativas).getByLabelText('Motivo'), 'Ajuste de dose')
+    await user.click(within(ativas).getByRole('button', { name: 'Confirmar' }))
+    expect(await screen.findByText('Prescrição substituída por nova versão.')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByLabelText('Nova dose')).toBeNull())
+    expect(screen.queryByLabelText('Motivo')).toBeNull()
+    liberar()
+    expect(await screen.findByRole('region', { name: /Substitu/ })).toBeTruthy()
+  })
+
   it('mostra a grade de doses do dia só para leitura', async () => {
     prescricoes = [{ ...BASE, id: 'p-ativa', situacao: 'ativa' }]
     montar(TODAS)

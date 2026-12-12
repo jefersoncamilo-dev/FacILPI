@@ -74,6 +74,24 @@ describe('M13 — Familiares e responsáveis', () => {
     expect(await screen.findByText('Familiar cadastrado.')).toBeTruthy()
   })
 
+  it('E3.1: o familiar cadastrado aparece na hora, destacado, mesmo com a nova consulta lenta', async () => {
+    const user = userEvent.setup()
+    const NOVO = { ...FAMILIAR, id: 'f2', nome: 'Luciana Nogueira', parentesco: 'Filha' }
+    mockPermissoes.mockResolvedValue({ data: { scope: 'ilpi', ilpi_id: 'ilpi1', permissoes: ['familiares:ler', 'familiares:criar'] } } as any)
+    // Primeira consulta: vazia. A consulta depois de salvar nunca responde (servidor lento).
+    mockGet.mockResolvedValueOnce({ data: [] } as any).mockImplementation(() => new Promise(() => {}))
+    mockPost.mockResolvedValue({ data: NOVO } as any)
+    render(<PermissoesProvider><FamiliaresResidente residenteId="r1" /></PermissoesProvider>)
+    expect(await screen.findByText('Nenhum familiar cadastrado.')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: '+ Cadastrar' }))
+    await user.type(screen.getByLabelText('Nome'), 'Luciana Nogueira')
+    await user.click(screen.getByRole('button', { name: 'Salvar' }))
+    expect(await screen.findByText('Familiar cadastrado.')).toBeTruthy()
+    const item = (await screen.findByText('Luciana Nogueira')).closest('li')!
+    expect(item.className).toContain('ring-2')
+    expect(screen.queryByText('Nenhum familiar cadastrado.')).toBeNull()
+  })
+
   it('edita sem reenviar residente_id nem ilpi_id', async () => {
     const user = userEvent.setup()
     mockPut.mockResolvedValue({ data: {} } as any)

@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { api, mensagemDeErro } from '../../services/api'
 import { usePermissoesOuPadrao } from '../../context/PermissoesContext'
 import { Modal } from '../Modal'
+import { cn } from '../../lib/utils'
+import { CLASSE_DESTAQUE, useCarga, useDestaque } from '../../hooks/useCarga'
 
 /**
  * M13 (#194): familiares e responsáveis no Resumo, sobre o CRUD de /familiares.
@@ -57,7 +59,7 @@ function FamiliarModal({
   familiar: Familiar | null
   open: boolean
   onClose: () => void
-  onSalvo: () => void
+  onSalvo: (salvo: Familiar | null) => void
 }) {
   const [form, setForm] = useState<Formulario>(VAZIO)
   const [erro, setErro] = useState('')
@@ -75,9 +77,10 @@ function FamiliarModal({
     setSalvando(true)
     setErro('')
     try {
-      if (familiar) await api.put(`/familiares/${familiar.id}`, payloadDe(form))
-      else await api.post('/familiares/', { residente_id: residenteId, ...payloadDe(form) })
-      onSalvo()
+      const r = familiar
+        ? await api.put<Familiar>(`/familiares/${familiar.id}`, payloadDe(form))
+        : await api.post<Familiar>('/familiares/', { residente_id: residenteId, ...payloadDe(form) })
+      onSalvo(r?.data?.id ? r.data : null)
     } catch (err) {
       setErro(mensagemDeErro(err, 'Não foi possível salvar o familiar.'))
     } finally {
@@ -123,25 +126,15 @@ export function FamiliaresResidente({ residenteId }: { residenteId: string }) {
   const podePortal = pode('portal_familia:publicar')
   const [senhaPortal, setSenhaPortal] = useState<{ nome: string; email: string; senha: string } | null>(null)
   const [erroPortal, setErroPortal] = useState('')
-  const [lista, setLista] = useState<Familiar[] | null>(null)
-  const [erro, setErro] = useState(false)
   const [editando, setEditando] = useState<Familiar | null>(null)
   const [aberto, setAberto] = useState(false)
   const [sucesso, setSucesso] = useState('')
 
-  const carregar = useCallback(() => {
-    setErro(false)
-    Promise.resolve()
-      .then(() => api.get<Familiar[]>('/familiares/', { params: { residente_id: residenteId } }))
-      .then(r => setLista(r.data || []))
-      .catch(() => setErro(true))
-  }, [residenteId])
-
-  useEffect(() => {
-    if (!pronto) return
-    setLista(null)
-    carregar()
-  }, [pronto, carregar])
+  // E3.1: carga comum (sem lista antiga nem resposta atrasada sobrescrevendo a nova).
+  const { carga, recarregar: carregar, ajustar } = useCarga<Familiar[]>(
+    pronto ? () => api.get<Familiar[]>('/familiares/', { params: { residente_id: residenteId } }).then(r => r.data || []) : null,
+    [residenteId])
+  const [destaque, destacar] = useDestaque()
 
   if (!pronto) return null
 
@@ -160,16 +153,16 @@ export function FamiliaresResidente({ residenteId }: { residenteId: string }) {
         )}
       </div>
       {sucesso && <p role="status" className="text-sm text-success">{sucesso}</p>}
-      {erro ? (
+      {carga.status === 'erro' || carga.status === 'negado' ? (
         <p className="text-sm text-danger">Não foi possível carregar.</p>
-      ) : lista === null ? (
-        <p className="text-sm text-muted-foreground">Carregando…</p>
-      ) : lista.length === 0 ? (
+      ) : carga.status === 'carregando' ? (
+        <p className="text-sm text-muted-foreground" role="status">Carregando…</p>
+      ) : carga.dados.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nenhum familiar cadastrado.</p>
       ) : (
         <ul className="divide-y divide-border text-sm">
-          {lista.map(f => (
-            <li key={f.id} className="flex flex-wrap items-start justify-between gap-2 py-2">
+          {carga.dados.map(f => (
+            <li key={f.id} className={cn('flex flex-wrap items-start justify-between gap-2 rounded-md py-2', destaque === f.id && CLASSE_DESTAQUE)}>
               <div className="min-w-0">
                 <p className="font-medium text-foreground">
                   {f.nome}
@@ -237,10 +230,15 @@ export function FamiliaresResidente({ residenteId }: { residenteId: string }) {
         familiar={editando}
         open={aberto}
         onClose={() => setAberto(false)}
-        onSalvo={() => {
+        onSalvo={salvo => {
           setAberto(false)
           setSucesso(editando ? 'Familiar atualizado.' : 'Familiar cadastrado.')
-          carregar()
+          // E3.1: o salvo aparece na hora (o backend o devolveu) e a lista é confirmada em seguida.
+          if (salvo) {
+            ajustar(lista => editando ? lista.map(f => (f.id === salvo.id ? salvo : f)) : [salvo, ...lista.filter(f => f.id !== salvo.id)])
+            destacar(salvo.id)
+          }
+          void carregar()
         }}
       />
     </section>

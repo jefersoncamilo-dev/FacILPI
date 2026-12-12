@@ -71,6 +71,8 @@ export function CorrigirDoses({
 
   async function corrigido(mensagem: string) {
     setEmCorrecao(null)
+    // E3.1 (D51): sem mostrar a lista antiga (dose ainda "Dada") enquanto a nova chega.
+    setRegistros(null)
     await carregar()
     onCorrigido(mensagem)
   }
