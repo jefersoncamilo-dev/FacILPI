@@ -289,6 +289,10 @@ export function Equipe() {
         onClose={() => { formModal.close(); setNovoPorLink(false) }}
         funcionario={formModal.data}
         perfis={perfis}
+        usuario={usuarios.find(u => u.id === formModal.data?.usuario_id) ?? null}
+        podeCategoria={pode('funcionarios:atualizar')}
+        podePerfil={pode('usuarios:atribuir_perfil')}
+        aoTrocarPerfil={() => { if (pode('usuarios:ler')) loadUsuarios() }}
         onSubmit={async (data) => {
           if (formModal.data) {
             const result = await updateFuncionario(formModal.data.id, data)
