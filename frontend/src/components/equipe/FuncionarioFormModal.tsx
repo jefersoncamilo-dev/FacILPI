@@ -215,8 +215,8 @@ export function FuncionarioFormModal({ open, onClose, funcionario, perfis = [], 
                   <input id="func-numero-conselho" className="input mt-1" value={form.numero_conselho || ''} onChange={e => update('numero_conselho', e.target.value)} required />
                 </div>
                 <div>
-                  <label className="text-xs text-textMuted font-medium">UF *</label>
-                  <select className="input mt-1" value={form.uf_conselho || ''} onChange={e => update('uf_conselho', e.target.value)} required>
+                  <label htmlFor="func-uf-conselho" className="text-xs text-textMuted font-medium">UF *</label>
+                  <select id="func-uf-conselho" className="input mt-1" value={form.uf_conselho || ''} onChange={e => update('uf_conselho', e.target.value)} required>
                     <option value="">UF</option>
                     {UF_VALIDAS.map(uf => <option key={uf} value={uf}>{uf}</option>)}
                   </select>

@@ -269,23 +269,18 @@ describe('Equipe page — profissão regulamentada e perfis', () => {
     const form = screen.getByRole('dialog').querySelector('form')!
     const inputs = within(form).getAllByRole('textbox')
     await user.type(inputs[0], 'Enfermeira Nova')
-    // profissão é o 5º textbox (nome, cpf, telefone, email, cargo, profissao)
-    await user.type(inputs[5], 'Enfermeiro')
-
-    const conselho = await within(form).findByPlaceholderText('Ex: COREN')
-    await user.type(conselho, 'COREN')
-    const selects = within(form).getAllByRole('combobox')
-    const ufSelect = selects[selects.length - 1]
-    await user.selectOptions(ufSelect, 'SP')
-    // número do registro: último textbox do bloco de conselho
-    const allInputs = within(form).getAllByRole('textbox')
-    await user.type(allInputs[allInputs.length - 1], '98765')
+    // #385 (E2.6): profissão em lista; o conselho vem dela (COREN), travado.
+    await user.selectOptions(within(form).getByLabelText('Profissão'), 'Enfermeiro(a)')
+    expect(within(form).getByLabelText('Conselho *')).toHaveValue('COREN')
+    await user.selectOptions(within(form).getByLabelText('UF *'), 'SP')
+    await user.type(within(form).getByLabelText('Nº COREN *'), '98765')
     await user.click(within(form).getByRole('button', { name: 'Cadastrar' }))
 
     await waitFor(() => expect(api.createFuncionario).toHaveBeenCalledTimes(1))
     const payload = api.createFuncionario.mock.calls[0][0] as unknown as Record<string, unknown>
-    expect(payload.profissao).toBe('Enfermeiro')
+    expect(payload.profissao).toBe('Enfermeiro(a)')
     expect(payload.conselho_profissional).toBe('COREN')
+    expect(payload.numero_conselho).toBe('98765')
     expect(payload.uf_conselho).toBe('SP')
   })
 
@@ -296,9 +291,8 @@ describe('Equipe page — profissão regulamentada e perfis', () => {
 
     await user.click(screen.getByRole('button', { name: '+ Novo funcionário' }))
     const form = screen.getByRole('dialog').querySelector('form')!
-    const inputs = within(form).getAllByRole('textbox')
-    await user.type(inputs[5], 'Cuidador')
-    expect(within(form).queryByPlaceholderText('Ex: COREN')).toBeNull()
+    await user.selectOptions(within(form).getByLabelText('Profissão'), 'Cuidador(a)')
+    expect(within(form).queryByLabelText('Conselho *')).toBeNull()
   })
 
   it('aba Perfis lista ativos e inativos, sem platform_superuser', async () => {
