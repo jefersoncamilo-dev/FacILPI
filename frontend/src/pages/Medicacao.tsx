@@ -229,7 +229,7 @@ export function Medicacao() {
             <NovaPrescricao residenteId={residenteId} medicamentos={medicamentos}
                             podeCadastrarMedicamento={podeCadastrarMedicamento}
                             aoCadastrarMedicamento={m => setMedicamentos(l => [...l, m])}
-                            aoSalvar={salvarRascunho} />
+                            aoSalvar={salvarRascunho} aoCancelar={() => setErro('')} />
           )}
 
           {SITUACOES.map(({ value, label }) => {
@@ -241,7 +241,7 @@ export function Medicacao() {
                 {lista.map(p => (
                   <PrescricaoCartao key={p.id} prescricao={p} nome={nomeDoMedicamento(p, medicamentos)}
                                     podeAtualizar={podeAtualizar} podeConfirmarAlerta={podeConfirmarAlerta}
-                                    executar={executar} />
+                                    executar={executar} aoCancelar={() => setErro('')} />
                 ))}
               </section>
             )
@@ -292,12 +292,13 @@ function Campo({ id, label, ...props }: { id: string; label: string } & React.In
   )
 }
 
-function NovaPrescricao({ residenteId, medicamentos, podeCadastrarMedicamento, aoCadastrarMedicamento, aoSalvar }: {
+function NovaPrescricao({ residenteId, medicamentos, podeCadastrarMedicamento, aoCadastrarMedicamento, aoSalvar, aoCancelar }: {
   residenteId: string
   medicamentos: Medicamento[]
   podeCadastrarMedicamento: boolean
   aoCadastrarMedicamento: (m: Medicamento) => void
   aoSalvar: (p: PrescricaoNova) => Promise<boolean>
+  aoCancelar?: () => void
 }) {
   const [aberto, setAberto] = useState(false)
   const [form, setForm] = useState({ ...VAZIA, inicio: hoje() })
@@ -363,7 +364,7 @@ function NovaPrescricao({ residenteId, medicamentos, podeCadastrarMedicamento, a
         <Campo id="np-dose" label="Dose" required inputMode="decimal" value={form.dose} onChange={set('dose')} />
         <Campo id="np-unidade" label="Unidade" required placeholder="cp, mL, gotas" value={form.unidade} onChange={set('unidade')} />
         <Campo id="np-via" label="Via" required value={form.via} onChange={set('via')} />
-        <Campo id="np-frequencia" label="Frequência" placeholder="de 12 em 12 horas" value={form.frequencia} onChange={set('frequencia')} />
+        <Campo id="np-frequencia" label="Frequência" placeholder="ex.: 2 vezes ao dia (os horários vêm na ativação)" value={form.frequencia} onChange={set('frequencia')} />
         <Campo id="np-inicio" label="Início" type="date" required value={form.inicio} onChange={set('inicio')} />
       </div>
       {form.inicio && form.inicio < hoje() && (
@@ -374,18 +375,24 @@ function NovaPrescricao({ residenteId, medicamentos, podeCadastrarMedicamento, a
       <Campo id="np-orientacoes" label="Orientações" value={form.orientacoes} onChange={set('orientacoes')} />
       <div className="flex gap-2">
         <Button type="submit">Salvar rascunho</Button>
-        <Button type="button" variant="outline" onClick={() => setAberto(false)}>Cancelar</Button>
+        {/* E3.4/E3.5: Cancelar limpa o formulário e o erro da tentativa anterior. */}
+        <Button type="button" variant="outline" onClick={() => {
+          setForm({ ...VAZIA, inicio: hoje() }); setNovoMedicamento(''); setNovoPrincipio(''); setErroMedicamento('')
+          setAberto(false); aoCancelar?.()
+        }}>Cancelar</Button>
       </div>
     </form>
   )
 }
 
-function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, podeConfirmarAlerta, executar }: {
+function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, podeConfirmarAlerta, executar, aoCancelar }: {
   prescricao: Prescricao
   nome: string
   podeAtualizar: boolean
   podeConfirmarAlerta: boolean
   executar: (promessa: Promise<unknown>, mensagem: string, tratar?: (e: unknown) => boolean, aoSucesso?: () => void) => Promise<boolean>
+  /** E3.4 (D62): Cancelar tira da tela o erro da tentativa anterior. */
+  aoCancelar?: () => void
 }) {
   const [acao, setAcao] = useState<Acao | null>(null)
   const [motivo, setMotivo] = useState('')
@@ -453,7 +460,10 @@ function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, podeConfirmarAle
         <div>
           <p className="font-semibold">{nome} — {p.dose} {p.unidade} · {p.via}</p>
           <p className="text-sm text-textMuted">
-            {p.frequencia ? `${p.frequencia} · ` : ''}Prescritor: {p.prescritor_nome ?? p.prescritor}
+            {/* E3.4 (D62): com horários, o resumo sai deles (o texto livre antigo podia citar outra quantidade). */}
+            {p.programacao?.horarios?.length
+              ? `${p.programacao.horarios.length === 1 ? '1 vez' : `${p.programacao.horarios.length} vezes`} ao dia · `
+              : p.frequencia ? `${p.frequencia} · ` : ''}Prescritor: {p.prescritor_nome ?? p.prescritor}
             {p.prescritor_conselho && p.prescritor_numero ? ` (${p.prescritor_conselho} ${p.prescritor_numero}${p.prescritor_uf ? `/${p.prescritor_uf}` : ''})` : ''}
           </p>
           {p.inicio ? <p className="text-sm">Início: {formatDate(p.inicio)}</p> : null}
@@ -521,7 +531,7 @@ function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, podeConfirmarAle
             ) : (
               <Button type="submit">Confirmar</Button>
             )}
-            <Button type="button" variant="outline" onClick={fechar}>Cancelar</Button>
+            <Button type="button" variant="outline" onClick={() => { fechar(); aoCancelar?.() }}>Cancelar</Button>
           </div>
         </form>
       )}

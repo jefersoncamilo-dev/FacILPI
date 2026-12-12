@@ -83,7 +83,7 @@ async def _write(db):
         sqlite_code = getattr(original, "sqlite_errorcode", 0) or 0
         lock_conflict = code in {"40001", "40P01", "55P03"} or (sqlite_code & 255) in {5, 6}
         if unique_conflict or lock_conflict:
-            _fail("Conflito concorrente; recarregue o recurso antes de tentar novamente")
+            _fail("Outra pessoa alterou este registro agora. Recarregue a tela e tente de novo.")
         raise
     except Exception:
         await db.rollback()
@@ -196,7 +196,7 @@ async def _new_prescricao(db, payload, context, request, anterior=None, motivo=N
     await exigir_vinculo_medico(db, context, payload.residente_id, request)
     medicamento = await _get(db, m.Medicamento, payload.medicamento_id, context)
     if medicamento.situacao != "ativo":
-        _fail("Medicamento inativo nao permite nova prescricao")
+        _fail("Medicamento inativo não pode ser prescrito.")
     dados = {**payload.model_dump(), **await _prescritor_da_sessao(db, context)}
     obj = m.Prescricao(**dados, ilpi_id=context.ilpi_id, autor_id=context.user.id,
                        prescritor=dados["prescritor_nome"], situacao="rascunho",
@@ -391,10 +391,10 @@ async def _confirmar_alertas(db, obj, medicamento, payload, context, request, no
 
 async def _activate(db, obj, payload, context, request, now):
     if obj.situacao != "rascunho" or await _programacao(db, obj, context) is not None:
-        _fail("Somente rascunho sem programacao pode ser ativado")
+        _fail("Só uma prescrição em rascunho, ainda sem horários, pode ser ativada.")
     medicamento = await _get(db, m.Medicamento, obj.medicamento_id, context)
     if medicamento.situacao != "ativo":
-        _fail("Medicamento inativo nao permite ativar prescricao")
+        _fail("Medicamento inativo: a prescrição não pode ser ativada.")
     await _confirmar_alertas(db, obj, medicamento, payload, context, request, now)
     # E1.1 (#371): horario fixo e hora local da ILPI; o fuso do payload (navegador) e ignorado.
     zone = await fuso_da_ilpi(db, context.ilpi_id)
@@ -439,12 +439,12 @@ async def _cancel(db, obj, motivo, context, request, now):
 async def _validate_fact(db, obj, dose, payload, context, now, historical=False):
     programacao = await _programacao(db, obj, context)
     if programacao is None or obj.ativado_em is None:
-        _fail("Prescricao sem ativacao")
+        _fail("A prescrição ainda não foi ativada.")
     occurred = _utc(payload.ocorrido_em)
     start, end = _utc(programacao.vigencia_inicio), _utc(programacao.vigencia_fim)
     scheduled = _utc(dose.previsto_em)
     if dose.situacao != "prevista":
-        _fail("Dose cancelada nao pode receber registro")
+        _fail("Dose cancelada não pode receber registro.")
     if occurred > now:
         _fail("Ocorrido em nao pode estar no futuro", 422)
     if occurred < _utc(obj.ativado_em):
@@ -461,7 +461,7 @@ async def _validate_fact(db, obj, dose, payload, context, now, historical=False)
         if boundaries and occurred >= min(boundaries):
             _fail("Fato fora do periodo historico elegivel", 422)
     elif obj.situacao != "ativa" or programacao.situacao != "ativa" or (end is not None and now >= end):
-        _fail("Prescricao nao esta ativa e vigente")
+        _fail("A prescrição não está ativa ou já terminou.")
 
 
 async def _record(db, dose, payload, context, request, now, substitui_id=None, divergencias=None,
@@ -559,7 +559,7 @@ async def reconciliar_prescricao(id: str, request: Request, payload: s.C5Input |
         obj = await _lock_prescricao(db, id, context)
         programacao = await _programacao(db, obj, context)
         if obj.situacao != "ativa" or programacao is None or programacao.situacao != "ativa":
-            _fail("Somente prescricao ativa pode ser reconciliada")
+            _fail("Só uma prescrição ativa pode ser reconciliada.")
         before = _data(obj)
         await _materialize(db, obj, programacao, context, request, _now_utc())
         await _audit(db, obj, context, request, "reconciliar", before)
@@ -572,7 +572,7 @@ async def _stop(db, id, payload, context, request, encerramento):
         obj = await _lock_prescricao(db, id, context)
         allowed = {"rascunho", "ativa", "suspensa"} if encerramento else {"ativa"}
         if obj.situacao not in allowed:
-            _fail("Transicao de prescricao nao permitida")
+            _fail("Essa mudança de situação não é permitida para esta prescrição.")
         before, now = _data(obj), _now_utc()
         if encerramento:
             obj.situacao, obj.encerrado_em, obj.encerrado_por = "encerrada", now, context.user.id
@@ -609,7 +609,7 @@ async def substituir_prescricao(id: str, payload: s.C5Substituicao, request: Req
         successor = await db.scalar(select(m.Prescricao.id).where(
             m.Prescricao.anterior_id == obj.id, m.Prescricao.ilpi_id == context.ilpi_id))
         if obj.situacao not in {"ativa", "suspensa"} or successor is not None:
-            _fail("Prescricao nao elegivel para substituicao")
+            _fail("Esta prescrição não pode ser substituída.")
         before, now = _data(obj), _now_utc()
         new = await _new_prescricao(db, payload.prescricao, context, request, obj.id, payload.motivo)
         await _activate(db, new, payload.programacao, context, request, now)
@@ -704,7 +704,7 @@ async def registrar_administracao(payload: s.C5AdministracaoCreate, request: Req
         now = _now_utc()
         await _validate_fact(db, obj, dose, payload, context, now)
         if not (await _dose_response(db, dose))["pendente"]:
-            _fail("Dose ja possui administracao nao estornada")
+            _fail("Esta dose já tem um registro. Para corrigir, estorne o registro anterior.")
         chaves, justificativa = await _divergencias_dose(db, obj, dose, payload, context)
         registro = await _record(db, dose, payload, context, request, now, divergencias=chaves,
                                  justificativa_divergencia=justificativa)
@@ -731,7 +731,7 @@ async def estornar_administracao(id: str, payload: s.C5Estorno, request: Request
         obj = await _lock_prescricao(db, original.prescricao_id, context)
         original = await _get(db, m.Administracao, id, context)
         if original.estornado_em is not None:
-            _fail("Administracao ja estornada")
+            _fail("Este registro já foi estornado.")
         dose = await _get(db, m.DosePrevista, original.dose_prevista_id, context)
         now = _now_utc()
         if payload.substituto is not None:

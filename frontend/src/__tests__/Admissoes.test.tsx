@@ -124,7 +124,7 @@ describe('Admissões — lista', () => {
     renderLista()
     const item = (await screen.findByText('Antônia Ribeiro')).closest('a')!
     expect(within(item).getByText('Documentação')).toBeTruthy()
-    expect(within(item).getByText('Etapa 3 de 7')).toBeTruthy()
+    expect(within(item).getByText('Etapa 3 de 8')).toBeTruthy()
     expect(screen.queryByText('Benedito Carvalho')).toBeNull()
     expect(screen.getByRole('tab', { name: /Concluídas \(1\)/ })).toBeTruthy()
   })

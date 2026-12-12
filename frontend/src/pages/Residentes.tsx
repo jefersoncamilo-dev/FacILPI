@@ -10,7 +10,7 @@ import { Input, Label } from '../components/ui/input'
 import { Alert } from '../components/ui/feedback'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { AcessoNegado, LoadingState } from '../components/ui/states'
-import { cn } from '../lib/utils'
+import { cn, plural } from '../lib/utils'
 import { rotuloSituacaoResidente } from '../lib/rotulos'
 import { AvatarResidente } from '../components/residente/AvatarResidente'
 import { SeloGrau } from '../components/residente/SeloGrau'
@@ -175,7 +175,7 @@ export function Residentes() {
               carrega ou depois de falhar, "0 residentes" seria uma afirmação
               sobre dado que a tela não tem. */}
           {!carregando && !erro && (
-            <span className="hidden whitespace-nowrap text-sm text-muted-foreground sm:inline-flex">{filtered.length} residentes</span>
+            <span className="hidden whitespace-nowrap text-sm text-muted-foreground sm:inline-flex">{plural(filtered.length, 'residente')}</span>
           )}
         </div>
         {!carregando && !erro && situacoes.length > 1 && (

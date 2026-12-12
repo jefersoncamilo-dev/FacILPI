@@ -19,6 +19,7 @@ from contextlib import asynccontextmanager
 from .infrastructure.database import get_db, Base, engine, DATABASE_URL
 from .infrastructure import models as m
 from .application import escalas, schemas as s, sinais_limites
+from .application.mensagens_validacao import em_portugues
 from .application.portal_familia import familiar_portal_router, portal_router
 from .application.complementares import agenda_router, estoque_router, financeiro_router, multidisciplinar_router, pia_router
 from .application.relatorios import relatorios_router
@@ -161,7 +162,9 @@ async def _validacao_invalida(request: Request, exc: RequestValidationError) -> 
     # recusado (`input`), e o parser JSON do Python aceita NaN/Infinity, que a
     # resposta JSON nao pode conter — o padrao virava 500 justamente ao recusar
     # esses valores.
-    return JSONResponse(status_code=422, content={"detail": _json_seguro(jsonable_encoder(exc.errors()))})
+    # E3.4: `msg` em português (sem "Value error", regex ou inglês); o resto igual.
+    erros = em_portugues(list(exc.errors()))
+    return JSONResponse(status_code=422, content={"detail": _json_seguro(jsonable_encoder(erros))})
 
 # ===== Health (no auth) =====
 health_router = APIRouter()

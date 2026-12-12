@@ -107,6 +107,32 @@ describe('Medicacao (M9)', () => {
     expect(within(ativas).getByText('Horários: 08:00, 20:00')).toBeInTheDocument()
   })
 
+  it('E3.4 (D62): Cancelar tira o erro da tela e limpa o formulário; o resumo sai dos horários atuais', async () => {
+    const user = userEvent.setup()
+    prescricoes = [{ ...BASE, id: 'p-5', situacao: 'ativa', frequencia: '4 vezes ao dia',
+      programacao: { id: 'g', horarios: ['06:00', '10:00', '14:00', '18:00', '22:00'], timezone: 'America/Sao_Paulo', vigencia_inicio: '2026-10-27T00:00:00Z', situacao: 'ativa' } }]
+    mockPost.mockRejectedValue({ response: { status: 422, data: { detail: [{ type: 'value_error', msg: 'Por enquanto o sistema só aceita horários fixos.' }] } } })
+    montar(TODAS)
+    const ativas = await screen.findByRole('region', { name: 'Ativas' })
+    expect(within(ativas).getByText(/5 vezes ao dia/)).toBeInTheDocument()
+    expect(within(ativas).queryByText(/4 vezes ao dia/)).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Nova prescrição' }))
+    let form = screen.getByRole('form', { name: 'Nova prescrição' })
+    await user.selectOptions(within(form).getByLabelText('Medicamento'), 'med-1')
+    await user.type(within(form).getByLabelText('Dose'), '1')
+    await user.type(within(form).getByLabelText('Unidade'), 'cp')
+    await user.click(within(form).getByRole('button', { name: 'Salvar rascunho' }))
+    expect(await screen.findByText('Por enquanto o sistema só aceita horários fixos.')).toBeInTheDocument()
+
+    await user.click(within(form).getByRole('button', { name: 'Cancelar' }))
+    expect(screen.queryByText('Por enquanto o sistema só aceita horários fixos.')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Nova prescrição' }))
+    form = screen.getByRole('form', { name: 'Nova prescrição' })
+    expect((within(form).getByLabelText('Dose') as HTMLInputElement).value).toBe('')
+    expect((within(form).getByLabelText('Medicamento') as HTMLSelectElement).value).toBe('')
+  })
+
   it('suspende, encerra e substitui exigindo motivo', async () => {
     const user = userEvent.setup()
     prescricoes = [
