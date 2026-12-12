@@ -17,6 +17,7 @@ import { EmptyState, ErrorState } from '../components/ui/states'
 import { CamposSubstitutoAvaliacao } from '../components/registro/CamposSubstituto'
 import { AvisoEstornado, EstornarRegistro } from '../components/registro/EstornarRegistro'
 import { FormularioEscala } from '../components/avaliacoes/FormularioEscala'
+import { deCampoDataHora } from '../lib/tempo'
 
 type ResidenteRef = { id: string; nome: string }
 const SELECT = 'flex h-12 w-full rounded-lg border border-input bg-card px-3 text-[16px] text-foreground focus-visible:border-brand-strong focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40'
@@ -227,8 +228,8 @@ function NovaAvaliacaoDialogo({ inicial, escalas, residentes, usados, aoFechar, 
     for (const k of ['validade', 'observacoes'] as const) {
       if (f[k].trim()) dados[k] = f[k].trim()
     }
-    // datetime-local é hora local; toISOString envia com fuso. Em branco, o backend usa agora.
-    if (f.data) dados.data = new Date(f.data).toISOString()
+    // datetime-local é hora local da ILPI (E1.1); em branco, o backend usa agora.
+    if (f.data) dados.data = (deCampoDataHora(f.data) ?? new Date(f.data)).toISOString()
     setSalvando(true)
     try {
       aoCriar(await avaliacoesApi.criar(dados))

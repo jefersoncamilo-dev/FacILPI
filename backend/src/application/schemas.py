@@ -793,7 +793,8 @@ class C5PrescricaoCreate(C5Input):
 
 class C5Ativacao(C5Input):
     horarios: list[Annotated[str, Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")]] = Field(min_length=1, max_length=1440)
-    timezone: Annotated[str, Field(min_length=1, max_length=100)]
+    # E1.1 (#371): ignorado; o horario e interpretado no fuso da ILPI. Mantido por compatibilidade.
+    timezone: Optional[Annotated[str, Field(min_length=1, max_length=100)]] = None
     vigencia_inicio: AwareDatetime
     vigencia_fim: Optional[AwareDatetime] = None
     # 043 (#345): chaves dos alertas de alergia/duplicidade que a pessoa viu e
@@ -804,6 +805,8 @@ class C5Ativacao(C5Input):
     @field_validator("timezone")
     @classmethod
     def valid_timezone(cls, value):
+        if value is None:
+            return value
         try:
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError):
@@ -850,6 +853,8 @@ class C5Resultado(C5Input):
 
 class C5AdministracaoCreate(C5Resultado):
     dose_prevista_id: C5ShortText
+    # E1.3 (#372): justificativa quando a API aponta divergencia (quantidade, janela).
+    justificativa_divergencia: Optional[Annotated[str, Field(min_length=1, max_length=2000)]] = None
 
 
 class C5Estorno(C5Motivo):
@@ -962,9 +967,17 @@ class C5AdministracaoResponse(BaseModel):
     motivo_estorno: Optional[str] = None
     substitui_id: Optional[str] = None
     substituto: Optional["C5AdministracaoResponse"] = None
+    # 048 (#372): divergencias confirmadas e a justificativa.
+    divergencias: Optional[list[str]] = None
+    justificativa_divergencia: Optional[str] = None
     # #11: so na listagem — nome do medicamento e de quem registrou.
     descricao: Optional[str] = None
     executor_nome: Optional[str] = None
+    # E1.5 (#372): so na listagem — horario previsto, dose prescrita e se o estorno anulou (sem substituto).
+    previsto_em: Optional[datetime] = None
+    dose_prescrita: Optional[str] = None
+    unidade: Optional[str] = None
+    anulada: Optional[bool] = None
 
     @field_validator("quantidade_realizada", mode="before")
     @classmethod
@@ -1689,7 +1702,8 @@ class ProgramacaoCreate(D2Input):
     plano_id: str
     intervencao_id: str
     horarios: list[Annotated[str, Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")]] = Field(min_length=1, max_length=48)
-    timezone: Annotated[str, Field(min_length=1, max_length=100)]
+    # E1.1 (#371): ignorado; o horario e interpretado no fuso da ILPI. Mantido por compatibilidade.
+    timezone: Optional[Annotated[str, Field(min_length=1, max_length=100)]] = None
     vigencia_inicio: AwareDatetime
     vigencia_fim: Optional[AwareDatetime] = None
     perfil_responsavel: Optional[Annotated[str, Field(max_length=100)]] = None
@@ -1699,6 +1713,8 @@ class ProgramacaoCreate(D2Input):
     @field_validator("timezone")
     @classmethod
     def valid_timezone(cls, value):
+        if value is None:
+            return value
         try:
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError):
@@ -1739,6 +1755,8 @@ class ExecucaoCreate(D2Input):
     justificativa: Optional[Annotated[str, Field(min_length=1)]] = None
     # G4 (D6): quanto da refeicao foi consumido; opcional, so com "executada".
     percentual_consumido: Optional[Literal[0, 25, 50, 75, 100]] = None
+    # E1.4 (#372): justificativa quando a API aponta registro fora da janela.
+    justificativa_divergencia: Optional[Annotated[str, Field(min_length=1, max_length=2000)]] = None
 
     @model_validator(mode="after")
     def outcome_fields(self):
@@ -1806,6 +1824,9 @@ class ExecucaoResponse(BaseModel):
     observacao: Optional[str] = None
     justificativa: Optional[str] = None
     percentual_consumido: Optional[int] = None
+    # 048 (#372): divergencias confirmadas e a justificativa.
+    divergencias: Optional[list[str]] = None
+    justificativa_divergencia: Optional[str] = None
     estornado_em: Optional[datetime] = None
     estornado_por: Optional[str] = None
     motivo_estorno: Optional[str] = None
@@ -1828,6 +1849,8 @@ class PlantaoItem(BaseModel):
     local: Optional[str] = None
     # UX-01E: grau de dependência ATIVO ("Grau I" | "Grau II" | "Grau III"); None sem grau.
     grau: Optional[str] = None
+    # E1.3 (#372): so em dose — medicamento, dose, unidade e via prescritos.
+    medicacao: Optional[dict[str, Optional[str]]] = None
 
 
 # ---- Matriz institucional (S.1) ----

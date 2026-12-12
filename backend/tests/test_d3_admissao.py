@@ -385,12 +385,18 @@ def test_platform_profissao_e_templates_sem_grants(d3_db):
         assert (await client.get(URL, headers=_headers(platform, scope="global"))).status_code == 403
         assert (await client.get(URL, headers=_headers(platform, ilpi_id=tenant.id))).status_code == 403
         assert (await client.get(URL, headers=_headers(professional, ilpi_id=tenant.id))).status_code == 403
+        # A 021 (#103/#104) concedeu admissoes:* ao Administrador da ILPI. A 047
+        # (#367, R3) acrescentou por funcao: Administrativo conduz a admissao e o RT
+        # avanca e conclui. Os demais perfis seguem sem nenhuma (so atribuicao explicita).
+        esperado = {
+            "ilpi_admin": ALL,
+            "administrativo": {f"admissoes:{a}" for a in ("ler", "criar", "atualizar", "avancar", "cancelar")},
+            "responsavel_tecnico": {"admissoes:ler", "admissoes:avancar", "admissoes:concluir"},
+        }
         for key in ("ilpi_admin", "administrativo", "responsavel_tecnico", "cuidador", "enfermagem", "medico"):
             keys = set((await db.scalars(select(m.Permissao.chave).join(m.PerfilPermissao).join(m.Perfil)
                                         .where(m.Perfil.chave == key, m.Perfil.ilpi_id.is_(None)))).all())
-            # A 021 (#103/#104) concedeu exatamente admissoes:* ao Administrador da
-            # ILPI; os perfis institucionais seguem sem nenhuma (so atribuicao explicita).
-            assert keys & ALL == (ALL if key == "ilpi_admin" else set()), key
+            assert keys & ALL == esperado.get(key, set()), key
         # Atribuicao explicita, nao profissao, passa a permitir leitura.
         profile_id = await db.scalar(select(m.UsuarioIlpiPerfil.perfil_id).where(m.UsuarioIlpiPerfil.usuario_id == professional.id))
         await _grant(db, profile_id, {"admissoes:ler"})

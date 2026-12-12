@@ -1,3 +1,4 @@
+import { deCampoDataHora, paraCampoDataHora } from '../../lib/tempo'
 import { useState } from 'react'
 import { Ban, CircleCheck, CircleX, Clock, MessageSquarePlus, Utensils } from 'lucide-react'
 import { formatDateTime, mensagemDeErro } from '../../services/api'
@@ -5,6 +6,8 @@ import { Dialog, DialogContent } from '../ui/dialog'
 import { cn } from '../../lib/utils'
 import { BotaoDitar } from './Ditado'
 import {
+  divergenciasPendentes,
+  type Divergencia,
   PERCENTUAIS_CONSUMO,
   ROTULO_RESULTADO_CUIDADO,
   registrarCuidado,
@@ -19,16 +22,14 @@ const FALHA = 'Não foi possível salvar. Tentar novamente.'
 // G7: até 24 h para trás; futuro nunca (o backend também recusa).
 const JANELA_OUTRO_HORARIO_MS = 24 * 60 * 60 * 1000
 
-// `datetime-local` trabalha no fuso do aparelho, sem segundos.
+// `datetime-local` sem segundos, na hora local da ILPI (E1.1), não do aparelho.
 function paraCampoLocal(ms: number): string {
-  const d = new Date(ms)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+  return paraCampoDataHora(new Date(ms))
 }
 
 /** ISO do horário escolhido, ou mensagem de erro se fora da janela. */
 export function validarOutroHorario(valor: string, agora = Date.now()): { iso: string } | { erro: string } {
-  const t = Date.parse(valor)
+  const t = valor ? deCampoDataHora(valor)?.getTime() ?? Number.NaN : Number.NaN
   if (!valor || !Number.isFinite(t)) return { erro: 'Informe o horário do cuidado.' }
   // Mesmo minuto de agora conta como agora (o campo não tem segundos).
   if (t > agora) return { erro: 'O horário não pode ser no futuro.' }
@@ -107,8 +108,15 @@ function Formulario({
   const [percentual, setPercentual] = useState<PercentualConsumido | null>(null)
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
+  // E1.4 (#372): fora da janela de tolerância, a API pede justificativa.
+  const [divergencias, setDivergencias] = useState<Divergencia[] | null>(null)
+  const [justificativaDivergencia, setJustificativaDivergencia] = useState('')
 
   async function salvar(valor: ResultadoCuidado) {
+    if (divergencias && !justificativaDivergencia.trim()) {
+      setErro('Informe a justificativa.')
+      return
+    }
     if (valor !== 'executada' && !motivo.trim()) {
       setErro('Informe o motivo.')
       return
@@ -125,9 +133,18 @@ function Formulario({
     setSalvando(true)
     setErro('')
     try {
-      await registrarCuidado(item, { resultado: valor, justificativa: motivo, observacao, ocorrido_em, percentual_consumido: percentual })
+      await registrarCuidado(item, {
+        resultado: valor, justificativa: motivo, observacao, ocorrido_em, percentual_consumido: percentual,
+        ...(divergencias ? { justificativa_divergencia: justificativaDivergencia } : {}),
+      })
       onSalvo(item)
     } catch (e) {
+      const pendentes = divergenciasPendentes(e)
+      if (pendentes) {
+        setDivergencias(pendentes)
+        setResultado(valor)
+        return
+      }
       // Sem resposta (rede/servidor fora) vale a mensagem operacional; com resposta,
       // o motivo do backend (ex.: outro plantonista já registrou) é mais útil.
       const comResposta = Boolean((e as { response?: unknown })?.response)
@@ -296,6 +313,22 @@ function Formulario({
         >
           <MessageSquarePlus className="size-4" aria-hidden="true" /> Adicionar observação
         </button>
+      )}
+
+      {divergencias && (
+        <div role="alert" aria-label="Confira antes de registrar" className="space-y-2 rounded-card border border-alerta bg-alerta-soft p-3">
+          <p className="text-sm font-semibold">Confira antes de registrar:</p>
+          <ul className="list-disc space-y-1 pl-5 text-sm">{divergencias.map(d => <li key={d.chave}>{d.texto}</li>)}</ul>
+          <label className="block text-sm font-medium" htmlFor="justificativa-divergencia-cuidado">Justificativa (obrigatória)</label>
+          <textarea id="justificativa-divergencia-cuidado" className="input min-h-16 w-full" value={justificativaDivergencia}
+            onChange={e => { setJustificativaDivergencia(e.target.value); setErro('') }} />
+          {resultado === 'executada' && (
+            <button type="button" onClick={() => void salvar('executada')} disabled={salvando || !justificativaDivergencia.trim()}
+              className="btn-primary min-h-[48px] w-full disabled:opacity-60">
+              {salvando ? 'Salvando…' : 'Registrar mesmo assim'}
+            </button>
+          )}
+        </div>
       )}
 
       {erro && <div className="text-sm font-medium text-danger" role="alert">{erro}</div>}

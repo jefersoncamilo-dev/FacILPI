@@ -22,6 +22,11 @@ const CAMPOS: { chave: keyof Dados; rotulo: string; tipo?: string }[] = [
   { chave: 'licenca_sanitaria', rotulo: 'Licença sanitária' },
   { chave: 'validade_licenca', rotulo: 'Validade da licença', tipo: 'date' },
   { chave: 'fuso_horario', rotulo: 'Fuso horário' },
+  // E1.3/E1.4 (#372, P5): sem valor padrão. Vazio = sem checagem de horário.
+  { chave: 'janela_dose_antes_min', rotulo: 'Dose: tolerância antes do horário (min)', tipo: 'number' },
+  { chave: 'janela_dose_depois_min', rotulo: 'Dose: tolerância depois do horário (min)', tipo: 'number' },
+  { chave: 'janela_cuidado_antes_min', rotulo: 'Cuidado: tolerância antes do horário (min)', tipo: 'number' },
+  { chave: 'janela_cuidado_depois_min', rotulo: 'Cuidado: tolerância depois do horário (min)', tipo: 'number' },
 ]
 
 /** Dados da instituição da sessão. Razão social e CNPJ vêm da Plataforma. */

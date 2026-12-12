@@ -1,4 +1,5 @@
 import { api } from './api'
+import { deCampoDataHora } from '../lib/tempo'
 
 // Espelha SinalVitalCreate/SinalVitalResponse (backend/src/application/schemas.py:795-829)
 // e o roteador de backend/src/main.py:1102-1194.
@@ -142,10 +143,9 @@ export function parseNumero(bruto: string): number | null {
 export function dataLocalParaISO(valor: string): string | null {
   const texto = valor.trim()
   if (!texto) return null
-  // Formas date-time sem offset são interpretadas como hora local (ES2020+),
-  // que é exatamente o que o plantonista digitou.
-  const instante = new Date(texto)
-  if (Number.isNaN(instante.getTime())) return null
+  // E1.1 (#371): o que o plantonista digitou é hora local da ILPI, não do aparelho.
+  const instante = deCampoDataHora(texto)
+  if (!instante) return null
   return instante.toISOString()
 }
 
