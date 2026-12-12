@@ -9,6 +9,7 @@ import { Modal } from '../Modal'
 import { Button } from '../ui/button'
 import { Alert } from '../ui/feedback'
 import { cn } from '../../lib/utils'
+import { formatarHora, mesmoDiaLocal } from '../../lib/tempo'
 
 type Carga = { status: 'carregando' } | { status: 'ok'; atual: PlantaoAtual } | { status: 'erro'; mensagem: string }
 // Estado da passagem deste plantão no diálogo: só afirma algo depois de ler.
@@ -19,12 +20,9 @@ type EstadoPassagem = 'sem_leitura' | 'consultando' | 'entregue' | 'nao_entregue
  * áreas responde; isso não abre nenhuma tela nova (RBAC continua no backend).
  * Sem `plantao:registrar`, o cartão não aparece.
  */
-const HORA = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' })
-
-/** Início de hoje só com a hora ("22:07"); de outro dia, data e hora. */
+/** Início de hoje só com a hora ("22:07"); de outro dia, data e hora. Fuso da ILPI (E1.1). */
 function desdeCurto(iso: string): string {
-  const d = new Date(iso)
-  return d.toDateString() === new Date().toDateString() ? HORA.format(d) : formatDateTime(iso)
+  return mesmoDiaLocal(iso, new Date()) ? formatarHora(iso) : formatDateTime(iso)
 }
 
 export function MeuTurno({ onMudou, atrasados }: {

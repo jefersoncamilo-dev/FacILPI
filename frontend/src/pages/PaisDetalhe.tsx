@@ -15,6 +15,8 @@ import { Alert, Badge, Skeleton } from '../components/ui/feedback'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { ErrorState } from '../components/ui/states'
 import { cn } from '../lib/utils'
+import { hojeLocal, instanteLocal } from '../lib/tempo'
+import { AvisoHorariosPassados } from '../components/plantao/AvisoHorariosPassados'
 
 type Funcionario = { id: string; nome: string; situacao: string; cargo?: string | null }
 const SELECT = 'flex h-12 w-full rounded-lg border border-input bg-card px-3 text-[16px] text-foreground focus-visible:border-brand-strong focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40'
@@ -395,10 +397,11 @@ function DialogoTexto({ titulo, descricao, rotulo, botao, destrutiva, equipe, ao
   )
 }
 
-const hojeISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
-// Início hoje vale a partir de agora (não cria cuidados já atrasados); em outra data, desde 00:00 local.
+// E1.1 (#371): dias e horas no fuso da ILPI, não no do navegador.
+const hojeISO = () => hojeLocal()
+// Início hoje vale a partir de agora (não cria cuidados já atrasados); em outra data, desde 00:00 local da ILPI.
 function inicioDe(data: string) {
-  return data === hojeISO() ? new Date().toISOString() : new Date(`${data}T00:00:00`).toISOString()
+  return data === hojeISO() ? new Date().toISOString() : (instanteLocal(data, '00:00') ?? new Date()).toISOString()
 }
 
 /** Programar horários de uma intervenção do PAIS vigente (M12 / #185). Programação não é execução. */
@@ -417,7 +420,7 @@ function DialogoProgramar({ plano, intervencao, aoFechar, aoSalvar }: {
     e.preventDefault()
     aoSalvar({
       plano_id: plano.id, intervencao_id: intervencao.id, horarios: [...validos].sort(), timezone: timezoneLocal(),
-      vigencia_inicio: inicioDe(inicio), ...(fim ? { vigencia_fim: new Date(`${fim}T23:59:59`).toISOString() } : {}),
+      vigencia_inicio: inicioDe(inicio), ...(fim ? { vigencia_fim: (instanteLocal(fim, '23:59:59') ?? new Date(`${fim}T23:59:59`)).toISOString() } : {}),
       ...(perfil.trim() ? { perfil_responsavel: perfil.trim() } : {}), prioridade,
     })
   }
@@ -443,6 +446,7 @@ function DialogoProgramar({ plano, intervencao, aoFechar, aoSalvar }: {
               <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => setHorarios([...horarios, ''])}><Plus aria-hidden="true" /> Outro horário</Button>
             )}
             {repetido && <p className="text-sm text-critico-texto">Há horários repetidos.</p>}
+            {inicio === hojeISO() && <AvisoHorariosPassados horarios={validos} oQue="O cuidado" />}
           </fieldset>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-2"><Label htmlFor="prog-inicio">A partir de</Label><Input id="prog-inicio" type="date" required min={inicioMinimo} max={plano.data_final || undefined} value={inicio} onChange={e => setInicio(e.target.value)} /></div>

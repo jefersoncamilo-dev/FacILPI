@@ -14,6 +14,7 @@ import sys
 import uuid
 from collections.abc import AsyncIterator
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -34,6 +35,7 @@ from src import main  # noqa: E402
 from src.application import auth  # noqa: E402
 from src.application.auth import create_access_token  # noqa: E402
 from tests.sessao_teste import abrir_sessao, token_de
+from tests.fuso_teste import fuso_de_manha
 from src.application.security import PERMISSION_DENIED, RESOURCE_NOT_FOUND  # noqa: E402
 from src.infrastructure import database  # noqa: E402
 from src.infrastructure import models as m  # noqa: E402
@@ -145,6 +147,24 @@ def _new_institution(name="ILPI D.2") -> m.Instituicao:
     # Cenario operacional/clinico: a ILPI precisa estar ATIVA. O ILPI_RASCUNHO
     # anterior vinha do default do modelo, nao da intencao do teste (GATE-2).
     return m.Instituicao(id=_new_id(), razao_social=name, situacao="ATIVA")
+
+
+@pytest.fixture(autouse=True)
+def _ilpi_de_manha(monkeypatch):
+    """E1.4 (#372): nos testes DESTE modulo a ILPI fica num fuso em que agora e 06:xx.
+
+    Registrar a proxima ocorrencia "agora" so e valido se ela for de hoje no fuso
+    da ILPI; sem isto, os testes falhariam entre 20:00 e 24:00 locais. Modulos que
+    importam ``_new_institution`` recebem a funcao original (sem fuso forcado).
+    """
+    original = _new_institution
+
+    def de_manha(name="ILPI D.2"):
+        ilpi = original(name)
+        ilpi.fuso_horario = fuso_de_manha()
+        return ilpi
+
+    monkeypatch.setattr(sys.modules[__name__], "_new_institution", de_manha)
 
 
 def _new_link(user_id, perfil_id, ilpi_id) -> m.UsuarioIlpiPerfil:
@@ -737,7 +757,7 @@ def test_22_g1_doses_renovadas_sem_exibir_sem_permissao(rotina_db, monkeypatch):
         hg, hc = _headers(gestor, ilpi_id=ilpi.id), _headers(cuidador, ilpi_id=ilpi.id)
         med = await client.post("/api/medicamentos/", json={"nome": "Med G1", "unidade": "comprimido"}, headers=hg)
         assert med.status_code == 201, med.text
-        hoje = datetime.now(timezone.utc).date().isoformat()
+        hoje = datetime.now(ZoneInfo(ilpi.fuso_horario)).date().isoformat()  # E1.1: dia local da ILPI
         pre = await client.post("/api/prescricoes/", headers=hg, json={
             "residente_id": res.id, "medicamento_id": med.json()["id"], "prescritor_nome": "Dra G1",
             "prescritor_categoria": "medico", "dose": "1", "unidade": "comprimido", "via": "oral", "inicio": hoje})

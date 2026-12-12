@@ -5,13 +5,11 @@ import { estaAtrasado, tempoDeAtraso } from './visoes'
 import { AvatarResidente } from '../residente/AvatarResidente'
 import { SeloGrau } from '../residente/SeloGrau'
 import { grauDaApi } from '../../lib/grau'
+import { formatarDiaMes, formatarHora, mesmoDiaLocal } from '../../lib/tempo'
 
-const HORA = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' })
-const DIA = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit' })
-
-function mesmoDia(a: Date, b: Date) {
-  return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate()
-}
+// E1.1 (#371): hora e dia no fuso da ILPI, nunca no do navegador.
+const HORA = { format: formatarHora }
+const DIA = { format: formatarDiaMes }
 
 /** UX-GRAU G3b: no botão, o verbo; o nome acessível continua completo ("Registrar administração"). */
 function rotuloVisivel(rotulo: string) {
@@ -62,7 +60,7 @@ export function ItemPlantao({
         {previsto ? (
           <span className={cn('shrink-0 text-base font-semibold tabular-nums', atrasado ? 'text-alerta-forte' : 'text-foreground')}>
             {HORA.format(previsto)}
-            {!mesmoDia(previsto, new Date(agora)) && <span className="ml-1 text-xs font-normal text-muted-foreground">{DIA.format(previsto)}</span>}
+            {!mesmoDiaLocal(previsto, agora) && <span className="ml-1 text-xs font-normal text-muted-foreground">{DIA.format(previsto)}</span>}
           </span>
         ) : (
           <span className="inline-flex shrink-0 self-center text-alerta-forte">
