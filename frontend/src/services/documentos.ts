@@ -46,6 +46,8 @@ export interface Documento {
   situacao?: string | null
   responsavel_envio?: string | null
   validado_por?: string | null
+  /** #387 (E2.7): nome de quem validou. */
+  validado_por_nome?: string | null
   validado_em?: string | null
   created_at?: string | null
 }

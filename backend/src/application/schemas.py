@@ -908,6 +908,13 @@ class C5AlertaPrescricao(BaseModel):
     requer_confirmacao: bool
 
 
+class C5AlertaConfirmado(BaseModel):
+    texto: str
+    justificativa: Optional[str] = None
+    confirmado_em: Optional[datetime] = None
+    confirmado_por_nome: Optional[str] = None
+
+
 class C5PrescricaoResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -945,6 +952,9 @@ class C5PrescricaoResponse(BaseModel):
     programacao: Optional[C5ProgramacaoResponse] = None
     # 043 (#345): preenchido na criacao do rascunho, para a tela avisar cedo.
     alertas: list[C5AlertaPrescricao] = Field(default_factory=list)
+    # #387 (E2.7): motivo da substituicao (da versao seguinte) e alertas confirmados.
+    motivo_substituicao: Optional[str] = None
+    alertas_confirmados: list[C5AlertaConfirmado] = Field(default_factory=list)
 
 
 class C5DoseResponse(BaseModel):
@@ -1061,6 +1071,8 @@ class SinalVitalEstorno(EstornoClinico):
 class _EstornoLeitura(BaseModel):
     estornado_em: Optional[datetime] = None
     estornado_por: Optional[str] = None
+    # #387 (E2.7, D6): o aviso de estorno diz quem estornou.
+    estornado_por_nome: Optional[str] = None
     motivo_estorno: Optional[str] = None
     substitui_id: Optional[str] = None
 
@@ -1155,6 +1167,7 @@ class IntercorrenciaResponse(BaseModel):
     # #339: estorno com substituto (041); vazio enquanto o registro vale.
     estornado_em: Optional[datetime] = None
     estornado_por: Optional[str] = None
+    estornado_por_nome: Optional[str] = None
     motivo_estorno: Optional[str] = None
     substitui_id: Optional[str] = None
     # Timestamp tecnico de criacao do registro.
@@ -1228,6 +1241,8 @@ class DocumentoResponse(BaseModel):
     situacao: Optional[str] = None
     responsavel_envio: Optional[str] = None
     validado_por: Optional[str] = None
+    # #387 (E2.7): nome de quem validou, so na leitura.
+    validado_por_nome: Optional[str] = None
     validado_em: Optional[datetime] = None
     created_at: Optional[datetime] = None
 

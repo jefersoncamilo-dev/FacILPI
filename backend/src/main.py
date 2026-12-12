@@ -346,6 +346,7 @@ def make_crud_router(
     parent_check: dict | None = None,
     parent_filter_param: str | None = None,
     get_check=None,
+    enrich=None,
 ):
     # D1: filtro por pai na listagem, opt-in por roteador. Declarar o parametro
     # numa assinatura unica o faria aparecer no OpenAPI de TODOS os roteadores da
@@ -471,6 +472,8 @@ def make_crud_router(
         order = model.created_at.desc() if hasattr(model, "created_at") else model.id
         result = await db.execute(query.order_by(order).offset(skip).limit(limit))
         items = result.scalars().all()
+        if enrich is not None:
+            await enrich(db, items)
         return items
 
     if parent_filter_param is not None:
@@ -529,6 +532,8 @@ def make_crud_router(
         ensure_clinical_tenant(context, obj)
         if get_check is not None:
             await get_check(db, context, obj, request)
+        if enrich is not None:
+            await enrich(db, [obj])
         return obj
 
     @router.put("/{item_id}", response_model=response_schema)
@@ -677,6 +682,14 @@ familiares_router = make_crud_router(
 # documentos:inativar NÃO autoriza DELETE físico).
 DOCUMENTO_TRANSICAO_PROTEGIDA = "DOCUMENTO_TRANSICAO_PROTEGIDA"
 DOCUMENTO_JA_VALIDADO = "DOCUMENTO_JA_VALIDADO"
+async def _nome_de_quem_validou(db, documentos):
+    """#387 (E2.7, D70): "Validado por" mostra o nome, nao o codigo (so na resposta)."""
+    ids = {d.validado_por for d in documentos if d.validado_por}
+    nomes = dict((await db.execute(select(m.User.id, m.User.nome).where(m.User.id.in_(ids)))).all()) if ids else {}
+    for d in documentos:
+        d.validado_por_nome = nomes.get(d.validado_por)
+
+
 documentos_router = make_crud_router(
     m.Documento,
     s.DocumentoCreate,
@@ -692,6 +705,7 @@ documentos_router = make_crud_router(
         "delete": None,
     },
     tenant_column="instituicao_id",
+    enrich=_nome_de_quem_validou,
     parent_check={
         "model": m.Residente,
         "id_field": "residente_id",
@@ -758,6 +772,7 @@ async def validar_documento(
     )
     await db.commit()
     await db.refresh(obj)
+    await _nome_de_quem_validou(db, [obj])
     return obj
 
 
@@ -1131,7 +1146,7 @@ async def list_avaliacoes(
         .limit(limit)
     )
     result = await db.execute(query)
-    return result.scalars().all()
+    return await _com_quem_estornou(db, result.scalars().all())
 
 
 @avaliacoes_router.post("/", response_model=s.AvaliacaoResponse, status_code=201)
@@ -1255,7 +1270,9 @@ async def _estornar_registro_clinico(db: AsyncSession, model, registro_id: str, 
     await db.refresh(obj)
     add_audit(db, acao=f"{tabela}.estornar", entidade=tabela, registro_id=obj.id,
               usuario_id=context.user.id, ilpi_id=context.ilpi_id,
-              valores_anteriores={"estornado_em": None}, valores_posteriores=_dados_estorno(obj), request=request)
+              valores_anteriores={"estornado_em": None},
+              # #387 (E2.7): a residente entra no registro, para o filtro por residente achar o estorno.
+              valores_posteriores={"residente_id": obj.residente_id, **_dados_estorno(obj)}, request=request)
     substituto = None
     if dados_substituto is not None:
         data = dados_substituto
@@ -1273,6 +1290,7 @@ async def _estornar_registro_clinico(db: AsyncSession, model, registro_id: str, 
     await db.refresh(obj)
     if substituto is not None:
         await db.refresh(substituto)
+    await _com_quem_estornou(db, [obj])
     return {"estornado": obj, "substituto": substituto}
 
 
@@ -1533,6 +1551,16 @@ async def _ensure_sinal_parent(db: AsyncSession, residente_id: str, context: Sec
     return parent
 
 
+async def _com_quem_estornou(db, registros):
+    """#387 (E2.7, D6): nome de quem estornou, so na resposta (nada gravado)."""
+    ids = {r.estornado_por for r in registros if r is not None and r.estornado_por}
+    nomes = dict((await db.execute(select(m.User.id, m.User.nome).where(m.User.id.in_(ids)))).all()) if ids else {}
+    for r in registros:
+        if r is not None:
+            r.estornado_por_nome = nomes.get(r.estornado_por)
+    return registros
+
+
 def _com_faixa(registros, limites):
     """E1.6 (#373): marca na resposta os valores na faixa de alerta da ILPI (nada gravado)."""
     for r in registros:
@@ -1565,7 +1593,8 @@ async def list_sinais_vitais(
         query = query.where(m.SinalVital.residente_id == residente_id)
     query = query.order_by(m.SinalVital.data.desc()).offset(skip).limit(limit)
     result = await db.execute(query)
-    return _com_faixa(result.scalars().all(), await sinais_limites.da_ilpi(db, context.ilpi_id))
+    registros = await _com_quem_estornou(db, result.scalars().all())
+    return _com_faixa(registros, await sinais_limites.da_ilpi(db, context.ilpi_id))
 
 
 @sinais_router.post("/", response_model=s.SinalVitalResponse, status_code=201)
@@ -1604,12 +1633,22 @@ async def create_sinal_vital(
         registro_id=obj.id,
         usuario_id=context.user.id,
         ilpi_id=context.ilpi_id,
-        valores_posteriores={"residente_id": data.get("residente_id"), "data": data.get("data")},
+        valores_posteriores={"residente_id": data.get("residente_id"), "data": data.get("data"),
+                             **_valores_do_sinal(obj)},
         request=request,
     )
     await db.commit()
     await db.refresh(obj)
     return _com_faixa([obj], limites)[0]
+
+
+# E2.7 (D58): a auditoria da afericao guarda os valores medidos (antes so residente e hora).
+CAMPOS_DO_SINAL = ("pressao_sistolica", "pressao_diastolica", "frequencia_cardiaca", "frequencia_respiratoria",
+                   "temperatura", "saturacao", "glicemia", "peso", "observacao")
+
+
+def _valores_do_sinal(obj) -> dict:
+    return {campo: getattr(obj, campo) for campo in CAMPOS_DO_SINAL if getattr(obj, campo) is not None}
 
 
 @sinais_router.get("/{sinal_id}", response_model=s.SinalVitalResponse)
@@ -1639,7 +1678,7 @@ async def estornar_sinal_vital(
     context: SecurityContext = Depends(require_permission("sinais_vitais:corrigir")),
 ):
     resultado = await _estornar_registro_clinico(db, m.SinalVital, sinal_id, payload, request, context,
-                                                 preparar=_substituto_de_sinal)
+                                                 preparar=_substituto_de_sinal, auditoria_extra=_valores_do_sinal)
     _com_faixa([resultado["estornado"], resultado["substituto"]], await sinais_limites.da_ilpi(db, context.ilpi_id))
     return resultado
 
@@ -1673,7 +1712,7 @@ async def list_intercorrencias(
     # #335: a faixa de skip/limit e validada no Query (422 fora dela); o teto de
     # 100 desta rota continua, porque o frontend avisa truncamento a partir dele.
     result = await db.execute(query.order_by(m.Intercorrencia.ocorrido_em.desc(), m.Intercorrencia.id).offset(skip).limit(min(limit, 100)))
-    return result.scalars().all()
+    return await _com_quem_estornou(db, result.scalars().all())
 
 
 @intercorrencias_router.post("/", response_model=s.IntercorrenciaResponse, status_code=201)

@@ -300,3 +300,19 @@ describe('Medicacao (#349 anotação antiga de alergia)', () => {
     expect(await within(secao).findByText('não informadas.')).toBeInTheDocument()
   })
 })
+
+describe('E2.7 (#387): motivo de cada mudança no card', () => {
+  it('card encerrado mostra o motivo do encerramento (não o da suspensão) e a justificativa do alerta', async () => {
+    prescricoes = [{
+      ...BASE, id: 'p-enc', situacao: 'encerrada', motivo_suspensao: 'Vômitos', motivo_encerramento: 'Fim do tratamento',
+      alertas_confirmados: [{ texto: 'Alergia a dipirona', justificativa: 'Reação leve, avaliada', confirmado_por_nome: 'Dra. Paula', confirmado_em: null }],
+    }, {
+      ...BASE, id: 'p-sub', situacao: 'substituida', motivo_substituicao: 'Ajuste de dose',
+    }]
+    montar(TODAS)
+    expect(await screen.findByText('Motivo do encerramento: Fim do tratamento')).toBeInTheDocument()
+    expect(screen.queryByText('Motivo do encerramento: Vômitos')).toBeNull()
+    expect(screen.getByText(/Alerta confirmado: Alergia a dipirona Justificativa: Reação leve, avaliada \(Dra\. Paula\)/)).toBeInTheDocument()
+    expect(screen.getByText('Motivo da substituição: Ajuste de dose')).toBeInTheDocument()
+  })
+})

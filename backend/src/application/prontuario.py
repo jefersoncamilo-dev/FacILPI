@@ -471,6 +471,10 @@ async def get_prontuario(
                 q = q.where(col <= _utc(ate))
             q = _apply_keyset(q, col, col, m.Prescricao.id, "prescricao", tipo, cursor_tuple, limit)
             rows = (await db.execute(q)).scalars().all()
+            # #387 (E2.7, D57): resumo com o nome do medicamento, nao o codigo.
+            med_ids = {r.medicamento_id for r in rows}
+            med_nomes = dict((await db.execute(select(m.Medicamento.id, m.Medicamento.nome).where(
+                m.Medicamento.id.in_(med_ids), m.Medicamento.ilpi_id == tenant))).all()) if med_ids else {}
             for r in rows:
                 stamp = _utc(getattr(r, field))
                 events.append(_event(
@@ -482,7 +486,7 @@ async def get_prontuario(
                     registro_id=r.id,
                     residente_id=residente_id,
                     autor_id=r.autor_id,
-                    resumo=f"Prescricao {situ} - {r.medicamento_id}",
+                    resumo=f"Prescrição {situ} - {med_nomes.get(r.medicamento_id) or (r.medicamento_snapshot or {}).get('nome') or 'medicamento'}",
                     situacao=situ,
                     substituido=situ == "substituida",
                 ))

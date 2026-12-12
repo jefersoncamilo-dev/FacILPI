@@ -58,6 +58,7 @@ export interface Intercorrencia {
   providencia?: string | null
   /** #339: estorno. Registro estornado continua no histórico e não vale como atual. */
   estornado_em?: string | null
+  estornado_por_nome?: string | null
   estornado_por?: string | null
   motivo_estorno?: string | null
   substitui_id?: string | null

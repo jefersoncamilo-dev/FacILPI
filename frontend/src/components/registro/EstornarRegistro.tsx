@@ -106,14 +106,21 @@ export function EstornarRegistro({ id, rotulo, estornar, aoEstornar, aoCancelar,
 }
 
 /** Faixa mostrada no lugar das ações quando o registro já foi estornado. */
-export function AvisoEstornado({ estornadoEm, motivo, formatar }: {
+export function AvisoEstornado({ estornadoEm, motivo, formatar, por }: {
   estornadoEm: string | null | undefined
   motivo: string | null | undefined
   formatar: (iso: string | null | undefined) => string
+  /** #387 (E2.7, D6): quem estornou. */
+  por?: string | null
 }) {
   return (
     <Alert variant="warning">
-      Estornado em {formatar(estornadoEm)}{motivo ? `. Motivo: ${motivo}` : ''}. Não vale como registro atual.
+      Estornado em {formatar(estornadoEm)}{por ? ` por ${por}` : ''}{motivo ? `. Motivo: ${motivo}` : ''}. Não vale como registro atual.
     </Alert>
   )
+}
+
+/** #387 (E2.7, D6): o registro corretivo aponta o original estornado. */
+export function AvisoCorrecao({ quando }: { quando?: string | null }) {
+  return <p className="text-xs text-textMuted">Corrige o registro{quando ? ` de ${quando}` : ''}, que foi estornado.</p>
 }

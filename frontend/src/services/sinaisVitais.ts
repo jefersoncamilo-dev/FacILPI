@@ -32,6 +32,7 @@ export interface SinalVital extends Partial<Record<CampoSinal, number | null>> {
   data?: string | null
   observacao?: string | null
   estornado_em?: string | null
+  estornado_por_nome?: string | null
   motivo_estorno?: string | null
   substitui_id?: string | null
   /** E1.6 (#373): valores na faixa de alerta da ILPI, calculado pelo backend na leitura. */
