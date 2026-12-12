@@ -793,7 +793,8 @@ class C5PrescricaoCreate(C5Input):
 
 class C5Ativacao(C5Input):
     horarios: list[Annotated[str, Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")]] = Field(min_length=1, max_length=1440)
-    timezone: Annotated[str, Field(min_length=1, max_length=100)]
+    # E1.1 (#371): ignorado; o horario e interpretado no fuso da ILPI. Mantido por compatibilidade.
+    timezone: Optional[Annotated[str, Field(min_length=1, max_length=100)]] = None
     vigencia_inicio: AwareDatetime
     vigencia_fim: Optional[AwareDatetime] = None
     # 043 (#345): chaves dos alertas de alergia/duplicidade que a pessoa viu e
@@ -804,6 +805,8 @@ class C5Ativacao(C5Input):
     @field_validator("timezone")
     @classmethod
     def valid_timezone(cls, value):
+        if value is None:
+            return value
         try:
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError):
@@ -1689,7 +1692,8 @@ class ProgramacaoCreate(D2Input):
     plano_id: str
     intervencao_id: str
     horarios: list[Annotated[str, Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")]] = Field(min_length=1, max_length=48)
-    timezone: Annotated[str, Field(min_length=1, max_length=100)]
+    # E1.1 (#371): ignorado; o horario e interpretado no fuso da ILPI. Mantido por compatibilidade.
+    timezone: Optional[Annotated[str, Field(min_length=1, max_length=100)]] = None
     vigencia_inicio: AwareDatetime
     vigencia_fim: Optional[AwareDatetime] = None
     perfil_responsavel: Optional[Annotated[str, Field(max_length=100)]] = None
@@ -1699,6 +1703,8 @@ class ProgramacaoCreate(D2Input):
     @field_validator("timezone")
     @classmethod
     def valid_timezone(cls, value):
+        if value is None:
+            return value
         try:
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError):

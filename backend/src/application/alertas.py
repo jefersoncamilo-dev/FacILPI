@@ -32,7 +32,7 @@ from __future__ import annotations
 import hashlib
 from collections import defaultdict
 from datetime import date, datetime, time, timedelta, timezone
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
@@ -48,6 +48,7 @@ from .fase5a2d import capacidade_e_leitos_ativos
 from .rotina import _has_admin_vigente, _has_execucao_vigente, _utc, garantir_horizonte, local_do_leito
 from .saida_residente import SITUACOES_SAIDA
 from .security import RESOURCE_NOT_FOUND, SecurityContext, allowed_permission_keys, require_permission
+from .tempo import fuso_da_ilpi
 
 central_alertas_router = APIRouter(prefix="/central-alertas", tags=["alertas"])
 
@@ -60,7 +61,7 @@ DIAS_AUSENCIA_PROLONGADA = 7
 DIAS_ACESSO_NAO_UTILIZADO = 7
 LIMITE_POR_REGRA = 100
 
-FUSO_PADRAO = "America/Sao_Paulo"
+from .tempo import FUSO_PADRAO  # noqa: F401,E402 (reexport; fonte unica em tempo.py)
 RESIDENTE_ATIVO = "Ativo"
 # N2 (030): residente que saiu (SITUACOES_SAIDA) nao gera alerta em nenhuma regra
 # (grau e PAIS ja olhavam so "Ativo"); "Em admissao" segue igual.
@@ -163,11 +164,8 @@ class _Coletor:
 
 
 async def _fuso(db: AsyncSession, ilpi_id: str) -> ZoneInfo:
-    instituicao = await db.get(m.Instituicao, ilpi_id)
-    try:
-        return ZoneInfo((instituicao.fuso_horario if instituicao else None) or FUSO_PADRAO)
-    except ZoneInfoNotFoundError:
-        return ZoneInfo(FUSO_PADRAO)
+    # E1.1 (#371): ponto unico de leitura do fuso da ILPI.
+    return await fuso_da_ilpi(db, ilpi_id)
 
 
 class _Calendario:

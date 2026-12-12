@@ -27,6 +27,7 @@ from . import schemas as s
 from .audit import add_audit
 from .medicacao import garantir_horizonte_doses
 from .saida_residente import SITUACOES_SAIDA
+from .tempo import fuso_da_ilpi
 from .security import RESOURCE_NOT_FOUND, SecurityContext, allowed_permission_keys, require_ilpi_context, require_permission
 
 
@@ -292,12 +293,14 @@ async def _validate_programacao_base(db, payload, context):
     if intervencao.situacao != "ativa":
         _fail("Intervencao inativa nao admite programacao", 422)
     inicio, fim = _utc(payload.vigencia_inicio), _utc(payload.vigencia_fim) if payload.vigencia_fim else None
-    if inicio.date() < plano.data_inicial:
+    # E1.1 (#371): datas do PAIS sao dias locais da ILPI, nao dias UTC.
+    zone = await fuso_da_ilpi(db, context.ilpi_id)
+    if inicio.astimezone(zone).date() < plano.data_inicial:
         _fail("Vigencia anterior ao inicio do PAIS", 422)
     if plano.data_final is not None:
-        if inicio.date() > plano.data_final:
+        if inicio.astimezone(zone).date() > plano.data_final:
             _fail("Vigencia fora das datas do PAIS", 422)
-        if fim is not None and fim.date() > plano.data_final:
+        if fim is not None and fim.astimezone(zone).date() > plano.data_final:
             _fail("Vigencia fora das datas do PAIS", 422)
     if payload.funcionario_designado_id is not None:
         await _ensure_funcionario(db, payload.funcionario_designado_id, context)
@@ -310,6 +313,8 @@ async def criar_programacao(payload: s.ProgramacaoCreate, request: Request, db: 
     async with _write(db):
         plano, _ = await _validate_programacao_base(db, payload, context)
         values = payload.model_dump()
+        # E1.1 (#371): a programacao grava o fuso da ILPI, nunca o do navegador.
+        values["timezone"] = (await fuso_da_ilpi(db, context.ilpi_id)).key
         values["vigencia_inicio"] = _utc(values["vigencia_inicio"])
         values["vigencia_fim"] = _utc(values["vigencia_fim"]) if values["vigencia_fim"] else None
         obj = m.ProgramacaoCuidado(**values, ilpi_id=context.ilpi_id,
@@ -715,11 +720,7 @@ async def mapa_rotina(dia: date | None = None, turno: str = Query("manha", patte
         raise HTTPException(status_code=403, detail={"code": "PERMISSION_DENIED", "message": "Permissão não autorizada"})
     if request is not None:
         await garantir_horizonte(db, context, request)
-    instituicao = await db.get(m.Instituicao, context.ilpi_id)
-    try:
-        zona = ZoneInfo((instituicao.fuso_horario if instituicao else None) or "America/Sao_Paulo")
-    except Exception:
-        zona = ZoneInfo("America/Sao_Paulo")
+    zona = await fuso_da_ilpi(db, context.ilpi_id)
     now = _now()
     dia = dia or now.astimezone(zona).date()
     h_ini, h_fim = TURNOS[turno]

@@ -8,6 +8,7 @@ import { Input, Label } from '../components/ui/input'
 import { Alert, Badge, Skeleton } from '../components/ui/feedback'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { EmptyState } from '../components/ui/states'
+import { deCampoDataHora, paraCampoDataHora } from '../lib/tempo'
 
 const SELECT = 'flex h-12 w-full rounded-lg border border-input bg-card px-3 text-[16px] text-foreground'
 const AREA_TEXTO = 'min-h-24 w-full rounded-lg border border-input bg-card p-3 text-[16px] text-foreground'
@@ -125,7 +126,7 @@ export function Agenda() {
 
   async function criar(e: FormEvent) {
     e.preventDefault()
-    const ok = await agir(() => api.post('/agenda/', { ...f, inicio_em: new Date(f.inicio_em).toISOString() }))
+    const ok = await agir(() => api.post('/agenda/', { ...f, inicio_em: (deCampoDataHora(f.inicio_em) ?? new Date(f.inicio_em)).toISOString() }))
     if (ok) setF({ residente_id: '', motivo: '', especialidade: '', profissional: '', local: '', inicio_em: '' })
   }
 
@@ -176,15 +177,16 @@ export function Multidisciplinar() {
   const residentes = useResidentes()
   const nomes = new Map(residentes.map(r => [r.id, r.nome]))
   const { itens, erro, proibido, agir } = useLista<Atendimento>(AREAS[area] ? `/multidisciplinar/${area}` : null)
-  const [f, setF] = useState({ residente_id: '', ocorrido_em: '', evolucao: '' })
+  // E1.1/E3.5: data e hora já vêm com o agora local da ILPI (editável).
+  const [f, setF] = useState({ residente_id: '', ocorrido_em: paraCampoDataHora(), evolucao: '' })
   const registra = pode(`multidisciplinar.${area}:registrar`)
   const [pedido, setPedido] = useState<Pedido | null>(null)
   if (!AREAS[area]) return <EmptyState icon={Lock} title="Área não encontrada" description="Volte ao módulo Multidisciplinar." />
 
   async function criar(e: FormEvent) {
     e.preventDefault()
-    const ok = await agir(() => api.post(`/multidisciplinar/${area}`, { ...f, ocorrido_em: new Date(f.ocorrido_em).toISOString() }))
-    if (ok) setF({ residente_id: '', ocorrido_em: '', evolucao: '' })
+    const ok = await agir(() => api.post(`/multidisciplinar/${area}`, { ...f, ocorrido_em: (deCampoDataHora(f.ocorrido_em) ?? new Date(f.ocorrido_em)).toISOString() }))
+    if (ok) setF({ residente_id: '', ocorrido_em: paraCampoDataHora(), evolucao: '' })
   }
   function estornar(a: Atendimento) {
     setPedido({ titulo: 'Estornar atendimento', rotulo: 'Motivo do estorno',

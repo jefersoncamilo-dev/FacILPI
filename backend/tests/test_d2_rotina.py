@@ -14,6 +14,7 @@ import sys
 import uuid
 from collections.abc import AsyncIterator
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -737,7 +738,7 @@ def test_22_g1_doses_renovadas_sem_exibir_sem_permissao(rotina_db, monkeypatch):
         hg, hc = _headers(gestor, ilpi_id=ilpi.id), _headers(cuidador, ilpi_id=ilpi.id)
         med = await client.post("/api/medicamentos/", json={"nome": "Med G1", "unidade": "comprimido"}, headers=hg)
         assert med.status_code == 201, med.text
-        hoje = datetime.now(timezone.utc).date().isoformat()
+        hoje = datetime.now(ZoneInfo("America/Sao_Paulo")).date().isoformat()  # E1.1: dia local da ILPI
         pre = await client.post("/api/prescricoes/", headers=hg, json={
             "residente_id": res.id, "medicamento_id": med.json()["id"], "prescritor_nome": "Dra G1",
             "prescritor_categoria": "medico", "dose": "1", "unidade": "comprimido", "via": "oral", "inicio": hoje})
