@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { CircleCheck, Clock, HeartPulse, ListTodo, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { getPlantao, type PlantaoItem } from '../../services/plantao'
-import { getSinaisVitais, sinaisMedidos, type SinalVital } from '../../services/sinaisVitais'
+import { getSinaisVitais, resumoForaDaFaixa, sinaisMedidos, type SinalVital } from '../../services/sinaisVitais'
 import { formatDateTime } from '../../services/api'
 import { MetricCard } from '../ui/metric-card'
 import { ErrorState, LoadingState } from '../ui/states'
 import { cn } from '../../lib/utils'
+import { formatarHoraDoItem } from '../../lib/tempo'
 
 /**
  * UX-NAV-3: painel do dia do residente (aba Hoje). Só fontes que já existem:
@@ -31,9 +32,8 @@ const ROTULO_ORIGEM: Record<PlantaoItem['origem'], string> = { cuidado: 'Cuidado
 /** Hora do item; fora de hoje, com o dia, para não confundir 23:00 de ontem com 23:00 de hoje. */
 export function hora(iso?: string | null, agora = new Date()) {
   if (!iso) return '—'
-  const d = new Date(iso)
-  const hh = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
-  return d.toDateString() === agora.toDateString() ? hh : `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${hh}`
+  // E1.1 (#371): fuso da ILPI, igual ao Meu Plantão e à Medicação.
+  return formatarHoraDoItem(iso, agora)
 }
 
 export function PainelHoje({ residenteId, pode, versao = 0 }: { residenteId: string; pode: (chave?: string) => boolean; versao?: number }) {
@@ -101,9 +101,11 @@ export function PainelHoje({ residenteId, pode, versao = 0 }: { residenteId: str
             titulo="Última aferição"
             valor={ultimo.status === 'ok' ? (ultimo.dados ? formatDateTime(ultimo.dados.data) : 'Nenhuma') : '—'}
             carregando={ultimo.status === 'carregando'}
-            tom="neutro"
+            tom={ultimo.status === 'ok' && ultimo.dados && resumoForaDaFaixa(ultimo.dados) ? 'critico' : 'neutro'}
+            estado={ultimo.status === 'ok' && ultimo.dados && resumoForaDaFaixa(ultimo.dados)
+              ? { texto: 'Fora da faixa', icone: TriangleAlert } : undefined}
             detalhe={ultimo.status === 'ok' && ultimo.dados
-              ? sinaisMedidos(ultimo.dados).map(m => `${m.label}: ${m.texto}`).join(' · ')
+              ? sinaisMedidos(ultimo.dados).map(m => `${m.label}: ${m.texto}${m.alterado ? ' (fora da faixa)' : ''}`).join(' · ')
               : ultimo.status === 'erro' ? 'Não foi possível carregar.' : undefined}
           />
         )}

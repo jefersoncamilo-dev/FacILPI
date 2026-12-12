@@ -155,6 +155,9 @@ export function destinoDoAlerta(a: Alerta): Destino {
     case 'intercorrencia_grave_aberta':
     case 'intercorrencia_aberta_prolongada':
       return { to: comContexto('/intercorrencias', { residente: a.residente_id, id: a.referencia_id }), rotulo: 'Intercorrências', acao: 'Ver intercorrência' }
+    // E1.6 (#373): última aferição do residente fora da faixa de alerta da ILPI.
+    case 'sinal_vital_alterado':
+      return { to: comContexto('/sinais', { residente: a.residente_id }), rotulo: 'Sinais Vitais', acao: 'Ver aferição' }
     case 'residente_sem_leito':
       return { to: '/quartos', rotulo: 'Quartos e Leitos', acao: 'Alocar leito' }
     case 'ausencia_prolongada':
