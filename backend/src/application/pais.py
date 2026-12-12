@@ -141,6 +141,14 @@ async def _audit(db, obj, context, request, action, before=None):
               valores_anteriores=before, valores_posteriores=_data(obj), request=request)
 
 
+async def _nomes_de_funcionarios(db, ilpi_id, ids) -> dict:
+    ids = {i for i in ids if i}
+    if not ids:
+        return {}
+    return dict((await db.execute(select(m.Funcionario.id, m.Funcionario.nome).where(
+        m.Funcionario.id.in_(ids), m.Funcionario.ilpi_id == ilpi_id))).all())
+
+
 async def _plano_response(db, obj):
     result = _data(obj)
     for table, key in ((m.PaisNecessidade, "necessidades"), (m.PaisMeta, "metas"), (m.PaisIntervencao, "intervencoes")):
@@ -148,7 +156,26 @@ async def _plano_response(db, obj):
             table.plano_id == obj.id, table.ilpi_id == obj.ilpi_id,
         ).order_by(table.created_at, table.id))).all()
         result[key] = [_data(row) for row in rows]
+    # E2.3 (#381, D44): quem pode ver o plano ve revisor, aprovador e responsavel de
+    # cada meta pelo nome, sem precisar ler o cadastro de funcionarios.
+    nomes = await _nomes_de_funcionarios(db, obj.ilpi_id, [
+        obj.revisor_funcionario_id, obj.aprovador_funcionario_id,
+        *(meta.get("responsavel_funcionario_id") for meta in result["metas"])])
+    result["revisor_nome"] = nomes.get(obj.revisor_funcionario_id)
+    result["aprovador_nome"] = nomes.get(obj.aprovador_funcionario_id)
+    for meta in result["metas"]:
+        meta["responsavel_nome"] = nomes.get(meta.get("responsavel_funcionario_id"))
     return result
+
+
+async def _funcionario_da_sessao(db, context, papel):
+    """E2.3 (#381, P14): revisao e aprovacao sao do usuario logado, nunca de um nome escolhido."""
+    obj = (await db.execute(select(m.Funcionario).where(
+        m.Funcionario.usuario_id == context.user.id, m.Funcionario.ilpi_id == context.ilpi_id,
+        m.Funcionario.situacao == "ativo"))).scalars().first()
+    if obj is None:
+        _fail(f"Seu usuario nao tem cadastro de funcionario ativo nesta ILPI para registrar a {papel}", 422)
+    return obj
 
 
 async def _validate_origem(db, payload, plano, context):
@@ -252,31 +279,35 @@ async def atualizar_plano(id: str, payload: s.PlanoCuidadosPatch, request: Reque
 
 
 @planos_router.post("/{id}/revisar", response_model=s.PlanoCuidadosResponse)
-async def revisar_plano(id: str, payload: s.FuncionarioRef, request: Request,
+async def revisar_plano(id: str, request: Request, payload: s.FuncionarioRef | None = None,
     db: AsyncSession = Depends(get_db), context: SecurityContext = Depends(require_permission("planos_cuidados:revisar"))):
     async with _write(db):
         obj = await _lock_plano(db, id, context)
         if obj.situacao != "em_elaboracao":
             _fail("Somente plano em elaboracao pode ser revisado")
-        await _ensure_funcionario(db, payload.funcionario_id, context, "revisor")
+        # E2.3 (#381): o revisor e quem registra; `funcionario_id` do corpo e ignorado.
+        revisor = await _funcionario_da_sessao(db, context, "revisao")
+        await _ensure_funcionario(db, revisor.id, context, "revisor")
         before = _data(obj)
-        obj.situacao, obj.revisor_funcionario_id, obj.revisado_em = "em_revisao", payload.funcionario_id, _now()
+        obj.situacao, obj.revisor_funcionario_id, obj.revisado_em = "em_revisao", revisor.id, _now()
         await _audit(db, obj, context, request, "revisar", before)
         result = await _plano_response(db, obj)
     return result
 
 
 @planos_router.post("/{id}/aprovar", response_model=s.PlanoCuidadosResponse)
-async def aprovar_plano(id: str, payload: s.FuncionarioRef, request: Request,
+async def aprovar_plano(id: str, request: Request, payload: s.FuncionarioRef | None = None,
     db: AsyncSession = Depends(get_db), context: SecurityContext = Depends(require_permission("planos_cuidados:aprovar"))):
     async with _write(db):
         obj = await _lock_plano(db, id, context)
         if obj.situacao != "em_revisao":
             _fail("Somente plano em revisao pode ser aprovado")
-        await _ensure_funcionario(db, payload.funcionario_id, context, "aprovador")
+        # E2.3 (#381): o aprovador e quem registra; `funcionario_id` do corpo e ignorado.
+        aprovador = await _funcionario_da_sessao(db, context, "aprovacao")
+        await _ensure_funcionario(db, aprovador.id, context, "aprovador")
         await _completude(db, obj, context)
         before = _data(obj)
-        obj.situacao, obj.aprovador_funcionario_id, obj.aprovado_em = "aprovado", payload.funcionario_id, _now()
+        obj.situacao, obj.aprovador_funcionario_id, obj.aprovado_em = "aprovado", aprovador.id, _now()
         await _audit(db, obj, context, request, "aprovar", before)
         result = await _plano_response(db, obj)
     return result

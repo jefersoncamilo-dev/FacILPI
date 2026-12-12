@@ -37,7 +37,6 @@ export function PaisDetalhe() {
   const [falha, setFalha] = useState<'nao_encontrado' | 'erro' | null>(null)
   const [nome, setNome] = useState<string | null>(null)
   const [equipe, setEquipe] = useState<Funcionario[] | null>(null)
-  const [funcionarioId, setFuncionarioId] = useState('')
   const [aviso, setAviso] = useState<{ tipo: 'success' | 'error'; texto: string } | null>(null)
   const [executando, setExecutando] = useState(false)
   const [dialogo, setDialogo] = useState<'encerrar' | 'versao' | TipoItem | null>(null)
@@ -102,12 +101,11 @@ export function PaisDetalhe() {
     if (!proxima) return
     const fns = {
       iniciar: () => paisApi.iniciarElaboracao(p.id),
-      revisar: () => paisApi.revisar(p.id, funcionarioId),
-      aprovar: () => paisApi.aprovar(p.id, funcionarioId),
+      revisar: () => paisApi.revisar(p.id),
+      aprovar: () => paisApi.aprovar(p.id),
       ativar: () => paisApi.ativar(p.id),
     }
     await executar(fns[proxima.acao], proxima.sucesso)
-    setFuncionarioId('')
   }
 
   return (
@@ -174,25 +172,18 @@ export function PaisDetalhe() {
               })}
             </ul>
           )}
-          {proxima.exigeFuncionario && (
-            equipe === null ? (
-              <Alert variant="warning">Seu perfil não consegue listar a equipe para indicar quem {proxima.acao === 'revisar' ? 'revisou' : 'aprovou'}. Peça a quem tem acesso à Equipe.</Alert>
-            ) : (
-              <div className="space-y-2">
-                <Label htmlFor="pais-funcionario">{proxima.exigeFuncionario}</Label>
-                <select id="pais-funcionario" className={SELECT} value={funcionarioId} onChange={e => setFuncionarioId(e.target.value)}>
-                  <option value="">Selecione um funcionário ativo…</option>
-                  {equipe.map(f => <option key={f.id} value={f.id}>{f.nome}{f.cargo ? ` · ${f.cargo}` : ''}</option>)}
-                </select>
-              </div>
-            )
+          {(proxima.acao === 'revisar' || proxima.acao === 'aprovar') && (
+            // E2.3 (#381, P14): sem escolha de nome; fica registrado quem está logado.
+            <p className="text-sm text-muted-foreground">
+              A {proxima.acao === 'revisar' ? 'revisão' : 'aprovação'} fica registrada em seu nome.
+            </p>
           )}
           {bloqueadoPorVigente && anterior && (
             <Alert variant="warning" title="A versão anterior ainda está vigente">
               Para esta versão entrar em vigência, encerre antes a <Link to={`/plano/${anterior.id}`} className="font-semibold underline">versão {anterior.versao}</Link>.
             </Alert>
           )}
-          <Button disabled={executando || (!!proxima.exigeFuncionario && !funcionarioId) || (proxima.acao === 'aprovar' && !completo) || bloqueadoPorVigente} onClick={avancar}>
+          <Button disabled={executando || (proxima.acao === 'aprovar' && !completo) || bloqueadoPorVigente} onClick={avancar}>
             {executando && <Loader2 className="animate-spin" aria-hidden="true" />} {proxima.rotulo}
           </Button>
         </section>
@@ -200,8 +191,8 @@ export function PaisDetalhe() {
 
       {(p.revisado_em || p.aprovado_em) && (
         <p className="text-xs text-muted-foreground">
-          {p.revisado_em && <>Revisado em {formatDateTime(p.revisado_em)}{nomeFuncionario(p.revisor_funcionario_id) ? ` por ${nomeFuncionario(p.revisor_funcionario_id)}` : ''}. </>}
-          {p.aprovado_em && <>Aprovado em {formatDateTime(p.aprovado_em)}{nomeFuncionario(p.aprovador_funcionario_id) ? ` por ${nomeFuncionario(p.aprovador_funcionario_id)}` : ''}.</>}
+          {p.revisado_em && <>Revisado em {formatDateTime(p.revisado_em)}{p.revisor_nome ? ` por ${p.revisor_nome}` : ''}. </>}
+          {p.aprovado_em && <>Aprovado em {formatDateTime(p.aprovado_em)}{p.aprovador_nome ? ` por ${p.aprovador_nome}` : ''}.</>}
         </p>
       )}
 
@@ -290,7 +281,7 @@ export function PaisDetalhe() {
 function DetalheItem({ tipo, item, plano, nomeFuncionario }: { tipo: TipoItem; item: any; plano: Plano; nomeFuncionario: (id: string | null) => string | null }) {
   const partes: string[] = []
   if (tipo === 'necessidades') partes.push(...[item.categoria, item.gravidade && `gravidade ${item.gravidade}`, item.origem !== 'manual' && `origem: ${item.origem}`].filter(Boolean))
-  if (tipo === 'metas') partes.push(...[item.indicador && `indicador: ${item.indicador}`, item.valor_esperado && `esperado: ${item.valor_esperado}`, item.prazo && `prazo ${formatDate(item.prazo)}`, nomeFuncionario(item.responsavel_funcionario_id)].filter(Boolean))
+  if (tipo === 'metas') partes.push(...[item.indicador && `indicador: ${item.indicador}`, item.valor_esperado && `esperado: ${item.valor_esperado}`, item.prazo && `prazo ${formatDate(item.prazo)}`, item.responsavel_nome ?? nomeFuncionario(item.responsavel_funcionario_id)].filter(Boolean))
   if (tipo === 'intervencoes') {
     const necessidade = plano.necessidades.find(n => n.id === item.necessidade_id)
     partes.push(...[item.frequencia, item.horario, item.perfil_responsavel, item.prioridade && `prioridade ${item.prioridade}`, necessidade && `para: ${necessidade.descricao}`].filter(Boolean))
