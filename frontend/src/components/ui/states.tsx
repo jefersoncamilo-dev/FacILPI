@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
-import { AlertTriangle, Loader2, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, Loader2, Lock, type LucideIcon } from 'lucide-react'
 import { Button } from './button'
 import { cn } from '../../lib/utils'
 
@@ -24,6 +24,27 @@ export function EmptyState({
       <p className="font-display text-base font-semibold text-foreground">{title}</p>
       {description && <div className="mt-2 max-w-md text-sm text-muted-foreground">{description}</div>}
       {action && <div className="mt-6">{action}</div>}
+    </div>
+  )
+}
+
+/**
+ * E3.3: a negativa de acesso, igual em toda tela negada. Sem "Tentar novamente"
+ * e sem nada por baixo: não é erro do sistema (isso é o ErrorState).
+ * `oque` completa a frase ("a Medicação", "as avaliações"). `motivo` só para
+ * negativa com causa própria (ex.: médico sem vínculo com a residente).
+ */
+export function AcessoNegado({ oque, motivo, className }: { oque?: string; motivo?: string; className?: string }) {
+  return (
+    <div role="status" aria-label="Sem acesso"
+      className={cn('flex flex-col items-center rounded-card border border-dashed border-border bg-card px-6 py-14 text-center', className)}>
+      <span className="mb-4 inline-flex size-12 items-center justify-center rounded-full bg-brand-soft text-primary">
+        <Lock className="size-6" aria-hidden="true" />
+      </span>
+      <p className="font-display text-base font-semibold text-foreground">Sem acesso</p>
+      <p className="mt-2 max-w-md text-sm text-muted-foreground">
+        {motivo ?? `Seu perfil não acessa ${oque ?? 'esta tela'}. Fale com a coordenação.`}
+      </p>
     </div>
   )
 }

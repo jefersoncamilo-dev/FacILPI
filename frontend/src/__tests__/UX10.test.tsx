@@ -175,7 +175,7 @@ describe('UX-10 — ações só para quem o backend aceitaria', () => {
       throw new Error(`URL inesperada: ${url}`)
     })
     const sem = comPermissoes(<Equipe />, ['plantao:ler'])
-    expect(await screen.findByText('Sem acesso à equipe')).toBeTruthy()
+    expect(await screen.findByText('Seu perfil não acessa a equipe. Fale com a coordenação.')).toBeTruthy()
     expect(screen.queryByText('Nenhum funcionário encontrado')).toBeNull()
     expect(mockGet).not.toHaveBeenCalledWith('/funcionarios/', expect.anything())
     sem.unmount()

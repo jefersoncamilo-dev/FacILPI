@@ -46,6 +46,6 @@ describe('Configuracoes', () => {
   it('403 mostra sem acesso', async () => {
     vi.mocked(configuracoesApi.ler).mockRejectedValue({ response: { status: 403 } })
     render(<MemoryRouter><Configuracoes /></MemoryRouter>)
-    expect(await screen.findByText('Sem acesso às configurações')).toBeTruthy()
+    expect(await screen.findByText('Seu perfil não acessa as configurações. Fale com a coordenação.')).toBeTruthy()
   })
 })

@@ -93,7 +93,7 @@ describe('Quartos e leitos — visão', () => {
   it('403 e falha de consulta não viram "nenhum leito"', async () => {
     responde({ leitos: { response: { status: 403, data: { detail: 'x' } } } })
     const sem = renderTela()
-    expect(await screen.findByText('Sem acesso a quartos e leitos')).toBeTruthy()
+    expect(await screen.findByText('Seu perfil não acessa quartos e leitos. Fale com a coordenação.')).toBeTruthy()
     sem.unmount()
     responde({ leitos: new Error('rede') })
     renderTela()

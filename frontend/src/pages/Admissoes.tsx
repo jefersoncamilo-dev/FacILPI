@@ -11,7 +11,7 @@ import { Button } from '../components/ui/button'
 import { Input, Label } from '../components/ui/input'
 import { Alert, Badge, Skeleton } from '../components/ui/feedback'
 import { Dialog, DialogContent } from '../components/ui/dialog'
-import { EmptyState, ErrorState } from '../components/ui/states'
+import { EmptyState, ErrorState, AcessoNegado } from '../components/ui/states'
 import { cn } from '../lib/utils'
 
 type ResidenteRef = { id: string; nome: string; situacao?: string | null }
@@ -84,7 +84,7 @@ export function Admissoes() {
         </div>
       )}
       {carga.status === 'proibido' && (
-        <ErrorState title="Sem acesso às admissões" description="Seu perfil não permite consultar admissões nesta ILPI. Se precisar, fale com o administrador." />
+        <AcessoNegado oque="as admissões" />
       )}
       {carga.status === 'erro' && (
         <ErrorState title="Não foi possível carregar as admissões" description={`${carga.mensagem} Isso não significa que não há admissões.`} onRetry={carregar} />

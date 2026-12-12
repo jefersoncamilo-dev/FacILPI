@@ -171,6 +171,28 @@ describe('Medicacao (M9)', () => {
     expect(await screen.findByRole('region', { name: /Substitu/ })).toBeTruthy()
   })
 
+  it('E3.2/E3.3 (7.2, 7.X3): 403 nas prescrições mostra só a negativa, sem "Nenhuma prescrição" nem "Tentar"', async () => {
+    montar(['residentes:ler', 'doses_previstas:ler'])
+    mockGet.mockImplementation(((url: string) => {
+      if (url.includes('permissoes')) return Promise.resolve({ data: { permissoes: ['residentes:ler'] } })
+      if (url === '/prescricoes/') return Promise.reject({ response: { status: 403, data: { detail: { code: 'PERMISSION_DENIED', message: 'Permissão não autorizada' } } } })
+      return Promise.resolve({ data: url === '/residentes/' ? residentes : [] })
+    }) as any)
+    expect(await screen.findByText('Seu perfil não acessa a Medicação. Fale com a coordenação.')).toBeInTheDocument()
+    expect(screen.queryByText(/ainda não tem prescrições/)).toBeNull()
+    expect(screen.queryByText('Permissão não autorizada')).toBeNull()
+    expect(screen.queryByRole('button', { name: /Tentar/ })).toBeNull()
+  })
+
+  it('E3.2 (D67): doses do dia mostram "Carregando" antes de responder, nunca "Nenhuma dose prevista"', async () => {
+    prescricoes = [{ ...BASE, id: 'p-ativa', situacao: 'ativa' }]
+    montar(TODAS)
+    const original = mockGet.getMockImplementation()!
+    mockGet.mockImplementation(((url: string) => url === '/doses-previstas/' ? new Promise(() => {}) : original(url)) as any)
+    expect(await screen.findByText('Carregando doses…')).toBeInTheDocument()
+    expect(screen.queryByText('Nenhuma dose prevista para hoje.')).toBeNull()
+  })
+
   it('mostra a grade de doses do dia só para leitura', async () => {
     prescricoes = [{ ...BASE, id: 'p-ativa', situacao: 'ativa' }]
     montar(TODAS)

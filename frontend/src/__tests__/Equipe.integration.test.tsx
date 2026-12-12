@@ -135,6 +135,14 @@ describe('Equipe page — CRUD funcionário', () => {
     expect(await screen.findByText('(2)')).toBeTruthy()
   })
 
+  it('E3.2 (D48): sem "Nenhum funcionário encontrado" enquanto os funcionários não chegam', async () => {
+    api.listFuncionarios.mockImplementation(() => new Promise(() => {}))
+    render(<MemoryRouter><Equipe /></MemoryRouter>)
+    await waitFor(() => expect(api.listPerfis).toHaveBeenCalled())
+    await new Promise(r => setTimeout(r, 50))
+    expect(screen.queryByText('Nenhum funcionário encontrado')).toBeNull()
+  })
+
   it('edita funcionário enviando apenas campos do schema de update', async () => {
     const user = userEvent.setup()
     api.updateFuncionario.mockResolvedValueOnce({ data: { ...funcSemAcesso, cargo: 'Técnica' } } as any)

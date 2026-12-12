@@ -4,7 +4,7 @@ import { ArrowRightLeft, Check, ChevronDown, History, ListChecks, MoreHorizontal
 import { formatDateTime, mensagemDeErro } from '../services/api'
 import { Modal } from '../components/Modal'
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
-import { Alert } from '../components/ui/feedback'
+import { Alert, Skeleton } from '../components/ui/feedback'
 import { MeuTurno } from '../components/plantao/MeuTurno'
 import { MinhaArea } from '../components/plantao/MinhaArea'
 import { RegistrarCuidado } from '../components/plantao/RegistrarCuidado'
@@ -193,6 +193,8 @@ export function MeuPlantao() {
 
   // #126: recorte do plantão pela área (só com plantão ativo e com o que o perfil lê).
   const [resumo, setResumo] = useState<MeuPlantaoResumo | null>(null)
+  // E3.2 (D62): o título espera o resumo (esqueleto), em vez de trocar de "Meu Plantão" para o nome.
+  const [resumoRespondeu, setResumoRespondeu] = useState(false)
   // Só a resposta mais recente vale: um resumo antigo não "desfaz" o plantão recém-encerrado.
   const pedidoResumo = useRef(0)
   const carregarResumo = useCallback(() => {
@@ -200,6 +202,7 @@ export function MeuPlantao() {
     meuPlantaoApi.resumo()
       .then(r => { if (pedido === pedidoResumo.current) setResumo(r) })
       .catch(() => { if (pedido === pedidoResumo.current) setResumo(null) })
+      .finally(() => { if (pedido === pedidoResumo.current) setResumoRespondeu(true) })
   }, [])
   useEffect(() => { carregarResumo() }, [carregarResumo])
   const aoMudarAlerta = useCallback(() => { carregarResumo(); void carregar() }, [carregarResumo, carregar])
@@ -377,8 +380,11 @@ export function MeuPlantao() {
   return (
     <div className="space-y-4 sm:space-y-6">
       <div className="space-y-1">
-        {/* O nome de quem está no plantão; sem vínculo de funcionário, o título da tela. */}
-        <h1 className="truncate font-display text-titulo-tela text-brand-ink">{resumo?.funcionario_nome || 'Meu Plantão'}</h1>
+        {/* O nome de quem está no plantão; sem vínculo de funcionário, o título da tela.
+            E3.2 (D62): até o resumo responder, esqueleto (o título não troca depois). */}
+        {resumoRespondeu
+          ? <h1 className="truncate font-display text-titulo-tela text-brand-ink">{resumo?.funcionario_nome || 'Meu Plantão'}</h1>
+          : <Skeleton className="h-8 w-56" aria-label="Carregando título" />}
         {/* UX-GRAU G3b: no celular, a explicação da janela padrão sai para a fila subir. */}
         <p className={cn('text-xs text-muted-foreground sm:text-sm', !desde && 'max-sm:hidden')}>
           {desde

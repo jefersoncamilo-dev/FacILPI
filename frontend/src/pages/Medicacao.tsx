@@ -30,7 +30,7 @@ import {
 import { Button } from '../components/ui/button'
 import { Input, Label } from '../components/ui/input'
 import { Alert, Badge } from '../components/ui/feedback'
-import { EmptyState, LoadingState } from '../components/ui/states'
+import { AcessoNegado, EmptyState, LoadingState } from '../components/ui/states'
 import { hojeLocal } from '../lib/tempo'
 import { AvisoHorariosPassados } from '../components/plantao/AvisoHorariosPassados'
 
@@ -95,8 +95,10 @@ export function Medicacao() {
   const [residenteId, setResidenteId] = useState(residenteDaRota ?? '')
   const [medicamentos, setMedicamentos] = useState<Medicamento[]>([])
   const [prescricoes, setPrescricoes] = useState<Prescricao[]>([])
-  const [doses, setDoses] = useState<DosePrevista[]>([])
-  const [carregando, setCarregando] = useState(Boolean(residenteDaRota))
+  // E3.2 (D67): null = carregando; 'erro' não vira "nenhuma dose".
+  const [doses, setDoses] = useState<DosePrevista[] | null | 'erro'>(null)
+  // E3.2/E3.3: estado da lista. Vazio só depois de carregar com sucesso; 403 é negativa, sem lista por baixo.
+  const [estadoLista, setEstadoLista] = useState<'carregando' | 'ok' | 'erro' | 'negado'>('carregando')
   const [erro, setErro] = useState('')
   const [sucesso, setSucesso] = useState('')
 
@@ -119,20 +121,23 @@ export function Medicacao() {
 
   const carregar = useCallback(async () => {
     if (!residenteId || !permissoesProntas) return
-    setCarregando(true)
     try {
       setPrescricoes(await getPrescricoes(residenteId))
       setErro('')
+      setEstadoLista('ok')
     } catch (e) {
       setPrescricoes([])
+      const negado = (e as { response?: { status?: number } })?.response?.status === 403
+      setEstadoLista(negado ? 'negado' : 'erro')
+      if (negado) return
       setErro(mensagemDeErro(e, 'Não foi possível carregar as prescrições.'))
-    } finally {
-      setCarregando(false)
+      return
     }
-    if (podeVerDoses) getDosesDoDia(residenteId).then(setDoses).catch(() => setDoses([]))
+    if (podeVerDoses) { setDoses(null); getDosesDoDia(residenteId).then(setDoses).catch(() => setDoses('erro')) }
   }, [residenteId, podeVerDoses, permissoesProntas])
 
-  useEffect(() => { carregar() }, [carregar])
+  // Outro residente: carregando, sem a lista do anterior.
+  useEffect(() => { setEstadoLista('carregando'); setPrescricoes([]); carregar() }, [carregar])
 
   const residenteAtual = residentes.find(r => r.id === residenteId)
   const nomeResidente = residenteAtual?.nome
@@ -201,9 +206,11 @@ export function Medicacao() {
 
       {!residenteId ? (
         <EmptyState icon={Pill} title="Escolha um residente" description="Selecione o residente para ver as prescrições." />
-      ) : carregando && !prescricoes.length ? (
+      ) : estadoLista === 'negado' ? (
+        <AcessoNegado oque="a Medicação" />
+      ) : estadoLista === 'carregando' ? (
         <LoadingState label="Carregando prescrições…" />
-      ) : (
+      ) : estadoLista === 'erro' ? null : (
         <>
           {alergias.podeLer && (
             <section aria-label="Alergias do residente" className="space-y-1 text-sm">
@@ -247,7 +254,11 @@ export function Medicacao() {
             <section aria-label="Doses de hoje" className="space-y-2">
               <h2 className="font-display text-titulo-secao text-brand-ink">Doses de hoje</h2>
               <p className="text-sm text-textMuted">Somente leitura. A administração é registrada no Meu Plantão.</p>
-              {!doses.length ? (
+              {doses === null ? (
+                <p className="text-sm text-muted-foreground" role="status">Carregando doses…</p>
+              ) : doses === 'erro' ? (
+                <p className="text-sm text-danger">Não foi possível carregar as doses de hoje. Isso não significa que não há doses.</p>
+              ) : !doses.length ? (
                 <p className="text-sm">Nenhuma dose prevista para hoje.</p>
               ) : (
                 <ul className="glass divide-y divide-border rounded-card">

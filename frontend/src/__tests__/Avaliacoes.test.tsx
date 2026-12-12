@@ -113,7 +113,7 @@ describe('Avaliações — lista', () => {
   it('403 e falha não viram "nenhuma avaliação"', async () => {
     responde({ avaliacoes: { response: { status: 403, data: { detail: 'x' } } } })
     const sem = renderEm()
-    expect(await screen.findByText('Sem acesso às avaliações')).toBeTruthy()
+    expect(await screen.findByText('Seu perfil não acessa as avaliações. Fale com a coordenação.')).toBeTruthy()
     sem.unmount()
     responde({ avaliacoes: new Error('rede') })
     renderEm()

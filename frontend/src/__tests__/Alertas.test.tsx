@@ -188,8 +188,7 @@ describe('Alertas e Pendências (#107, #117) — página', () => {
   it('403 explica o acesso sem dizer que é só do administrador', async () => {
     responde({ response: { status: 403 } })
     renderPagina()
-    expect(await screen.findByText('Sem acesso aos alertas')).toBeTruthy()
-    expect(screen.getByText(/Seu perfil não inclui a Central de Alertas/)).toBeTruthy()
+    expect(await screen.findByText('Seu perfil não acessa a Central de Alertas. Fale com a coordenação.')).toBeTruthy()
   })
 })
 

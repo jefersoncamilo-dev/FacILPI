@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAberturaPorParametro } from '../hooks/useAberturaPorParametro'
 import { Link } from 'react-router'
-import { BedDouble, Loader2, Lock, Plus, Search, TriangleAlert } from 'lucide-react'
+import { BedDouble, Loader2, Plus, Search, TriangleAlert } from 'lucide-react'
 import { api, formatDate, mensagemDeErro } from '../services/api'
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
 import { idade, useLeitosPorResidente } from '../hooks/useContextoResidente'
@@ -9,7 +9,7 @@ import { Button } from '../components/ui/button'
 import { Input, Label } from '../components/ui/input'
 import { Alert } from '../components/ui/feedback'
 import { Dialog, DialogContent } from '../components/ui/dialog'
-import { LoadingState } from '../components/ui/states'
+import { AcessoNegado, LoadingState } from '../components/ui/states'
 import { cn } from '../lib/utils'
 import { rotuloSituacaoResidente } from '../lib/rotulos'
 import { AvatarResidente } from '../components/residente/AvatarResidente'
@@ -229,14 +229,7 @@ export function Residentes() {
           <LoadingState label="Carregando residentes…" />
         </div>
       ) : semPermissao ? (
-        <div className="card py-10 text-center" role="alert">
-          <Lock className="mx-auto mb-3 size-7 text-muted-foreground" aria-hidden="true" />
-          <p className="text-sm font-medium">Você não tem permissão para ver os residentes</p>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Isso também acontece quando a instituição ainda está em configuração. Fale com o
-            administrador da ILPI.
-          </p>
-        </div>
+        <AcessoNegado oque="a lista de residentes" />
       ) : erro ? (
         <div className="card py-10 text-center" role="alert">
           <TriangleAlert className="mx-auto mb-3 size-7 text-alerta-forte" aria-hidden="true" />

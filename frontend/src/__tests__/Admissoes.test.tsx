@@ -132,7 +132,7 @@ describe('Admissões — lista', () => {
   it('403 diz que não há acesso; erro não vira lista vazia', async () => {
     respondeLista(erro(403, { code: 'PERMISSION_DENIED', message: 'Permissão não autorizada' }))
     const sem = renderLista()
-    expect(await screen.findByText('Sem acesso às admissões')).toBeTruthy()
+    expect(await screen.findByText('Seu perfil não acessa as admissões. Fale com a coordenação.')).toBeTruthy()
     sem.unmount()
 
     respondeLista(new Error('rede'))
@@ -176,6 +176,19 @@ describe('Admissões — lista', () => {
 })
 
 describe('Admissões — detalhe e etapas', () => {
+  it('E3.2 (D48): sem "Residente" no título antes de carregar o nome', async () => {
+    respondeDetalhe({ admissao: admissao(), verificacao: verificacao() })
+    const padrao = mockGet.getMockImplementation()!
+    let liberar: () => void = () => {}
+    mockGet.mockImplementation(((url: string) => url === '/residentes/res-1'
+      ? new Promise(res => { liberar = () => res({ data: { id: 'res-1', nome: 'Antônia Ribeiro' } }) }) : padrao(url)) as any)
+    renderDetalhe()
+    expect(await screen.findByLabelText('Carregando nome')).toBeTruthy()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Residente' })).toBeNull()
+    liberar()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Antônia Ribeiro' })).toBeTruthy()
+  })
+
   it('a pendência da etapa bloqueia o avanço e diz onde resolver', async () => {
     respondeDetalhe({
       admissao: admissao(),

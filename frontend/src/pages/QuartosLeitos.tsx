@@ -12,7 +12,7 @@ import { Button } from '../components/ui/button'
 import { Input, Label } from '../components/ui/input'
 import { Alert, Badge, Skeleton } from '../components/ui/feedback'
 import { Dialog, DialogContent } from '../components/ui/dialog'
-import { EmptyState, ErrorState } from '../components/ui/states'
+import { EmptyState, ErrorState, AcessoNegado } from '../components/ui/states'
 import { cn } from '../lib/utils'
 
 type ResidenteRef = { id: string; nome: string }
@@ -79,7 +79,7 @@ export function QuartosLeitos() {
   }
 
   if (erro === 'proibido') {
-    return <ErrorState title="Sem acesso a quartos e leitos" description="Seu perfil não permite consultar os leitos desta ILPI." />
+    return <AcessoNegado oque="quartos e leitos" />
   }
   if (erro) {
     return <ErrorState title="Não foi possível carregar os leitos" description={`${erro} Isso não significa que não há leitos cadastrados.`} onRetry={carregar} />

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { History, Lock } from 'lucide-react'
+import { History } from 'lucide-react'
 import { api, formatDateTime, mensagemDeErro } from '../services/api'
 import { instanteLocal } from '../lib/tempo'
 import { Button } from '../components/ui/button'
 import { Input, Label } from '../components/ui/input'
 import { Alert, Skeleton } from '../components/ui/feedback'
-import { EmptyState } from '../components/ui/states'
+import { EmptyState, AcessoNegado } from '../components/ui/states'
 
 export interface DetalheAuditoria {
   campo: string
@@ -82,7 +82,11 @@ export function Auditoria() {
     api.get<Pessoa[]>('/auditoria/pessoas').then(r => setPessoas(r.data || [])).catch(() => setPessoas([]))
   }, [])
 
-  if (proibido) return <EmptyState icon={Lock} title="Sem acesso à auditoria" description="Peça acesso ao administrador da instituição." />
+  if (proibido) return <AcessoNegado oque="a auditoria" />
+  // E3.2 (D62): nada da tela (nem os filtros) antes de saber se há acesso.
+  if (itens === null && !erro) {
+    return <div className="space-y-3" aria-label="Carregando auditoria"><Skeleton className="h-10 w-48" /><Skeleton className="h-24 w-full" /></div>
+  }
 
   return (
     <div className="space-y-6">
