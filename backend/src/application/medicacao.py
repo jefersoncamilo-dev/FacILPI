@@ -16,6 +16,8 @@ from ..infrastructure.database import get_db
 from . import schemas as s
 from .alergias import normalizar_substancia
 from .audit import add_audit
+from . import divergencias as dv
+from .tempo import fuso_da_ilpi
 from .security import (RESOURCE_NOT_FOUND, SecurityContext, allowed_permission_keys, require_ilpi_context,
                        require_permission)
 
@@ -155,13 +157,34 @@ async def _parents(db, context, residente_id=None, prescricao_id=None, dose_prev
         await _get(db, m.DosePrevista, dose_prevista_id, context)
 
 
+async def _prescritor_da_sessao(db, context) -> dict:
+    """E2.1 (#381): prescritor e quem prescreve, com o conselho do cadastro dele.
+
+    Nunca o nome digitado: so o Medico prescreve (matriz, E2.0) e o registro aponta
+    para ele. Conselho so entra completo (conselho, numero e UF).
+    """
+    func = (await db.execute(select(m.Funcionario).where(
+        m.Funcionario.usuario_id == context.user.id, m.Funcionario.ilpi_id == context.ilpi_id,
+        m.Funcionario.situacao == "ativo"))).scalars().first()
+    conselho = (func.conselho_profissional, func.numero_conselho, func.uf_conselho) if func else (None, None, None)
+    completo = all(conselho)
+    return {
+        "prescritor_nome": (func.nome if func and func.nome else context.user.nome),
+        "prescritor_categoria": (func.profissao if func and func.profissao else context.perfil.nome),
+        "prescritor_conselho": conselho[0] if completo else None,
+        "prescritor_numero": conselho[1] if completo else None,
+        "prescritor_uf": conselho[2].upper() if completo else None,
+    }
+
+
 async def _new_prescricao(db, payload, context, request, anterior=None, motivo=None):
     await _get(db, m.Residente, payload.residente_id, context)
     medicamento = await _get(db, m.Medicamento, payload.medicamento_id, context)
     if medicamento.situacao != "ativo":
         _fail("Medicamento inativo nao permite nova prescricao")
-    obj = m.Prescricao(**payload.model_dump(), ilpi_id=context.ilpi_id, autor_id=context.user.id,
-                       prescritor=payload.prescritor_nome, situacao="rascunho",
+    dados = {**payload.model_dump(), **await _prescritor_da_sessao(db, context)}
+    obj = m.Prescricao(**dados, ilpi_id=context.ilpi_id, autor_id=context.user.id,
+                       prescritor=dados["prescritor_nome"], situacao="rascunho",
                        anterior_id=anterior, motivo_versao=motivo,
                        medicamento_snapshot={key: getattr(medicamento, key) for key in (
                            "id", "nome", "principio_ativo", "apresentacao", "concentracao", "unidade", "fabricante")})
@@ -358,7 +381,8 @@ async def _activate(db, obj, payload, context, request, now):
     if medicamento.situacao != "ativo":
         _fail("Medicamento inativo nao permite ativar prescricao")
     await _confirmar_alertas(db, obj, medicamento, payload, context, request, now)
-    zone = ZoneInfo(payload.timezone)
+    # E1.1 (#371): horario fixo e hora local da ILPI; o fuso do payload (navegador) e ignorado.
+    zone = await fuso_da_ilpi(db, context.ilpi_id)
     start, end = _utc(payload.vigencia_inicio), _utc(payload.vigencia_fim)
     if start.astimezone(zone).date() < obj.inicio:
         _fail("Vigencia anterior ao inicio da prescricao", 422)
@@ -372,7 +396,7 @@ async def _activate(db, obj, payload, context, request, now):
     before = _data(obj)
     obj.situacao, obj.ativado_em, obj.ativado_por = "ativa", now, context.user.id
     programacao = m.ProgramacaoMedicacao(ilpi_id=context.ilpi_id, residente_id=obj.residente_id,
-        prescricao_id=obj.id, horarios=sorted(payload.horarios), timezone=payload.timezone,
+        prescricao_id=obj.id, horarios=sorted(payload.horarios), timezone=zone.key,
         vigencia_inicio=start, vigencia_fim=end, situacao="ativa", autor_id=context.user.id)
     db.add(programacao)
     await _audit(db, programacao, context, request, "criar")
@@ -425,8 +449,10 @@ async def _validate_fact(db, obj, dose, payload, context, now, historical=False)
         _fail("Prescricao nao esta ativa e vigente")
 
 
-async def _record(db, dose, payload, context, request, now, substitui_id=None):
-    values = payload.model_dump(exclude={"dose_prevista_id"})
+async def _record(db, dose, payload, context, request, now, substitui_id=None, divergencias=None,
+                  justificativa_divergencia=None):
+    values = payload.model_dump(exclude={"dose_prevista_id", "justificativa_divergencia"})
+    values["divergencias"], values["justificativa_divergencia"] = divergencias, justificativa_divergencia
     values["ocorrido_em"] = _utc(values["ocorrido_em"])
     obj = m.Administracao(**values, dose_prevista_id=dose.id, ilpi_id=context.ilpi_id,
         residente_id=dose.residente_id, prescricao_id=dose.prescricao_id,
@@ -629,7 +655,20 @@ async def listar_administracoes(residente_id: str | None = None, prescricao_id: 
         m.Prescricao.ilpi_id == context.ilpi_id, m.Prescricao.id.in_(prescricao_ids)))).all()) if prescricao_ids else {}
     executor_ids = {obj.executor_id for obj in objects}
     nomes = dict((await db.execute(select(m.User.id, m.User.nome).where(m.User.id.in_(executor_ids)))).all()) if executor_ids else {}
-    return [{**_data(obj), "descricao": medicamentos.get(obj.prescricao_id), "executor_nome": nomes.get(obj.executor_id)}
+    # E1.5 (#372): horario previsto e dose prescrita para conferir; "anulada" = estorno sem substituto.
+    dose_ids = {obj.dose_prevista_id for obj in objects}
+    previstos = dict((await db.execute(select(m.DosePrevista.id, m.DosePrevista.previsto_em).where(
+        m.DosePrevista.ilpi_id == context.ilpi_id, m.DosePrevista.id.in_(dose_ids)))).all()) if dose_ids else {}
+    doses = {row[0]: (row[1], row[2]) for row in (await db.execute(select(m.Prescricao.id, m.Prescricao.dose, m.Prescricao.unidade).where(
+        m.Prescricao.ilpi_id == context.ilpi_id, m.Prescricao.id.in_(prescricao_ids)))).all()} if prescricao_ids else {}
+    estornados = [obj.id for obj in objects if obj.estornado_em is not None]
+    substituidos = set((await db.scalars(select(m.Administracao.substitui_id).where(
+        m.Administracao.ilpi_id == context.ilpi_id, m.Administracao.substitui_id.in_(estornados)))).all()) if estornados else set()
+    return [{**_data(obj), "descricao": medicamentos.get(obj.prescricao_id), "executor_nome": nomes.get(obj.executor_id),
+             "previsto_em": _utc(previstos.get(obj.dose_prevista_id)),
+             "dose_prescrita": doses.get(obj.prescricao_id, (None, None))[0],
+             "unidade": doses.get(obj.prescricao_id, (None, None))[1],
+             "anulada": obj.estornado_em is not None and obj.id not in substituidos}
             for obj in objects]
 
 
@@ -650,8 +689,22 @@ async def registrar_administracao(payload: s.C5AdministracaoCreate, request: Req
         await _validate_fact(db, obj, dose, payload, context, now)
         if not (await _dose_response(db, dose))["pendente"]:
             _fail("Dose ja possui administracao nao estornada")
-        result = _data(await _record(db, dose, payload, context, request, now))
+        chaves, justificativa = await _divergencias_dose(db, obj, dose, payload, context)
+        registro = await _record(db, dose, payload, context, request, now, divergencias=chaves,
+                                 justificativa_divergencia=justificativa)
+        result = _data(registro)
     return result
+
+
+async def _divergencias_dose(db, prescricao, dose, payload, context):
+    """E1.3 (#372): quantidade diferente da prescrita e registro fora da janela pedem justificativa."""
+    if payload.resultado != "administrada":
+        return None, None
+    fuso = await fuso_da_ilpi(db, context.ilpi_id)
+    antes, depois = await dv.janela(db, context.ilpi_id, "dose")
+    itens = dv.de_quantidade(dv.quantidade_prescrita(prescricao.dose), payload.quantidade_realizada, prescricao.unidade)
+    itens += dv.de_janela(_utc(dose.previsto_em), _utc(payload.ocorrido_em), antes, depois, fuso)
+    return dv.exigir_justificativa(itens, payload.justificativa_divergencia)
 
 
 @administracoes_router.post("/{id}/estornar", response_model=s.C5AdministracaoResponse)

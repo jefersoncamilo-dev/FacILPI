@@ -131,6 +131,19 @@ describe('SinaisVitais — estados de tela', () => {
   })
 })
 
+describe('SinaisVitais — faixa de alerta (E1.6, #373)', () => {
+  it('5b. valor fora da faixa da ILPI fica destacado no cartão', async () => {
+    respondeCom({ registros: [{ ...REGISTRO, temperatura: 38.5,
+      fora_da_faixa: [{ campo: 'temperatura', texto: 'Temperatura 38,5 °C (acima de 37,8)' }] }] })
+    renderPagina()
+    const cartao = await screen.findByRole('article')
+    const temperatura = within(cartao).getByText('38,5 °C').closest('li')!
+    expect(temperatura.getAttribute('data-alterado')).toBe('true')
+    expect(temperatura.textContent).toContain('(fora da faixa)')
+    expect(within(cartao).getByText('97 %').closest('li')!.getAttribute('data-alterado')).toBeNull()
+  })
+})
+
 describe('SinaisVitais — contrato da API', () => {
   it('6. consulta GET /sinais-vitais/ e a lista de residentes', async () => {
     respondeCom({ registros: [REGISTRO] })
@@ -192,7 +205,8 @@ describe('SinaisVitais — contrato da API', () => {
 
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
     const payload = mockPost.mock.calls[0][1] as { data?: string }
-    expect(payload.data).toBe(new Date('2026-09-10T08:30').toISOString())
+    // E1.1 (#371): o campo é hora local da ILPI (America/Sao_Paulo, UTC-3), não do aparelho.
+    expect(payload.data).toBe('2026-09-10T11:30:00.000Z')
   })
 
   it('10. sucesso recarrega a listagem e confirma sem alert() nativo', async () => {

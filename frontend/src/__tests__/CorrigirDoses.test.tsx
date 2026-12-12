@@ -77,6 +77,22 @@ describe('#11 — corrigir doses (D2 = sim)', () => {
     expect(screen.queryByRole('button', { name: 'Corrigir doses' })).toBeNull()
   })
 
+  it('E1.5 (#372): mostra horário previsto e quantidade; estorno sem substituto aparece como Anulado', async () => {
+    const user = userEvent.setup()
+    const previsto = new Date(Date.now() - 40 * 60_000).toISOString()
+    responde([
+      { ...DADA, previsto_em: previsto, dose_prescrita: '1', unidade: 'cp' },
+      { ...JA_ESTORNADA, previsto_em: previsto, anulada: true, motivo_estorno: 'Dose não foi dada' },
+    ])
+    renderCom(ENFERMAGEM)
+    await user.click(await screen.findByRole('button', { name: 'Mais ações' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Corrigir doses' }))
+    await dialogo().findByText(/Losartana 50 mg/)
+    expect(dialogo().getAllByText(/Previsto \d{2}:\d{2}/).length).toBe(2)
+    expect(dialogo().getByText(/Qtd 1 cp/)).toBeTruthy()
+    expect(dialogo().getByText('Anulado: Dose não foi dada')).toBeTruthy()
+  })
+
   it('lista 24 h com remédio e quem registrou; estornada fica visível, sem novo Corrigir', async () => {
     const user = userEvent.setup()
     responde([DADA, JA_ESTORNADA])

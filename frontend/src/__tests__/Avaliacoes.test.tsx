@@ -35,7 +35,7 @@ const avaliacao = (p: Record<string, unknown>) => ({
 })
 const AVALIACOES = [
   avaliacao({ id: 'a1', tipo: 'Funcional', instrumento: 'Katz', pontuacao: 4, classificacao: 'Grau II', validade: '2999-12-31',
-    respostas: JSON.stringify({ banho: 'dependente', alimentacao: 'independente' }) }),
+    respostas: JSON.stringify({ banho: 'dependente', alimentacao: 'independente' }), origina_grau: true }),
   avaliacao({ id: 'a2', residente_id: 'r2', tipo: 'Risco de queda', validade: '2000-01-01', observacoes: 'Usa andador' }),
 ]
 // Recorte do Katz do catálogo (#354): 2 itens bastam para o formulário e a prévia.
@@ -56,7 +56,7 @@ const CALCULADA = avaliacao({
   instrumento_codigo: 'katz', instrumento_versao: '1', escore_origem: 'calculado',
 })
 const RESIDENTES = [{ id: 'r1', nome: 'Antônia Ribeiro' }, { id: 'r2', nome: 'Benedito Carvalho' }]
-const TUDO = ['avaliacoes:ler', 'avaliacoes:criar', 'grau_dependencia:ler', 'grau_dependencia:criar', 'residentes:ler']
+const TUDO = ['avaliacoes:ler', 'avaliacoes:criar', 'avaliacoes:aplicar_katz', 'grau_dependencia:ler', 'grau_dependencia:criar', 'residentes:ler']
 
 function responde({ avaliacoes = AVALIACOES as unknown, graus = [] as unknown, escalas = ESCALAS as unknown } = {}) {
   mockGet.mockImplementation((url: string) => {
@@ -210,14 +210,47 @@ describe('Avaliações — detalhe e grau de dependência', () => {
 
   it('com grau ativo, avisa a substituição; classificação fora dos graus oficiais não pré-seleciona', async () => {
     const user = userEvent.setup()
-    responde({ graus: [{ id: 'g0', residente_id: 'r2', classificacao: 'Grau I', situacao: 'ativo', avaliacao_id: null, confirmado_em: '2026-08-01T10:00:00Z' }] })
+    // Katz antiga (escore informado): sem grau sugerido, a classificação livre não pré-seleciona.
+    const katzAntiga = avaliacao({ id: 'a3', residente_id: 'r2', tipo: 'Funcional', instrumento: 'Katz', classificacao: 'Dependência importante', origina_grau: true })
+    responde({ avaliacoes: [katzAntiga], graus: [{ id: 'g0', residente_id: 'r2', classificacao: 'Grau I', situacao: 'ativo', avaliacao_id: null, confirmado_em: '2026-08-01T10:00:00Z' }] })
     renderEm()
-    await user.click(await cartao('Risco de queda'))
+    await user.click(await cartao('Funcional · Katz'))
     const grau = within(within(await screen.findByRole('dialog')).getByRole('region', { name: 'Grau de dependência' }))
     expect(await grau.findByText(/Grau I · desde/)).toBeTruthy()
     await user.click(grau.getByRole('button', { name: 'Confirmar grau a partir desta avaliação' }))
     expect(grau.getByText(/o grau atual \(Grau I\) passa a “substituído”/)).toBeTruthy()
     expect((grau.getByLabelText('Grau confirmado') as HTMLSelectElement).value).toBe('')
+  })
+
+  it('E1.8: Katz calculada mostra o grau sugerido e a divergência pede confirmação explícita', async () => {
+    const user = userEvent.setup()
+    const katz = avaliacao({ ...CALCULADA, id: 'k4', origina_grau: true, grau_sugerido: 'Grau III', avd_dependentes: 4 })
+    responde({ avaliacoes: [katz] })
+    mockPost.mockResolvedValueOnce({ data: { id: 'g2', classificacao: 'Grau II' } } as any)
+    renderEm()
+    await user.click(await cartao('Funcional · Katz'))
+    const grau = within(within(await screen.findByRole('dialog')).getByRole('region', { name: 'Grau de dependência' }))
+    await user.click(await grau.findByRole('button', { name: 'Confirmar grau a partir desta avaliação' }))
+    expect(grau.getByText(/4 atividades com dependência/)).toBeTruthy()
+    expect((grau.getByLabelText('Grau confirmado') as HTMLSelectElement).value).toBe('Grau III')
+    await user.selectOptions(grau.getByLabelText('Grau confirmado'), 'Grau II')
+    expect(grau.getByText(/Grau II é diferente do grau sugerido pela Katz \(Grau III\)/)).toBeTruthy()
+    await user.type(grau.getByLabelText('Justificativa'), 'Cognição preservada')
+    const confirmar = grau.getByRole('button', { name: 'Confirmar grau' })
+    expect(confirmar).toHaveProperty('disabled', true)
+    await user.click(grau.getByLabelText('Confirmo Grau II mesmo assim'))
+    await user.click(confirmar)
+    expect(mockPost).toHaveBeenCalledWith('/graus-dependencia/', expect.objectContaining({
+      classificacao: 'Grau II', ciente_divergencia: true, origem: 'avaliacao' }))
+  })
+
+  it('E1.8: avaliação que não é Katz (Lawton, risco de queda) não oferece confirmar grau', async () => {
+    const user = userEvent.setup()
+    renderEm()
+    await user.click(await cartao('Risco de queda'))
+    const grau = within(within(await screen.findByRole('dialog')).getByRole('region', { name: 'Grau de dependência' }))
+    expect(await grau.findByText('Não definido')).toBeTruthy()
+    expect(grau.queryByRole('button', { name: /Confirmar grau/ })).toBeNull()
   })
 
   it('sem permissão de confirmar, só leitura; sem permissão de ler grau, a seção não aparece', async () => {
@@ -365,6 +398,15 @@ describe('Avaliações — escalas do catálogo (#355)', () => {
     const enviado = mockPost.mock.calls[0][1] as Record<string, unknown>
     expect(enviado).not.toHaveProperty('pontuacao')
     expect(enviado).not.toHaveProperty('classificacao')
+  })
+
+  it('E2.5: sem avaliacoes:aplicar_katz (Fisio, Nutri) a Katz não aparece em Nova avaliação', async () => {
+    const user = userEvent.setup()
+    renderEm('/avaliacoes', TUDO.filter(p => p !== 'avaliacoes:aplicar_katz'))
+    await user.click(await screen.findByRole('button', { name: /Nova avaliação/ }))
+    const dialog = within(await screen.findByRole('dialog'))
+    await dialog.findByRole('option', { name: 'Antônia Ribeiro' })
+    expect(dialog.queryByRole('option', { name: KATZ.nome })).toBeNull()
   })
 
   it('422 do servidor aparece com a mensagem dele', async () => {

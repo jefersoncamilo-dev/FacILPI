@@ -1,4 +1,5 @@
 import { api } from './api'
+import { fusoIlpi } from '../lib/tempo'
 
 // Espelha os schemas C5 de backend/src/application/schemas.py e as rotas de
 // backend/src/application/medicacao.py. Sem PRN, estoque ou lote (DOMAIN_RULES,
@@ -61,14 +62,11 @@ export interface DosePrevista {
   pendente: boolean
 }
 
+// E2.1 (#381): sem prescritor no corpo. O backend grava quem prescreve, com o
+// nome e o conselho do cadastro dele.
 export interface PrescricaoNova {
   residente_id: string
   medicamento_id: string
-  prescritor_nome: string
-  prescritor_categoria: string
-  prescritor_conselho?: string
-  prescritor_numero?: string
-  prescritor_uf?: string
   dose: string
   unidade: string
   via: string
@@ -125,11 +123,8 @@ export function lerHorarios(texto: string): string[] {
 }
 
 export function fusoLocal(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo'
-  } catch {
-    return 'America/Sao_Paulo'
-  }
+  // E1.1 (#371): fuso da ILPI, nunca o do navegador. O backend ignora este campo e usa o da ILPI.
+  return fusoIlpi()
 }
 
 export async function getMedicamentos(): Promise<Medicamento[]> {

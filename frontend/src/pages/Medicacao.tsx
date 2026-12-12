@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { Link, useParams } from 'react-router'
 import { Pill } from 'lucide-react'
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
-import { formatDateTime, mensagemDeErro } from '../services/api'
+import { formatDate, formatDateTime, mensagemDeErro } from '../services/api'
 import { getResidentesResumo, type ResidenteResumo } from '../services/plantao'
 import { useAlergiasResidente } from '../hooks/useAlergias'
 import { resumoAlergias } from '../services/alergias'
@@ -31,9 +31,11 @@ import { Button } from '../components/ui/button'
 import { Input, Label } from '../components/ui/input'
 import { Alert, Badge } from '../components/ui/feedback'
 import { EmptyState, LoadingState } from '../components/ui/states'
+import { hojeLocal } from '../lib/tempo'
+import { AvisoHorariosPassados } from '../components/plantao/AvisoHorariosPassados'
 
 /**
- * M9: prescrições do residente por situação, rascunho com prescritor externo,
+ * M9: prescrições do residente por situação, rascunho (prescritor = quem prescreve, E2.1),
  * ativação com horários fixos, suspender/encerrar/substituir com motivo e a
  * grade de doses do dia (só leitura; a administração segue no Meu Plantão).
  * Ações só aparecem com a permissão correspondente; o backend é a autoridade.
@@ -65,11 +67,6 @@ const ROTULO_DOSE: Record<string, string> = {
 
 const VAZIA: Omit<PrescricaoNova, 'residente_id' | 'inicio'> = {
   medicamento_id: '',
-  prescritor_nome: '',
-  prescritor_categoria: 'Médico',
-  prescritor_conselho: 'CRM',
-  prescritor_numero: '',
-  prescritor_uf: '',
   dose: '',
   unidade: '',
   via: 'oral',
@@ -77,10 +74,8 @@ const VAZIA: Omit<PrescricaoNova, 'residente_id' | 'inicio'> = {
   orientacoes: '',
 }
 
-const hoje = () => {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
+// E1.1 (#371): "hoje" é o dia local da ILPI, não o do navegador.
+const hoje = () => hojeLocal()
 
 // Campos opcionais vazios não vão ao backend (o schema recusa string vazia).
 function limpar(p: PrescricaoNova): PrescricaoNova {
@@ -322,7 +317,9 @@ function NovaPrescricao({ residenteId, medicamentos, podeCadastrarMedicamento, a
   return (
     <form onSubmit={enviar} aria-label="Nova prescrição" className="glass-strong space-y-4 rounded-card p-4">
       <h2 className="font-display text-titulo-secao text-brand-ink">Nova prescrição (rascunho)</h2>
-      <p className="text-sm text-textMuted">Transcreva a receita do prescritor. A prescrição só gera doses depois de ativada.</p>
+      <p className="text-sm text-textMuted">
+        O prescritor é você: nome e conselho vêm do seu cadastro. A prescrição só gera doses depois de ativada.
+      </p>
       <div className="space-y-1">
         <Label htmlFor="np-medicamento">Medicamento</Label>
         <select id="np-medicamento" className="input w-full" required value={form.medicamento_id} onChange={set('medicamento_id')}>
@@ -348,17 +345,17 @@ function NovaPrescricao({ residenteId, medicamentos, podeCadastrarMedicamento, a
         </div>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Campo id="np-prescritor" label="Prescritor" required value={form.prescritor_nome} onChange={set('prescritor_nome')} />
-        <Campo id="np-categoria" label="Categoria do prescritor" required value={form.prescritor_categoria} onChange={set('prescritor_categoria')} />
-        <Campo id="np-conselho" label="Conselho" value={form.prescritor_conselho} onChange={set('prescritor_conselho')} />
-        <Campo id="np-numero" label="Número no conselho" value={form.prescritor_numero} onChange={set('prescritor_numero')} />
-        <Campo id="np-uf" label="UF" maxLength={2} value={form.prescritor_uf} onChange={set('prescritor_uf')} />
         <Campo id="np-dose" label="Dose" required inputMode="decimal" value={form.dose} onChange={set('dose')} />
         <Campo id="np-unidade" label="Unidade" required placeholder="cp, mL, gotas" value={form.unidade} onChange={set('unidade')} />
         <Campo id="np-via" label="Via" required value={form.via} onChange={set('via')} />
         <Campo id="np-frequencia" label="Frequência" placeholder="de 12 em 12 horas" value={form.frequencia} onChange={set('frequencia')} />
         <Campo id="np-inicio" label="Início" type="date" required value={form.inicio} onChange={set('inicio')} />
       </div>
+      {form.inicio && form.inicio < hoje() && (
+        <p role="status" className="rounded-card border border-alerta bg-alerta-soft p-2 text-sm text-alerta-forte">
+          O início ({formatDate(form.inicio)}) está no passado. Confira a data antes de salvar.
+        </p>
+      )}
       <Campo id="np-orientacoes" label="Orientações" value={form.orientacoes} onChange={set('orientacoes')} />
       <div className="flex gap-2">
         <Button type="submit">Salvar rascunho</Button>
@@ -403,10 +400,7 @@ function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, podeConfirmarAle
       motivo: motivo.trim(),
       programacao,
       prescricao: limpar({
-        residente_id: p.residente_id, medicamento_id: p.medicamento_id,
-        prescritor_nome: p.prescritor_nome ?? p.prescritor, prescritor_categoria: p.prescritor_categoria ?? '',
-        prescritor_conselho: p.prescritor_conselho ?? '', prescritor_numero: p.prescritor_numero ?? '',
-        prescritor_uf: p.prescritor_uf ?? '', dose: dose.trim(), unidade: p.unidade ?? '', via: p.via ?? '',
+        residente_id: p.residente_id, medicamento_id: p.medicamento_id, dose: dose.trim(), unidade: p.unidade ?? '', via: p.via ?? '',
         frequencia: p.frequencia ?? '', inicio: hoje(), orientacoes: p.orientacoes ?? '',
       }),
     })
@@ -442,6 +436,7 @@ function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, podeConfirmarAle
             {p.frequencia ? `${p.frequencia} · ` : ''}Prescritor: {p.prescritor_nome ?? p.prescritor}
             {p.prescritor_conselho && p.prescritor_numero ? ` (${p.prescritor_conselho} ${p.prescritor_numero}${p.prescritor_uf ? `/${p.prescritor_uf}` : ''})` : ''}
           </p>
+          {p.inicio ? <p className="text-sm">Início: {formatDate(p.inicio)}</p> : null}
           {p.programacao?.horarios?.length ? <p className="text-sm">Horários: {p.programacao.horarios.join(', ')}</p> : null}
           {motivoDaSituacao && <p className="text-sm">Motivo: {motivoDaSituacao}</p>}
           {p.orientacoes && <p className="text-sm">Orientações: {p.orientacoes}</p>}
@@ -464,6 +459,7 @@ function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, podeConfirmarAle
             <Campo id={`horarios-${p.id}`} label="Horários fixos (ex.: 08:00, 20:00)" required value={horarios}
                    onChange={e => setHorarios(e.target.value)} />
           )}
+          {precisaHorarios && <AvisoHorariosPassados horarios={lerHorarios(horarios)} oQue="A dose" />}
           {precisaMotivo && (
             <Campo id={`motivo-${p.id}`} label="Motivo" required value={motivo} onChange={e => setMotivo(e.target.value)} />
           )}

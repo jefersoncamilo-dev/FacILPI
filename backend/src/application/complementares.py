@@ -18,7 +18,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..infrastructure import models as m
 from ..infrastructure.database import get_db
 from .audit import add_audit
-from .security import RESOURCE_NOT_FOUND, SecurityContext, allowed_permission_keys, require_ilpi_context, require_permission
+from .security import (RESOURCE_NOT_FOUND, SecurityContext, allowed_permission_keys, registrar_negativa,
+                       require_ilpi_context, require_permission)
 
 agenda_router = APIRouter(prefix="/agenda", tags=["agenda"])
 multidisciplinar_router = APIRouter(prefix="/multidisciplinar", tags=["multidisciplinar"])
@@ -159,6 +160,7 @@ class AtendimentoSaida(_Saida):
 
 async def _exigir_area(db, context, area: str, acao: str) -> None:
     if f"multidisciplinar.{area}:{acao}" not in await allowed_permission_keys(db, context):
+        await registrar_negativa(db, context, f"multidisciplinar.{area}:{acao}")
         raise HTTPException(status_code=403, detail={"code": "PERMISSION_DENIED", "message": "Sem acesso a esta área."})
 
 

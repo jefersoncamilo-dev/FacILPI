@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..infrastructure import models as m
 from ..infrastructure.database import get_db
 from .audit import add_audit
+from .sinais_limites import LimitesSinais
 from .security import SecurityContext, require_permission
 
 configuracoes_router = APIRouter(prefix="/configuracoes", tags=["configuracoes"])
@@ -35,6 +36,13 @@ class ConfiguracoesUpdate(BaseModel):
     licenca_sanitaria: Optional[str] = Field(None, max_length=100)
     validade_licenca: Optional[date] = None
     fuso_horario: Optional[str] = Field(None, max_length=64)
+    # 048 (#372, P5): janela de tolerancia em minutos; null = nao configurada (sem checagem).
+    janela_dose_antes_min: Optional[int] = Field(None, ge=0, le=1440)
+    janela_dose_depois_min: Optional[int] = Field(None, ge=0, le=1440)
+    janela_cuidado_antes_min: Optional[int] = Field(None, ge=0, le=1440)
+    janela_cuidado_depois_min: Optional[int] = Field(None, ge=0, le=1440)
+    # 049 (#373, E1.6/P6): faixas de sinais vitais; null = sem faixas.
+    limites_sinais_vitais: Optional[LimitesSinais] = None
 
     @field_validator("*", mode="before")
     @classmethod
@@ -82,6 +90,23 @@ class ConfiguracoesResponse(BaseModel):
     licenca_sanitaria: Optional[str] = None
     validade_licenca: Optional[date] = None
     fuso_horario: Optional[str] = None
+    janela_dose_antes_min: Optional[int] = None
+    janela_dose_depois_min: Optional[int] = None
+    janela_cuidado_antes_min: Optional[int] = None
+    janela_cuidado_depois_min: Optional[int] = None
+    limites_sinais_vitais: Optional[dict] = None
+
+
+# 048 (#372): a janela fica em ``parametros_ilpi``; a API expõe tudo num só recurso.
+JANELAS = ("janela_dose_antes_min", "janela_dose_depois_min", "janela_cuidado_antes_min", "janela_cuidado_depois_min")
+PARAMETROS = (*JANELAS, "limites_sinais_vitais")
+
+
+def _resposta(obj: m.Instituicao, params) -> ConfiguracoesResponse:
+    resposta = ConfiguracoesResponse.model_validate(obj)
+    if params is not None:
+        resposta = resposta.model_copy(update={k: getattr(params, k) for k in PARAMETROS})
+    return resposta
 
 
 async def _ilpi(db: AsyncSession, context: SecurityContext) -> m.Instituicao:
@@ -93,7 +118,8 @@ async def ler_configuracoes(
     db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("configuracoes:ler")),
 ):
-    return await _ilpi(db, context)
+    obj = await _ilpi(db, context)
+    return _resposta(obj, await db.get(m.ParametrosIlpi, obj.id))
 
 
 @configuracoes_router.put("/", response_model=ConfiguracoesResponse)
@@ -107,12 +133,19 @@ async def atualizar_configuracoes(
     dados = payload.model_dump(exclude_unset=True)
     if "fuso_horario" in dados and dados["fuso_horario"] is None:
         dados.pop("fuso_horario")  # toda ILPI tem fuso: vazio nao apaga.
-    antes = {k: getattr(obj, k) for k in dados}
+    if dados.get("limites_sinais_vitais") is not None:
+        dados["limites_sinais_vitais"] = payload.limites_sinais_vitais.model_dump(exclude_none=True) or None
+    params = await db.get(m.ParametrosIlpi, obj.id)
+    de_params = {k: dados[k] for k in PARAMETROS if k in dados}
+    if de_params and params is None:
+        params = m.ParametrosIlpi(ilpi_id=obj.id)
+        db.add(params)
+    antes = {k: getattr(params if k in PARAMETROS else obj, k, None) for k in dados}
     for k, v in dados.items():
-        setattr(obj, k, v)
+        setattr(params if k in PARAMETROS else obj, k, v)
     add_audit(db, acao="configuracoes.atualizadas", entidade="instituicoes", registro_id=obj.id,
               usuario_id=context.user.id, ilpi_id=context.ilpi_id,
               valores_anteriores=antes, valores_posteriores=dados, request=request)
     await db.commit()
     await db.refresh(obj)
-    return obj
+    return _resposta(obj, await db.get(m.ParametrosIlpi, obj.id))

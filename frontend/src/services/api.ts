@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { formatarDataHora, fusoIlpi } from '../lib/tempo'
 
 const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api'
 
@@ -98,13 +99,14 @@ export const formatDate = (iso?: string | null) => {
     // 'UTC' aqui não converte: neutraliza a conversão e devolve o dia que veio na string. O outro
     // ramo continua necessário porque Dashboard.tsx passa um instante completo
     // (new Date().toISOString()), em que converter para São Paulo é o comportamento correto.
-    const timeZone = SOMENTE_DATA.test(iso) ? 'UTC' : 'America/Sao_Paulo'
+    const timeZone = SOMENTE_DATA.test(iso) ? 'UTC' : fusoIlpi()
     return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeZone }).format(new Date(iso))
   } catch { return iso }
 }
 export const formatDateTime = (iso?: string | null) => {
   if (!iso) return '—'
   try {
-    return new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Sao_Paulo' }).format(new Date(iso))
+    // E1.1 (#371): formatador único, no fuso da ILPI.
+    return formatarDataHora(iso)
   } catch { return iso }
 }

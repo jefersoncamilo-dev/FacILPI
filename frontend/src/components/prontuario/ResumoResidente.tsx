@@ -9,6 +9,8 @@ import { sinaisMedidos, type SinalVital } from '../../services/sinaisVitais'
 import { rotuloTipo, type Intercorrencia } from '../../services/intercorrencias'
 import { Badge } from '../ui/feedback'
 import { FamiliaresResidente } from './FamiliaresResidente'
+import { alergiasGraves } from '../residente/FaixaSeguranca'
+import type { Alergia } from '../../services/alergias'
 
 /**
  * M4 (#186): Resumo do residente. Cada card lê a sua fonte oficial e só existe
@@ -137,7 +139,9 @@ function CardSinais({ residenteId }: { residenteId: string }) {
               <p className="text-muted-foreground">{s.data ? formatDateTime(s.data) : 'Data não informada'}{s.profissional && <> · {s.profissional}</>}</p>
               {medidos.length > 0 && (
                 <ul className="flex flex-wrap gap-x-4 gap-y-1">
-                  {medidos.map(m => <li key={m.label}><span className="text-muted-foreground">{m.label}:</span> <span className="font-medium text-foreground">{m.texto}</span></li>)}
+                  {medidos.map(m => m.alterado
+                    ? <li key={m.label} data-alterado className="font-semibold text-critico-texto">{m.label}: {m.texto}<span className="sr-only"> (fora da faixa)</span></li>
+                    : <li key={m.label}><span className="text-muted-foreground">{m.label}:</span> <span className="font-medium text-foreground">{m.texto}</span></li>)}
                 </ul>
               )}
             </div>
@@ -175,7 +179,7 @@ function CardIntercorrencias({ residenteId }: { residenteId: string }) {
   )
 }
 
-function CardAlertas({ residenteId }: { residenteId: string }) {
+function CardAlertas({ residenteId, alergias }: { residenteId: string; alergias?: Alergia[] }) {
   const { pode, status } = usePermissoesOuPadrao()
   const pronto = status !== 'carregando' && status !== 'sem_provider' && pode('alertas:ler')
   const central = useCentralAlertas()
@@ -192,9 +196,17 @@ function CardAlertas({ residenteId }: { residenteId: string }) {
       <Corpo fonte={fonte} vazio="Nenhum alerta para este residente.">
         {dados => {
           const meus = dados.alertas.filter(a => a.residente_id === residenteId)
-          if (meus.length === 0) return null
+          // E1.7 (#374): alergia grave ativa é alerta do residente; o card nunca diz "Nenhum alerta" com ela.
+          const graves = alergiasGraves(alergias)
+          if (meus.length === 0 && graves.length === 0) return null
           return (
             <ul className="space-y-1 text-sm">
+              {graves.map(g => (
+                <li key={`alergia-${g.id}`} className="flex flex-wrap items-center gap-x-2">
+                  <Badge variant="danger">Alergia grave</Badge>
+                  <span className="font-medium text-foreground">{g.substancia}</span>
+                </li>
+              ))}
               {meus.map(a => {
                 const destino = destinoDoAlerta(a)
                 return (
@@ -213,10 +225,14 @@ function CardAlertas({ residenteId }: { residenteId: string }) {
   )
 }
 
-export function ResumoResidente({ residenteId }: { residenteId: string }) {
+export function ResumoResidente({ residenteId, alergias }: {
+  residenteId: string
+  /** E1.7 (#374): alergias ATIVAS (fonte oficial, já lida pela página); undefined = sem `alergias:ler`. */
+  alergias?: Alergia[]
+}) {
   return (
     <div className="grid gap-4 md:grid-cols-2">
-      <CardAlertas residenteId={residenteId} />
+      <CardAlertas residenteId={residenteId} alergias={alergias} />
       <CardIntercorrencias residenteId={residenteId} />
       <CardPais residenteId={residenteId} />
       <CardPrescricoes residenteId={residenteId} />

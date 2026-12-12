@@ -1,4 +1,5 @@
 import { api } from './api'
+import { deCampoDataHora, paraCampoDataHora } from '../lib/tempo'
 
 // Espelha IntercorrenciaCreate/IntercorrenciaResponse (backend/src/application/schemas.py:832-900)
 // e o roteador de backend/src/main.py:1209-1340.
@@ -138,8 +139,8 @@ export interface FormularioIntercorrencia {
 
 /** `YYYY-MM-DDTHH:mm` na hora local — formato exigido por `datetime-local`. */
 export function paraInputLocal(instante: Date): string {
-  const deslocado = new Date(instante.getTime() - instante.getTimezoneOffset() * 60_000)
-  return deslocado.toISOString().slice(0, 16)
+  // E1.1 (#371): hora local da ILPI, não do aparelho.
+  return paraCampoDataHora(instante)
 }
 
 export function formularioVazio(agora: Date = new Date()): FormularioIntercorrencia {
@@ -225,7 +226,7 @@ export function montarPayload(
   if (!form.ocorridoEm.trim()) {
     return { erro: 'Informe a data e hora da ocorrência.', payload: null }
   }
-  const instante = new Date(form.ocorridoEm)
+  const instante = deCampoDataHora(form.ocorridoEm) ?? new Date(Number.NaN)
   if (Number.isNaN(instante.getTime())) {
     return { erro: 'Data e hora da ocorrência inválidas.', payload: null }
   }

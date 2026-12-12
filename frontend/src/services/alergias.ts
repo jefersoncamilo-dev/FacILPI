@@ -32,6 +32,8 @@ export interface Alergia {
   gravidade: GravidadeAlergia | null
   reacao: string | null
   autor_id: string
+  /** E1.7 (#374): nome de quem registrou (resolvido pelo backend). */
+  autor_nome?: string | null
   created_at: string | null
   inativada_em: string | null
   inativada_por: string | null
