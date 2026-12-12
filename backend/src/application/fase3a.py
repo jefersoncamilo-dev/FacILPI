@@ -55,6 +55,7 @@ from .security import (
     load_security_context,
     permissao_concedivel_ilpi,
     require_permission,
+    vedada_ao_perfil,
 )
 
 
@@ -1475,6 +1476,15 @@ async def atualizar_permissoes_perfil(
         raise _http_error(status.HTTP_404_NOT_FOUND, "PERMISSAO_NOT_FOUND", "Permissão não encontrada")
     if any(not _permission_allowed_for_local(permission) for permission in permissions):
         raise _http_error(status.HTTP_403_FORBIDDEN, "PERMISSAO_FORBIDDEN", "Permissão não permitida nesta fase")
+    ja_tinha = set((await db.execute(
+        select(m.Permissao.chave).join(m.PerfilPermissao, m.PerfilPermissao.permissao_id == m.Permissao.id)
+        .where(m.PerfilPermissao.perfil_id == profile.id))).scalars().all())
+    vedadas = sorted(p.chave for p in permissions if vedada_ao_perfil(profile.chave, p.chave) and p.chave not in ja_tinha)
+    if vedadas:
+        # E2.0: a matriz proíbe estas ações a este perfil padrão (ex.: prescrever
+        # fora do Médico, ato clínico no Gestor). Concedê-las não teria efeito.
+        raise _http_error(status.HTTP_403_FORBIDDEN, "PERMISSAO_VEDADA_AO_PERFIL",
+                          f"Este perfil não pode receber: {', '.join(vedadas)}")
     existing = (
         await db.execute(select(m.PerfilPermissao).where(m.PerfilPermissao.perfil_id == profile.id))
     ).scalars().all()
@@ -1538,6 +1548,8 @@ async def listar_permissoes_perfil(
             "acao": permission.acao,
             "descricao": permission.descricao,
             "editavel": _permission_allowed_for_local(permission),
+            # E2.0: a matriz proibe a chave a este perfil; na sessao ela nao vale.
+            "vedada": vedada_ao_perfil(profile.chave, permission.chave),
         }
         for permission in permissions
     ]

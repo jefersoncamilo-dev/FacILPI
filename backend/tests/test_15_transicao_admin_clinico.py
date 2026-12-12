@@ -91,10 +91,11 @@ def test_15_carencia_ate_o_prazo_e_corte_depois(head_db):
         _, h2 = await _usuario(db, vencida, "ilpi_admin")
         _, h3 = await _usuario(db, nova, "ilpi_admin")
         await db.commit()
-        # Dentro do prazo: a escrita clinica ainda vale e aparece nas permissoes da sessao.
+        # E2.4 (#379, P11): a matriz veda ato clinico ao Gestor e prevalece sobre a
+        # carencia da #15. Dentro do prazo ele tambem nao escreve (antes: 201).
         r = await client.post(SV, headers=h1, json={"residente_id": r1.id, "temperatura": 36.5})
-        assert r.status_code == 201, r.text
-        assert ESCRITAS_CLINICAS_ADMIN <= set((await client.get("/api/auth/permissoes", headers=h1)).json()["permissoes"])
+        assert r.status_code == 403, r.text
+        assert not ESCRITAS_CLINICAS_ADMIN & set((await client.get("/api/auth/permissoes", headers=h1)).json()["permissoes"])
         # Prazo vencido ou ILPI sem transicao: perde so a escrita clinica.
         for hdr, res in ((h2, r2), (h3, r3)):
             r = await client.post(SV, headers=hdr, json={"residente_id": res.id, "temperatura": 36.5})
@@ -103,8 +104,8 @@ def test_15_carencia_ate_o_prazo_e_corte_depois(head_db):
             assert (await client.get("/api/central-alertas/", headers=hdr)).status_code == 200
             chaves = set((await client.get("/api/auth/permissoes", headers=hdr)).json()["permissoes"])
             assert not chaves & ESCRITAS_CLINICAS_ADMIN and LEITURAS <= chaves
-        # Historico clinico registrado na carencia continua la.
-        assert (await client.get(SV, headers=h1)).json()
+        # A leitura clinica continua com o Gestor.
+        assert (await client.get(SV, headers=h1)).status_code == 200
     asyncio.run(h._with_client(head_db, scenario))
 
 

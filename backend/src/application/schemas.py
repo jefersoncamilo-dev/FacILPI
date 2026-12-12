@@ -438,6 +438,8 @@ class PermissaoDoPerfil(BaseModel):
     # False = fora do catálogo local (módulo clínico, só-global ou curinga):
     # o PUT local não aceita a chave e, por substituir a lista, a apagaria.
     editavel: bool
+    # E2.0 (#379): a matriz proibe a chave a este perfil; na sessao ela nao vale.
+    vedada: bool = False
 
 
 class PerfilPermissoesResponse(BaseModel):
