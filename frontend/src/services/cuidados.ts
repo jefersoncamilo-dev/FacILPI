@@ -46,6 +46,22 @@ export interface ProgramacaoNova {
   prioridade: Prioridade
 }
 
+/** E3.5: horários escritos na intervenção ("08:00 e 20:00", "8h") viram HH:MM. */
+export function horariosDoTexto(texto: string | null | undefined): string[] {
+  if (!texto) return []
+  const achados = new Set<string>()
+  for (const m of texto.matchAll(/\b([01]?\d|2[0-3])(?::([0-5]\d)|h([0-5]\d)?(?![a-zà-ú]))/gi)) {
+    achados.add(`${m[1].padStart(2, '0')}:${m[2] ?? m[3] ?? '00'}`)
+  }
+  return [...achados].sort()
+}
+
+/** E3.5: prioridade escrita na intervenção ("Alta", "média") vira a da lista. */
+export function prioridadeDoTexto(texto: string | null | undefined): Prioridade | null {
+  const t = (texto || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
+  return t === 'alta' || t === 'media' || t === 'baixa' ? t : null
+}
+
 export const ROTULO_PRIORIDADE: Record<Prioridade, string> = { baixa: 'Baixa', media: 'Média', alta: 'Alta' }
 
 export function timezoneLocal() {
@@ -56,6 +72,9 @@ export function timezoneLocal() {
 export const cuidadosApi = {
   criar: async (dados: ProgramacaoNova) => (await api.post<Programacao>('/programacoes-cuidado/', dados)).data,
   listar: async () => (await api.get<Programacao[]>('/programacoes-cuidado/', { params: { limit: 500 } })).data,
+  /** E3.5: o que já está programado neste PAIS (para marcar e não duplicar). */
+  doPlano: async (planoId: string) =>
+    (await api.get<Programacao[]>('/programacoes-cuidado/', { params: { plano_id: planoId, limit: 500 } })).data,
   ocorrencias: async (desde: string, ate: string) =>
     (await api.get<Ocorrencia[]>('/ocorrencias-cuidado/', { params: { desde, ate, limit: 500 } })).data,
   cancelarOcorrencia: async (id: string, motivo: string) =>

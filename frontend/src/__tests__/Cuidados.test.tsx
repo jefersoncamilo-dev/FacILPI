@@ -88,20 +88,44 @@ describe('M12 — programar horários no PAIS vigente', () => {
     mockPost.mockResolvedValue({ data: PROG } as any)
     renderEm('/plano/p1', RT)
     await user.click(await screen.findByRole('button', { name: 'Programar horários: Mudança de decúbito' }))
-    fireEvent.change(screen.getByLabelText('Horário 1'), { target: { value: '14:00' } })
+    // 08:00 e 14:00 já estão programados (PROG); E3.5 não deixa repetir.
+    fireEvent.change(screen.getByLabelText('Horário 1'), { target: { value: '16:00' } })
     await user.click(screen.getByRole('button', { name: /Outro horário/ }))
-    fireEvent.change(screen.getByLabelText('Horário 2'), { target: { value: '08:00' } })
+    fireEvent.change(screen.getByLabelText('Horário 2'), { target: { value: '10:00' } })
     await user.selectOptions(screen.getByLabelText('Prioridade'), 'alta')
     await user.click(screen.getByRole('button', { name: 'Programar' }))
 
     await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/programacoes-cuidado/', expect.objectContaining({
-      plano_id: 'p1', intervencao_id: 'i1', horarios: ['08:00', '14:00'], perfil_responsavel: 'Enfermagem', prioridade: 'alta',
+      plano_id: 'p1', intervencao_id: 'i1', horarios: ['10:00', '16:00'], perfil_responsavel: 'Enfermagem', prioridade: 'alta',
       timezone: expect.any(String), vigencia_inicio: expect.any(String),
     })))
     const corpo = mockPost.mock.calls[0][1] as Record<string, unknown>
     expect(corpo).not.toHaveProperty('ilpi_id')
     expect(corpo).not.toHaveProperty('autor_id')
     expect(await screen.findByText(/aparecem no Meu Plantão/)).toBeTruthy()
+  })
+
+  it('E3.5: vem com horário e prioridade da intervenção, marca o já programado e não deixa repetir', async () => {
+    const user = userEvent.setup()
+    responde()
+    const padrao = mockGet.getMockImplementation()!
+    mockGet.mockImplementation(((url: string, cfg?: any) => url === '/planos-cuidados/p1'
+      ? Promise.resolve({ data: { ...PLANO, intervencoes: [{ ...PLANO.intervencoes[0], horario: '08:00 e 20h', prioridade: 'Alta', frequencia: '2 vezes ao dia' }] } } as any)
+      : (padrao as any)(url, cfg)) as any)
+    renderEm('/plano/p1', RT)
+    expect(await screen.findByText('Programado: 08:00, 14:00')).toBeTruthy()
+    expect(mockGet).toHaveBeenCalledWith('/programacoes-cuidado/', { params: { plano_id: 'p1', limit: 500 } })
+
+    await user.click(screen.getByRole('button', { name: 'Programar horários: Mudança de decúbito' }))
+    // 08:00 já existe: só 20:00 vem sugerido; a prioridade "Alta" do plano vem escolhida.
+    expect((screen.getByLabelText('Horário 1') as HTMLInputElement).value).toBe('20:00')
+    expect(screen.queryByLabelText('Horário 2')).toBeNull()
+    expect((screen.getByLabelText('Prioridade') as HTMLSelectElement).value).toBe('alta')
+    expect(screen.getByText(/No plano: 2 vezes ao dia\. Já programado: 08:00, 14:00\./)).toBeTruthy()
+
+    fireEvent.change(screen.getByLabelText('Horário 1'), { target: { value: '14:00' } })
+    expect(screen.getByText('Já programado às 14:00. Escolha outro horário.')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Programar' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('sem programacoes:criar (Enfermagem, Cuidador) a ação não aparece', async () => {
@@ -147,5 +171,17 @@ describe('M12 — tela /cuidados', () => {
     renderEm('/cuidados', CUIDADOR)
     expect(await screen.findByText('Mudança de decúbito')).toBeTruthy()
     expect(screen.queryByRole('button', { name: /Cancelar/ })).toBeNull()
+  })
+})
+
+describe('E3.5: leitura do horário e da prioridade escritos no plano', () => {
+  it('acha HH:MM e "8h", sem confundir "8 horas" com horário', async () => {
+    const { horariosDoTexto, prioridadeDoTexto } = await import('../services/cuidados')
+    expect(horariosDoTexto('08:00 e 20h')).toEqual(['08:00', '20:00'])
+    expect(horariosDoTexto('às 7h30 e 19:30')).toEqual(['07:30', '19:30'])
+    expect(horariosDoTexto('a cada 8 horas')).toEqual([])
+    expect(horariosDoTexto(null)).toEqual([])
+    expect(prioridadeDoTexto('Média')).toBe('media')
+    expect(prioridadeDoTexto('urgente')).toBeNull()
   })
 })

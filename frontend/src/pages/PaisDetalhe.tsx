@@ -6,7 +6,7 @@ import {
   CICLO, EDITAVEL, paisApi, PROXIMA_ACAO, ROTULO_PAIS, TERMINAIS_PAIS,
   type Intervencao, type Plano, type TipoItem,
 } from '../services/pais'
-import { cuidadosApi, timezoneLocal, type Prioridade, type ProgramacaoNova } from '../services/cuidados'
+import { cuidadosApi, horariosDoTexto, prioridadeDoTexto, timezoneLocal, type Prioridade, type Programacao, type ProgramacaoNova } from '../services/cuidados'
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
 import { variantePais } from './Pais'
 import { Button } from '../components/ui/button'
@@ -42,6 +42,8 @@ export function PaisDetalhe() {
   const [dialogo, setDialogo] = useState<'encerrar' | 'versao' | TipoItem | null>(null)
   const [anterior, setAnterior] = useState<Plano | null>(null)
   const [programar, setProgramar] = useState<Intervencao | null>(null)
+  // E3.5: programações ativas deste PAIS, para marcar a intervenção e não duplicar horário.
+  const [programadas, setProgramadas] = useState<Programacao[]>([])
 
   // E3.1 (D71): só vale a resposta da versão aberta agora; outra que chegue
   // atrasada (rede lenta) não mostra a v1 no endereço da v2.
@@ -62,6 +64,16 @@ export function PaisDetalhe() {
       setFalha(st === 404 ? 'nao_encontrado' : st === 403 ? 'negado' : 'erro')
     }
   }, [id])
+
+  const podeVerProgramacao = pode('programacoes:ler')
+  const vigenteId = plano?.situacao === 'vigente' ? plano.id : null
+  const carregarProgramadas = useCallback(() => {
+    if (!vigenteId || !podeVerProgramacao) { setProgramadas([]); return }
+    cuidadosApi.doPlano(vigenteId).then(l => setProgramadas((l || []).filter(x => x.situacao === 'ativa'))).catch(() => setProgramadas([]))
+  }, [vigenteId, podeVerProgramacao])
+  useEffect(() => { carregarProgramadas() }, [carregarProgramadas])
+  const horariosProgramados = (intervencaoId: string) =>
+    [...new Set(programadas.filter(x => x.intervencao_id === intervencaoId).flatMap(x => x.horarios))].sort()
 
   // Outra versão (ou outro plano): carregando, sem o conteúdo da anterior.
   useEffect(() => { setPlano(null); setAnterior(null); setFalha(null); carregar() }, [carregar])
@@ -227,6 +239,11 @@ export function PaisDetalhe() {
                     <div className="min-w-0 flex-1">
                       <p className="text-foreground">{item.descricao}</p>
                       <DetalheItem tipo={s.tipo} item={item} plano={p} nomeFuncionario={nomeFuncionario} />
+                      {s.tipo === 'intervencoes' && horariosProgramados(item.id).length > 0 && (
+                        <p className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary">
+                          <Clock className="size-3.5" aria-hidden="true" /> Programado: {horariosProgramados(item.id).join(', ')}
+                        </p>
+                      )}
                     </div>
                     {s.tipo === 'intervencoes' && p.situacao === 'vigente' && pode('programacoes:criar') && (
                       <Button variant="outline" size="sm" className="h-9 shrink-0" disabled={executando}
@@ -269,9 +286,9 @@ export function PaisDetalhe() {
           aoSalvar={dados => executar(() => paisApi.adicionar(p.id, dialogo, dados), 'Item adicionado ao plano.')} />
       )}
       {programar && (
-        <DialogoProgramar plano={p} intervencao={programar} aoFechar={() => setProgramar(null)}
+        <DialogoProgramar plano={p} intervencao={programar} jaProgramados={horariosProgramados(programar.id)} aoFechar={() => setProgramar(null)}
           aoSalvar={dados => executar(() => cuidadosApi.criar(dados),
-            'Horários programados. Os cuidados aparecem no Meu Plantão de quem estiver no turno.', () => setProgramar(null))} />
+            'Horários programados. Os cuidados aparecem no Meu Plantão de quem estiver no turno.', () => { setProgramar(null); carregarProgramadas() })} />
       )}
       {dialogo === 'versao' && (
         <DialogoTexto titulo="Criar nova versão" descricao={p.situacao === 'vigente'
@@ -407,17 +424,22 @@ function inicioDe(data: string) {
 }
 
 /** Programar horários de uma intervenção do PAIS vigente (M12 / #185). Programação não é execução. */
-function DialogoProgramar({ plano, intervencao, aoFechar, aoSalvar }: {
-  plano: Plano; intervencao: Intervencao; aoFechar: () => void; aoSalvar: (dados: ProgramacaoNova) => void
+function DialogoProgramar({ plano, intervencao, jaProgramados, aoFechar, aoSalvar }: {
+  plano: Plano; intervencao: Intervencao; jaProgramados: string[]; aoFechar: () => void; aoSalvar: (dados: ProgramacaoNova) => void
 }) {
-  const [horarios, setHorarios] = useState<string[]>([''])
+  // E3.5: vem com o que a intervenção já diz (horário e prioridade), menos o que já está programado.
+  const [horarios, setHorarios] = useState<string[]>(() => {
+    const sugeridos = horariosDoTexto(intervencao.horario).filter(h => !jaProgramados.includes(h))
+    return sugeridos.length ? sugeridos : ['']
+  })
   const inicioMinimo = plano.data_inicial > hojeISO() ? plano.data_inicial : hojeISO()
   const [inicio, setInicio] = useState(inicioMinimo)
   const [fim, setFim] = useState('')
   const [perfil, setPerfil] = useState(intervencao.perfil_responsavel || '')
-  const [prioridade, setPrioridade] = useState<Prioridade>('media')
+  const [prioridade, setPrioridade] = useState<Prioridade>(() => prioridadeDoTexto(intervencao.prioridade) ?? 'media')
   const validos = horarios.filter(h => h)
   const repetido = new Set(validos).size !== validos.length
+  const jaExistem = validos.filter(h => jaProgramados.includes(h))
   function salvar(e: React.FormEvent) {
     e.preventDefault()
     aoSalvar({
@@ -432,6 +454,12 @@ function DialogoProgramar({ plano, intervencao, aoFechar, aoSalvar }: {
         <form onSubmit={salvar} className="space-y-4">
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium text-foreground">Horários do dia</legend>
+            {(intervencao.frequencia || jaProgramados.length > 0) && (
+              <p className="text-xs text-muted-foreground">
+                {intervencao.frequencia ? `No plano: ${intervencao.frequencia}. ` : ''}
+                {jaProgramados.length > 0 ? `Já programado: ${jaProgramados.join(', ')}.` : ''}
+              </p>
+            )}
             {horarios.map((h, i) => (
               <div key={i} className="flex gap-2">
                 <Input type="time" aria-label={`Horário ${i + 1}`} value={h} required={i === 0}
@@ -448,6 +476,9 @@ function DialogoProgramar({ plano, intervencao, aoFechar, aoSalvar }: {
               <Button type="button" variant="outline" size="sm" className="h-9" onClick={() => setHorarios([...horarios, ''])}><Plus aria-hidden="true" /> Outro horário</Button>
             )}
             {repetido && <p className="text-sm text-critico-texto">Há horários repetidos.</p>}
+            {jaExistem.length > 0 && (
+              <p className="text-sm text-critico-texto">Já programado às {jaExistem.join(', ')}. Escolha outro horário.</p>
+            )}
             {inicio === hojeISO() && <AvisoHorariosPassados horarios={validos} oQue="O cuidado" />}
           </fieldset>
           <div className="grid grid-cols-2 gap-3">
@@ -463,7 +494,7 @@ function DialogoProgramar({ plano, intervencao, aoFechar, aoSalvar }: {
               </select>
             </div>
           </div>
-          <Button type="submit" className="w-full" disabled={!validos.length || repetido || !inicio}>Programar</Button>
+          <Button type="submit" className="w-full" disabled={!validos.length || repetido || jaExistem.length > 0 || !inicio}>Programar</Button>
         </form>
       </DialogContent>
     </Dialog>
