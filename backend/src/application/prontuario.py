@@ -32,6 +32,7 @@ from .security import (
     require_ilpi_context,
 )
 from .audit import add_audit
+from .vinculo_medico import exigir_vinculo_medico
 
 prontuario_router = APIRouter(prefix="/residentes", tags=["prontuario"], dependencies=[Depends(require_ilpi_context)])
 
@@ -285,6 +286,8 @@ async def get_prontuario(
         raise HTTPException(status_code=404, detail={"code": RESOURCE_NOT_FOUND, "message": "Recurso não encontrado"})
     # Defesa em profundidade: inalcancavel com o filtro acima.
     ensure_same_tenant(context, residente.instituicao_id)
+    # E2.2 (#383): o Medico so abre o prontuario de quem acompanha.
+    await exigir_vinculo_medico(db, context, residente.id, request)
 
     # Validacao de datas
     if desde is not None and ate is not None:

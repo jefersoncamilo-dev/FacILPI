@@ -444,6 +444,11 @@ def test_07_enfermagem_medica_medico(s1_db):
         he = _headers(enf, ilpi_id=ilpi.id, perfil_id=(await _clone(db, "enfermagem", ilpi.id)).id)
         hm = _headers(med, ilpi_id=ilpi.id, perfil_id=(await _clone(db, "medico", ilpi.id)).id)
         hs = _headers(apoio, ilpi_id=ilpi.id)
+        # E2.2 (#383): o Medico so prescreve para quem acompanha; o Gestor vincula.
+        func_med = (await db.scalars(select(m.Funcionario).where(m.Funcionario.usuario_id == med.id))).one()
+        r = await client.post("/api/vinculos-medicos/", json={"residente_id": res.id, "funcionario_id": func_med.id},
+                              headers=ha)
+        assert r.status_code == 201, r.text
         r = await client.post("/api/medicamentos/",
                               json={"nome": "Dipirona", "principio_ativo": "Dipirona"}, headers=hs)
         med_id = r.json()["id"]

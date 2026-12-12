@@ -23,7 +23,9 @@ import { usePermissoesOuPadrao } from '../context/PermissoesContext'
 import { useContextoResidente } from '../hooks/useContextoResidente'
 import { useAlergiasResidente } from '../hooks/useAlergias'
 import { AlergiasResidente } from '../components/prontuario/AlergiasResidente'
+import { MedicosResidente } from '../components/prontuario/MedicosResidente'
 import { PRONTUARIO_ORIGENS, type ProntuarioOrigem } from '../services/prontuario'
+import { SEM_VINCULO_MEDICO } from '../services/vinculoMedico'
 import { cn } from '../lib/utils'
 import { AbasModulo, idAba, idPainel } from '../components/modulo/AbasModulo'
 import { useAbaUrl } from '../hooks/useFiltrosUrl'
@@ -77,8 +79,10 @@ function paramsDeFiltros(f: FiltrosValue, cursor?: string): ProntuarioConsultaPa
 
 // Mapeia só os status realmente distintos do endpoint (400/403/404/422) — ver
 // backend/src/application/prontuario.py. Qualquer outro erro cai no genérico.
-function mensagemErro(status?: number): string {
+function mensagemErro(status?: number, code?: string): string {
   if (status === 400) return 'A navegação expirou. Reaplique os filtros para continuar.'
+  // #383 (E2.2): o Médico só abre a ficha da residente que acompanha.
+  if (status === 403 && code === SEM_VINCULO_MEDICO) return 'Você não acompanha esta residente. Peça o vínculo à coordenação.'
   if (status === 403) return 'Você não tem permissão para ver estes registros.'
   if (status === 404) return 'Residente não encontrado.'
   if (status === 422) return 'Os filtros informados são inválidos.'
@@ -164,7 +168,7 @@ export function ResidenteProntuario() {
     api
       .get(`/residentes/${id}`)
       .then(({ data }) => setResidente(data))
-      .catch((e: any) => setResidenteErro(mensagemErro(e.response?.status)))
+      .catch((e: any) => setResidenteErro(mensagemErro(e.response?.status, e.response?.data?.detail?.code)))
   }, [id, versaoResidente])
 
   const carregar = useCallback(
@@ -349,7 +353,10 @@ export function ResidenteProntuario() {
             {!id ? null : aba === 'hoje' ? (
               <PainelHoje residenteId={id} pode={pode} versao={versaoDados} />
             ) : aba === 'resumo' ? (
-              <ResumoResidente residenteId={id} alergias={alergias.ativas} />
+              <>
+                <ResumoResidente residenteId={id} alergias={alergias.ativas} />
+                <MedicosResidente residenteId={id} podeEditar={pode('residentes:atualizar')} />
+              </>
             ) : aba === 'medicacao' ? (
               <>
                 <AtalhoFicha to={`/residentes/${id}/medicacao`} icone={Pill} titulo="Prescrições e doses" texto="Abrir a medicação deste residente." />
