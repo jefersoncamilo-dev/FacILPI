@@ -40,6 +40,8 @@ Os passos abaixo aplicam o critério D4 (`docs/PROJECT_STATUS.md`, revisto em
    `production` com a connection string vinda da `neonctl`, sem exibi-la. Depois,
    `alembic current` deve mostrar o head novo. Sem migration nova, só conferir que
    `current` é o head do repositório.
+   Depois da 052 (vínculo médico-residente, #383): carga inicial explícita dos
+   vínculos, conforme `docs/QA_VINCULOS_MEDICOS.md` (primeiro em simulação).
 4. **Merge** do PR, com autorização explícita do responsável. **Tag** anotada na
    `main` só quando o responsável declarar uma versão.
 5. **Conferir o deploy:** `render deploys list <serviço>` (ou o painel do Render,
