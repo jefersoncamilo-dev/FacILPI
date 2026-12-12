@@ -42,7 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..infrastructure import models as m
 from ..infrastructure.database import get_db
-from . import escalas, schemas as s
+from . import escalas, schemas as s, sinais_limites
 from .audit import add_audit
 from .fase5a2d import capacidade_e_leitos_ativos
 from .rotina import _has_admin_vigente, _has_execucao_vigente, _utc, garantir_horizonte, local_do_leito
@@ -78,6 +78,7 @@ NATUREZA = {
     "intercorrencia_aberta_prolongada": "alerta",
     "escala_insuficiente": "alerta",
     "ausencia_prolongada": "alerta",
+    "sinal_vital_alterado": "alerta",
     "admissao_parada": "pendencia",
     "documento_aguardando_validacao": "pendencia",
     "documento_vencido": "pendencia",
@@ -333,6 +334,31 @@ async def _intercorrencias(db, ilpi, agora, c: _Coletor):
                   referencia=i.id, residente_id=i.residente_id, desde=ocorrido)
 
 
+async def _sinais_alterados(db, ilpi, agora, c: _Coletor):
+    """E1.6 (#373): ultima afericao vigente do residente nas ultimas 24 h com valor na faixa de alerta.
+
+    Faixas da ILPI (P6); sem faixa configurada, nada. Estorno ou nova afericao
+    dentro da faixa tira o item (resolucao pela fonte). Um alerta por residente.
+    """
+    limites = await sinais_limites.da_ilpi(db, ilpi)
+    if not sinais_limites.configurado(limites):
+        return
+    afericoes = (await db.scalars(select(m.SinalVital).where(
+        m.SinalVital.ilpi_id == ilpi, m.SinalVital.estornado_em.is_(None),
+        m.SinalVital.data >= agora - timedelta(hours=HORAS_JANELA_PLANTAO), m.SinalVital.data <= agora,
+    ).order_by(m.SinalVital.residente_id, m.SinalVital.data.desc(), m.SinalVital.id))).all()
+    vistos: set[str] = set()
+    for sv in afericoes:
+        if sv.residente_id in vistos:
+            continue
+        vistos.add(sv.residente_id)
+        itens = sinais_limites.fora_da_faixa(sv, limites)
+        if itens:
+            c.add("sinal_vital_alterado", "plantao", "critico", "Sinal vital alterado",
+                  referencia=sv.id, chave=sv.residente_id, residente_id=sv.residente_id,
+                  detalhe="; ".join(i["texto"] for i in itens), desde=_utc(sv.data))
+
+
 def _leitos(ativos, com_leito, c: _Coletor):
     for residente_id in ativos:
         if residente_id not in com_leito:
@@ -489,6 +515,9 @@ async def projetar(db: AsyncSession, context: SecurityContext) -> _Projecao:
     if "intercorrencias:ler" in chaves:
         await _intercorrencias(db, ilpi, agora, c)
         c.avaliou("intercorrencia_grave_aberta", "intercorrencia_aberta_prolongada")
+    if "sinais_vitais:ler" in chaves:
+        await _sinais_alterados(db, ilpi, agora, c)
+        c.avaliou("sinal_vital_alterado")
     if "quartos_leitos:ler" in chaves and ativos is not None:
         _leitos(ativos, set(leitos), c)
         c.avaliou("residente_sem_leito")
@@ -530,6 +559,7 @@ ORIGEM_DA_REGRA = {
     "doses_sem_registro": {"plantao:ler", "administracoes:ler"},
     "intercorrencia_grave_aberta": {"intercorrencias:ler"},
     "intercorrencia_aberta_prolongada": {"intercorrencias:ler"},
+    "sinal_vital_alterado": {"sinais_vitais:ler"},
     "residente_sem_leito": {"quartos_leitos:ler", "residentes:ler"},
     "leitos_acima_capacidade": {"quartos_leitos:ler"},
     "ausencia_prolongada": {"ausencias:ler"},

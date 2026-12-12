@@ -1060,6 +1060,8 @@ class SinalVitalResponse(_EstornoLeitura, SinalVitalCreate):
     id: str
     profissional: Optional[str] = None
     data: Optional[datetime] = None
+    # E1.6 (#373): valores na faixa de alerta da ILPI, calculado na leitura (nada gravado).
+    fora_da_faixa: list[dict[str, str]] = []
     class Config:
         from_attributes = True
 

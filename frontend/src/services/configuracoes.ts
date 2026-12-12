@@ -22,6 +22,27 @@ export interface Configuracoes {
   janela_dose_depois_min: number | null
   janela_cuidado_antes_min: number | null
   janela_cuidado_depois_min: number | null
+  /** 049 (#373, E1.6/P6): faixas de sinais vitais; null = sem faixas. */
+  limites_sinais_vitais: LimitesSinais | null
+}
+
+/** Espelha ``sinais_limites.FaixaSinal`` (backend). Campo ausente = sem limite. */
+export interface FaixaSinal {
+  minimo_possivel?: number | null
+  maximo_possivel?: number | null
+  alerta_abaixo_de?: number | null
+  alerta_acima_de?: number | null
+}
+
+export interface LimitesSinais {
+  temperatura?: FaixaSinal | null
+  pressao_sistolica?: FaixaSinal | null
+  pressao_diastolica?: FaixaSinal | null
+  frequencia_cardiaca?: FaixaSinal | null
+  frequencia_respiratoria?: FaixaSinal | null
+  saturacao?: FaixaSinal | null
+  glicemia?: FaixaSinal | null
+  pa_invertida?: 'bloquear' | 'avisar' | null
 }
 
 export const configuracoesApi = {

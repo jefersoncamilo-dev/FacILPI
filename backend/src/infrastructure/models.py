@@ -99,6 +99,8 @@ class ParametrosIlpi(Base):
     janela_dose_depois_min: Mapped[int] = mapped_column(Integer, nullable=True)
     janela_cuidado_antes_min: Mapped[int] = mapped_column(Integer, nullable=True)
     janela_cuidado_depois_min: Mapped[int] = mapped_column(Integer, nullable=True)
+    # 049 (#373, E1.6/P6): faixas por sinal (sinais_limites.LimitesSinais); NULL = sem faixas.
+    limites_sinais_vitais: Mapped[dict] = mapped_column(sa.JSON, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), onupdate=func.now())
 
 

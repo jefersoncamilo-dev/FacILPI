@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { CircleCheck, Clock, HeartPulse, ListTodo, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { getPlantao, type PlantaoItem } from '../../services/plantao'
-import { getSinaisVitais, sinaisMedidos, type SinalVital } from '../../services/sinaisVitais'
+import { getSinaisVitais, resumoForaDaFaixa, sinaisMedidos, type SinalVital } from '../../services/sinaisVitais'
 import { formatDateTime } from '../../services/api'
 import { MetricCard } from '../ui/metric-card'
 import { ErrorState, LoadingState } from '../ui/states'
@@ -101,9 +101,11 @@ export function PainelHoje({ residenteId, pode, versao = 0 }: { residenteId: str
             titulo="Última aferição"
             valor={ultimo.status === 'ok' ? (ultimo.dados ? formatDateTime(ultimo.dados.data) : 'Nenhuma') : '—'}
             carregando={ultimo.status === 'carregando'}
-            tom="neutro"
+            tom={ultimo.status === 'ok' && ultimo.dados && resumoForaDaFaixa(ultimo.dados) ? 'critico' : 'neutro'}
+            estado={ultimo.status === 'ok' && ultimo.dados && resumoForaDaFaixa(ultimo.dados)
+              ? { texto: 'Fora da faixa', icone: TriangleAlert } : undefined}
             detalhe={ultimo.status === 'ok' && ultimo.dados
-              ? sinaisMedidos(ultimo.dados).map(m => `${m.label}: ${m.texto}`).join(' · ')
+              ? sinaisMedidos(ultimo.dados).map(m => `${m.label}: ${m.texto}${m.alterado ? ' (fora da faixa)' : ''}`).join(' · ')
               : ultimo.status === 'erro' ? 'Não foi possível carregar.' : undefined}
           />
         )}
