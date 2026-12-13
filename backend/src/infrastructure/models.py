@@ -153,6 +153,14 @@ class Residente(Base):
     alergias: Mapped[str] = mapped_column(Text, nullable=True)
     necessidades_especiais: Mapped[str] = mapped_column(Text, nullable=True)
     observacoes: Mapped[str] = mapped_column(Text, nullable=True)
+    # 054 (pós-QA E4.1, D3): dieta à parte das alergias (fonte: AlergiaResidente).
+    restricao_alimentar: Mapped[str] = mapped_column(Text, nullable=True)
+    # 054 (pós-QA E4.4): identificação civil no cadastro, não na anamnese.
+    apelido: Mapped[str] = mapped_column(String(100), nullable=True)
+    estado_civil: Mapped[str] = mapped_column(String(30), nullable=True)
+    naturalidade: Mapped[str] = mapped_column(String(120), nullable=True)
+    profissao: Mapped[str] = mapped_column(String(120), nullable=True)
+    cidade_origem: Mapped[str] = mapped_column(String(120), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), onupdate=func.now())
 

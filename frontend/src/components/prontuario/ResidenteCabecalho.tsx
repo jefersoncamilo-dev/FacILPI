@@ -24,6 +24,16 @@ export interface ResidenteResumo {
   restricoes?: string | null
   necessidades_especiais?: string | null
   foto?: string | null
+  // E4.1/E4.4 (054)
+  restricao_alimentar?: string | null
+  apelido?: string | null
+  rg?: string | null
+  cpf?: string | null
+  cns?: string | null
+  estado_civil?: string | null
+  naturalidade?: string | null
+  profissao?: string | null
+  cidade_origem?: string | null
 }
 
 const SEM_CONTEXTO: ContextoResidente = { leito: undefined, ausencia: undefined, grau: undefined }
@@ -60,6 +70,8 @@ export function ResidenteCabecalho({
     estruturadas ? ['Alergias', estruturadas]
       : alergiasCarregando ? ['Alergias', null]
       : ['Alergias (anotação anterior)', residente.alergias],
+    // E4.1 (D3): dieta à parte das alergias, visível a quem abre a ficha.
+    ['Restrição alimentar', residente.restricao_alimentar],
     ['Restrições', residente.restricoes],
     ['Necessidades especiais', residente.necessidades_especiais],
   ].filter(([, valor]) => valor && String(valor).trim()) as [string, string][]
@@ -77,6 +89,7 @@ export function ResidenteCabecalho({
           <div className="min-w-0">
             <h1 className="font-display text-titulo-tela text-brand-ink wrap-break-word" title={residente.nome}>{residente.nome}</h1>
             {residente.nome_social && <p className="text-sm text-muted-foreground">Nome social: {residente.nome_social}</p>}
+            {residente.apelido && <p className="text-sm text-muted-foreground">Gosta de ser chamado(a): {residente.apelido}</p>}
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {/* Grau de dependência em destaque: é a prioridade de atenção da equipe. */}
               {grau !== undefined && (
@@ -111,7 +124,7 @@ export function ResidenteCabecalho({
       </div>
 
       {alertas.length > 0 && (
-        <div className="grid gap-2 rounded-lg border border-critico/20 bg-critico-soft p-3 md:grid-cols-3">
+        <div className="grid gap-2 rounded-lg border border-critico/20 bg-critico-soft p-3 md:grid-cols-2 xl:grid-cols-4">
           {alertas.map(([rotulo, valor]) => (
             <p key={rotulo} className="flex gap-2 text-sm text-critico-texto">
               <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
