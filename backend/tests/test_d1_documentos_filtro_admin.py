@@ -19,6 +19,7 @@ from .test_d2_rotina import (
 from .test_a3_documentos_arquivo import PDF, _anexar, _doc
 from src import main
 from src.infrastructure import models as m
+from .revisoes import ESQUEMA_DOS_MODELOS
 
 HEAD = "020_documentos_admin_anexar"
 PRE_020_HEAD = "019_b1_intercorrencias_ocorrido"
@@ -37,6 +38,15 @@ def d1_db(request, tmp_path):
     # acabou de fazer com a suite da B1.
     ref = _ref(request, tmp_path)
     migrar_de_modelo(_url(ref), HEAD)
+    return ref
+
+
+@pytest.fixture(params=["sqlite"] + (["postgresql"] if os.getenv("D3_TEST_POSTGRES_URL") else []))
+def d1_api_db(request, tmp_path):
+    # Cenarios de API gravam pelo ORM: precisam do schema que os modelos mapeiam
+    # (tests/revisoes.py; a 054 mudou `residentes`). Catalogo e migration seguem na 020.
+    ref = _ref(request, tmp_path)
+    migrar_de_modelo(_url(ref), ESQUEMA_DOS_MODELOS)
     return ref
 
 
@@ -71,7 +81,7 @@ async def _listar(client, headers, **params):
 
 # ------------------------------------------------------------ DOC-FILTER ----
 
-def test_sem_residente_id_preserva_listagem_atual(d1_db):
+def test_sem_residente_id_preserva_listagem_atual(d1_api_db):
     async def cenario(client, db):
         _, _, residente_a, headers = await _tenant(db)
         residente_b = await _create_residente(db, residente_a.instituicao_id, nome="Outro")
@@ -82,10 +92,10 @@ def test_sem_residente_id_preserva_listagem_atual(d1_db):
         resposta = await _listar(client, headers)
         assert resposta.status_code == 200, resposta.text
         assert {item["id"] for item in resposta.json()} == criados
-    asyncio.run(_client(d1_db, cenario))
+    asyncio.run(_client(d1_api_db, cenario))
 
 
-def test_filtro_por_residente_valido(d1_db):
+def test_filtro_por_residente_valido(d1_api_db):
     async def cenario(client, db):
         _, _, residente_a, headers = await _tenant(db)
         residente_b = await _create_residente(db, residente_a.instituicao_id, nome="Outro")
@@ -99,10 +109,10 @@ def test_filtro_por_residente_valido(d1_db):
         assert ids == [do_a["id"]]
         # Documento de outro residente do MESMO tenant nao aparece.
         assert do_b["id"] not in ids
-    asyncio.run(_client(d1_db, cenario))
+    asyncio.run(_client(d1_api_db, cenario))
 
 
-def test_residente_valido_sem_documentos_devolve_lista_vazia(d1_db):
+def test_residente_valido_sem_documentos_devolve_lista_vazia(d1_api_db):
     async def cenario(client, db):
         _, _, residente_a, headers = await _tenant(db)
         sem_documentos = await _create_residente(db, residente_a.instituicao_id, nome="Sem docs")
@@ -112,10 +122,10 @@ def test_residente_valido_sem_documentos_devolve_lista_vazia(d1_db):
         resposta = await _listar(client, headers, residente_id=sem_documentos.id)
         assert resposta.status_code == 200, resposta.text
         assert resposta.json() == []
-    asyncio.run(_client(d1_db, cenario))
+    asyncio.run(_client(d1_api_db, cenario))
 
 
-def test_residente_inexistente_e_cross_tenant_compartilham_404(d1_db):
+def test_residente_inexistente_e_cross_tenant_compartilham_404(d1_api_db):
     async def cenario(client, db):
         _, _, residente_a, headers = await _tenant(db)
         _, _, residente_b, _ = await _tenant(db, nome="D1 Outra ILPI")
@@ -129,10 +139,10 @@ def test_residente_inexistente_e_cross_tenant_compartilham_404(d1_db):
         assert _code(inexistente) == "RESOURCE_NOT_FOUND"
         # Corpo identico: a resposta nao revela que o residente existe em outra ILPI.
         assert inexistente.json() == cross.json()
-    asyncio.run(_client(d1_db, cenario))
+    asyncio.run(_client(d1_api_db, cenario))
 
 
-def test_skip_e_limit_funcionam_com_o_filtro(d1_db):
+def test_skip_e_limit_funcionam_com_o_filtro(d1_api_db):
     async def cenario(client, db):
         _, _, residente, headers = await _tenant(db)
         for indice in range(5):
@@ -146,10 +156,10 @@ def test_skip_e_limit_funcionam_com_o_filtro(d1_db):
         assert len(pagina.json()) == 2
         esperados = [item["id"] for item in completa.json()][2:4]
         assert [item["id"] for item in pagina.json()] == esperados
-    asyncio.run(_client(d1_db, cenario))
+    asyncio.run(_client(d1_api_db, cenario))
 
 
-def test_sem_documentos_ler_segue_403_antes_de_validar_residente(d1_db):
+def test_sem_documentos_ler_segue_403_antes_de_validar_residente(d1_api_db):
     async def cenario(client, db):
         instituicao, _, residente, _ = await _tenant(db)
         # Mesma ILPI, zero permissoes: isola o efeito da permissao. Em outra ILPI
@@ -164,10 +174,10 @@ def test_sem_documentos_ler_segue_403_antes_de_validar_residente(d1_db):
             resposta = await _listar(client, headers, residente_id=alvo)
             assert resposta.status_code == 403, resposta.text
             assert _code(resposta) == "PERMISSION_DENIED"
-    asyncio.run(_client(d1_db, cenario))
+    asyncio.run(_client(d1_api_db, cenario))
 
 
-def test_demais_roteadores_da_factory_seguem_sem_o_parametro(d1_db):
+def test_demais_roteadores_da_factory_seguem_sem_o_parametro(d1_api_db):
     """A factory e compartilhada: so documentos e familiares (M13, #194) expoem
     residente_id.
 
@@ -197,7 +207,7 @@ def test_demais_roteadores_da_factory_seguem_sem_o_parametro(d1_db):
                                     params={"residente_id": residente.id})
         assert resposta.status_code == 200, resposta.text
         assert {item["id"] for item in resposta.json()} >= {residente.id}
-    asyncio.run(_client(d1_db, cenario))
+    asyncio.run(_client(d1_api_db, cenario))
 
 
 # ------------------------------------------------------ RBAC administrativo ----
@@ -274,7 +284,7 @@ def test_clone_local_preexistente_recebe_anexar(d1_db):
     asyncio.run(_client(d1_db, conferir))
 
 
-def test_administrativo_cria_documento_e_anexa_arquivo(d1_db):
+def test_administrativo_cria_documento_e_anexa_arquivo(d1_api_db):
     async def cenario(client, db):
         instituicao, _, residente, _ = await _tenant(db)
         admin = await _create_ilpi_user(
@@ -298,10 +308,10 @@ def test_administrativo_cria_documento_e_anexa_arquivo(d1_db):
         acoes = {row[0] for row in (await db.execute(text(
             "SELECT acao FROM auditoria WHERE registro_id = :r"), {"r": documento["id"]})).all()}
         assert "documentos.anexar" in acoes
-    asyncio.run(_client(d1_db, cenario))
+    asyncio.run(_client(d1_api_db, cenario))
 
 
-def test_administrativo_segue_sem_validar_e_sem_inativar(d1_db):
+def test_administrativo_segue_sem_validar_e_sem_inativar(d1_api_db):
     async def cenario(client, db):
         instituicao, _, residente, criador = await _tenant(db)
         documento = await _doc(client, criador, residente.id, tipo="RG")
@@ -318,10 +328,10 @@ def test_administrativo_segue_sem_validar_e_sem_inativar(d1_db):
         # DELETE fisico segue fail-closed para todos.
         remover = await client.delete(f"/api/documentos/{documento['id']}", headers=headers)
         assert remover.status_code == 403, remover.text
-    asyncio.run(_client(d1_db, cenario))
+    asyncio.run(_client(d1_api_db, cenario))
 
 
-def test_anexo_cross_tenant_continua_bloqueado(d1_db):
+def test_anexo_cross_tenant_continua_bloqueado(d1_api_db):
     async def cenario(client, db):
         _, _, residente_a, headers_a = await _tenant(db)
         instituicao_b, _, residente_b, _ = await _tenant(db, nome="D1 ILPI B")
@@ -338,7 +348,7 @@ def test_anexo_cross_tenant_continua_bloqueado(d1_db):
         assert anexo.status_code == 404, anexo.text
         assert _code(anexo) == "RESOURCE_NOT_FOUND"
         assert residente_b.id not in anexo.text
-    asyncio.run(_client(d1_db, cenario))
+    asyncio.run(_client(d1_api_db, cenario))
 
 
 # -------------------------------------------------------------- migration ----

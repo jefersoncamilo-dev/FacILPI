@@ -26,6 +26,7 @@ from .test_d3_admissao import ALL, DOMAIN, _client, _setup
 from .test_d3_admissao_migration import _connection, _migrate, _ref, _url
 from src.application.alergias import normalizar_substancia
 from src.infrastructure import models as m
+from .revisoes import ESQUEMA_DOS_MODELOS
 
 ANTES = "041_estorno_intercorrencia"
 HEAD = "042_alergias_residente"
@@ -35,8 +36,9 @@ CLINICO = {"residentes:ler", "alergias:ler", "alergias:registrar", "alergias:ina
 
 @pytest.fixture(params=["sqlite"] + (["postgresql"] if os.getenv("D3_TEST_POSTGRES_URL") else []))
 def api_db(request, tmp_path):
+    # Schema que os modelos mapeiam (tests/revisoes.py): a 054 mudou `residentes`.
     ref = _ref(request, tmp_path)
-    migrar_de_modelo(_url(ref), HEAD)
+    migrar_de_modelo(_url(ref), ESQUEMA_DOS_MODELOS)
     return ref
 
 

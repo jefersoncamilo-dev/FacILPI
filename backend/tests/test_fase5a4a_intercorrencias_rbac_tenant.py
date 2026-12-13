@@ -395,7 +395,10 @@ def test_migration_refuses_external_grant_downgrade(c4_db):
     # nao depender de qual venha a ser o head futuro.
     _migrate(c4_db, "downgrade", REV_011)
     async def scenario(client, db):
-        await _setup(db)
+        # So o grant externo importa para a guarda; sem residente, porque o ORM
+        # atual grava colunas de `residentes` que a 011 ainda nao tem (054).
+        await _create_ilpi_user(db, _new_institution("ILPI C4"), permissions=KEYS, nome="Autor C4")
+        await db.commit()
     asyncio.run(_with_client(c4_db, scenario))
     _migrate(c4_db, "downgrade", REV_010, success=False)
     async def intact(client, db):
