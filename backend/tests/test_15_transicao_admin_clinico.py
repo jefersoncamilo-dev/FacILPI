@@ -4,6 +4,7 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 
 import pytest
+import sqlalchemy as sa
 from sqlalchemy import text
 
 from src.application.security import ESCRITAS_CLINICAS_ADMIN
@@ -32,6 +33,14 @@ async def _criar_parametros_ilpi(url: str) -> None:
     try:
         async with engine.begin() as conn:
             await conn.run_sync(m.ParametrosIlpi.__table__.create)
+            # 054 (E4.1): colunas novas de `residentes`, que o ORM grava. Anulaveis e
+            # sem relacao com o catalogo: o recorte da 046 nao muda.
+            existentes = await conn.run_sync(
+                lambda c: {col["name"] for col in sa.inspect(c).get_columns("residentes")})
+            for coluna in m.Residente.__table__.columns:
+                if coluna.name not in existentes:
+                    tipo = coluna.type.compile(dialect=conn.dialect)
+                    await conn.execute(sa.text(f"ALTER TABLE residentes ADD COLUMN {coluna.name} {tipo}"))
     finally:
         await engine.dispose()
 
@@ -41,7 +50,8 @@ def head_db(c5_migration_db):
     migrar_de_modelo(_url(c5_migration_db), REVISAO_DO_RECORTE)
     # A API le parametros_ilpi (048/049: janela de tolerancia e faixas de sinais
     # vitais). O catalogo fica na 046 de proposito; so essa tabela nova (vazia =
-    # nada configurado) e acrescentada, sem tocar em perfis nem permissoes.
+    # nada configurado) e as colunas novas de `residentes` (054) sao acrescentadas,
+    # sem tocar em perfis nem permissoes.
     asyncio.run(_criar_parametros_ilpi(_url(c5_migration_db)))
     return c5_migration_db
 

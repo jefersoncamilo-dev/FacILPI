@@ -21,6 +21,7 @@ from .banco_modelo import migrar_de_modelo
 from .test_d3_admissao import _client
 from .test_d2_rotina import _create_ilpi_user, _headers, _new_id, _new_institution
 from src.infrastructure import models as m
+from .revisoes import ESQUEMA_DOS_MODELOS
 
 HEAD = "025_escala_planejada"
 GESTOR = {"escala:ler", "escala:gerenciar", "plantao:registrar", "residentes:ler",
@@ -29,8 +30,9 @@ GESTOR = {"escala:ler", "escala:gerenciar", "plantao:registrar", "residentes:ler
 
 @pytest.fixture(params=["sqlite"] + (["postgresql"] if os.getenv("D3_TEST_POSTGRES_URL") else []))
 def escala_db(request, tmp_path):
+    # Schema que os modelos mapeiam (tests/revisoes.py): a 054 mudou `residentes`.
     ref = _ref(request, tmp_path)
-    migrar_de_modelo(_url(ref), HEAD)
+    migrar_de_modelo(_url(ref), ESQUEMA_DOS_MODELOS)
     return ref
 
 

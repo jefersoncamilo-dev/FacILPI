@@ -24,6 +24,7 @@ from .test_d3_admissao import ALL, DOMAIN, _client, _setup
 from .test_d2_rotina import _code, _create_platform_user, _headers, _new_id
 from src import main
 from src.infrastructure import models as m
+from .revisoes import ESQUEMA_DOS_MODELOS
 
 HEAD = "018_a3_documentos_arquivo"
 PRE_018_HEAD = "017_h03_documentos_validar"
@@ -39,8 +40,10 @@ TEXTO = b"isto nao tem assinatura reconhecida\n"
 
 @pytest.fixture(params=["sqlite"] + (["postgresql"] if os.getenv("D3_TEST_POSTGRES_URL") else []))
 def a3_db(request, tmp_path):
+    # Schema que os modelos mapeiam (tests/revisoes.py): a 054 mudou `residentes`.
+    # A transicao da 018 e exercida a partir de `pre018_db`.
     ref = _ref(request, tmp_path)
-    migrar_de_modelo(_url(ref), HEAD)
+    migrar_de_modelo(_url(ref), ESQUEMA_DOS_MODELOS)
     return ref
 
 
@@ -578,21 +581,42 @@ def test_018_downgrade_remove_permissao_e_colunas(pre018_db):
     asyncio.run(_conferir(pre018_db, depois))
 
 
-def test_018_recusa_downgrade_com_evidencia_de_anexo(a3_db, upload_root):
-    async def op(client, db):
-        tenant, user, resident, employee, h = await _setup(db, permissions=A3)
-        doc = await _doc(client, h, resident.id)
-        assert (await _anexar(client, h, doc["id"])).status_code == 201
-    asyncio.run(_client(a3_db, op))
+def test_018_recusa_downgrade_com_evidencia_de_anexo(pre018_db):
+    # Evidencia gravada direto na 018 (o ORM atual mapeia colunas posteriores).
+    _migrate(pre018_db, target=HEAD)
+    ids = {k: _new_id() for k in ("ilpi", "user", "res", "doc")}
 
-    resultado = _migrate(a3_db, target=PRE_018_HEAD, command="downgrade", success=False)
+    async def semear(connection):
+        await connection.execute(text(
+            "INSERT INTO instituicoes (id, razao_social, situacao) VALUES (:ilpi, 'ILPI A3', 'ATIVA')"), ids)
+        await connection.execute(text(
+            "INSERT INTO users (id, nome, email, password_hash, ativo) "
+            "VALUES (:user, 'Autor A3', 'a3-' || :user || '@example.com', 'x', true)"), ids)
+        await connection.execute(text(
+            "INSERT INTO residentes (id, instituicao_id, nome, data_nascimento) "
+            "VALUES (:res, :ilpi, 'Residente A3', '1940-05-01')"), ids)
+        await connection.execute(text(
+            "INSERT INTO documentos (id, residente_id, instituicao_id, tipo, arquivo, anexado_por, anexado_em) "
+            "VALUES (:doc, :res, :ilpi, 'Identificacao', :ilpi || '/' || :doc || '/x.pdf', :user, CURRENT_TIMESTAMP)"), ids)
+    asyncio.run(_gravar(pre018_db, semear))
+
+    resultado = _migrate(pre018_db, target=PRE_018_HEAD, command="downgrade", success=False)
     assert "evidencia de anexo" in (resultado.stdout + resultado.stderr)
 
     async def intacto(connection):
         # Recusa preserva estado: revisao e evidencia continuam onde estavam.
         assert (await connection.execute(text("SELECT version_num FROM alembic_version"))).scalar_one() == HEAD
         assert (await connection.execute(text("SELECT count(*) FROM documentos WHERE anexado_por IS NOT NULL"))).scalar_one() == 1
-    asyncio.run(_conferir(a3_db, intacto))
+    asyncio.run(_conferir(pre018_db, intacto))
+
+
+async def _gravar(ref, escrita):
+    engine = _engine(ref)
+    try:
+        async with engine.begin() as connection:
+            await escrita(connection)
+    finally:
+        await engine.dispose()
 
 
 async def _conferir(ref, verificacao):
