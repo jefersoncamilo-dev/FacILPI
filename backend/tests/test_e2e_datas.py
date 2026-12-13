@@ -1,7 +1,7 @@
 """Datas do seed E2E perto da meia-noite UTC e de Brasilia.
 
 Predicados copiados das validacoes do backend:
-- ``rotina.py``: ``vigencia_inicio`` (data UTC) nao pode ser anterior a ``data_inicial`` do PAIS;
+- ``rotina.py``: a data local da vigencia (fuso da ILPI, E1.1) nao pode ser anterior a ``data_inicial`` do PAIS;
 - ``medicacao.py``: a data local da vigencia nao pode ser anterior ao ``inicio`` da prescricao.
 """
 from datetime import datetime, timedelta, timezone
@@ -32,7 +32,7 @@ def test_datas_respeitam_as_regras_do_backend(agora):
     datas = datas_do_cenario(agora)
     vigencia = datas["vigencia_inicio"]
     assert vigencia <= agora
-    assert not vigencia.date() < datas["pais_data_inicial"]
+    assert not vigencia.astimezone(FUSO).date() < datas["pais_data_inicial"]
     assert not vigencia.astimezone(FUSO).date() < datas["prescricao_inicio"]
 
 

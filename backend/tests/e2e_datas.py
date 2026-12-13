@@ -20,7 +20,8 @@ def datas_do_cenario(agora_utc: datetime) -> dict[str, datetime | date]:
     vigencia = agora_utc - timedelta(hours=1)
     return {
         "vigencia_inicio": vigencia,
-        "pais_data_inicial": vigencia.date(),
+        # E1.1 (#371): o PAIS compara pela data local da ILPI, nao pela data UTC.
+        "pais_data_inicial": vigencia.astimezone(FUSO).date(),
         "prescricao_inicio": vigencia.astimezone(FUSO).date(),
     }
 
