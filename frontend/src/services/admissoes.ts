@@ -118,7 +118,8 @@ export const ETAPA_DA_PENDENCIA: Record<CodigoPendencia, Etapa> = {
 export function descreverPendencia(p: Pendencia): string {
   switch (p.codigo) {
     case 'residente_pendente': return 'Cadastro do residente incompleto'
-    case 'documentacao_pendente': return 'Documento obrigatório ainda não validado'
+    // E3.7: nomeia o documento (o tipo vem da verificação).
+    case 'documentacao_pendente': return p.tipo ? `Documento obrigatório ainda não validado: ${p.tipo}` : 'Documento obrigatório ainda não validado'
     case 'avaliacao_requerida_pendente': return `Avaliação requerida pendente: ${[p.tipo, p.instrumento].filter(Boolean).join(' · ')}`
     case 'contrato_pendente': return 'Contrato ainda não registrado'
     case 'quarto_leito_pendente': return 'Residente sem leito atribuído'

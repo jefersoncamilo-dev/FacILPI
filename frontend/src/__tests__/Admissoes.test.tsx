@@ -193,7 +193,7 @@ describe('Admissões — detalhe e etapas', () => {
     respondeDetalhe({
       admissao: admissao(),
       verificacao: verificacao({
-        pendencias: [{ codigo: 'documentacao_pendente', origem: 'documentos.obrigatorio', referencia_id: 'doc-1' }],
+        pendencias: [{ codigo: 'documentacao_pendente', origem: 'documentos.obrigatorio', referencia_id: 'doc-1', tipo: 'RG' }],
         requisitos_cumpridos: false,
       }),
     })
@@ -203,7 +203,8 @@ describe('Admissões — detalhe e etapas', () => {
     expect(within(etapas).getByText('Documentação').closest('li')!.getAttribute('aria-current')).toBe('step')
     expect(screen.getByRole('button', { name: /Avançar para Avaliações/ })).toBeDisabled()
     const etapaAtual = screen.getByRole('region', { name: 'Etapa atual' })
-    expect(within(etapaAtual).getByText('Documento obrigatório ainda não validado')).toBeTruthy()
+    // E3.7: a pendência nomeia o documento.
+    expect(within(etapaAtual).getByText('Documento obrigatório ainda não validado: RG')).toBeTruthy()
     // Leva a Documentos já filtrado pelo residente, onde o obrigatório é validado.
     expect(within(etapaAtual).getByRole('link', { name: 'Resolver em Documentos' }).getAttribute('href'))
       .toBe('/documentos?residente=res-1')

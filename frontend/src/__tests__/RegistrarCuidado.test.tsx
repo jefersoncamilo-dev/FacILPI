@@ -182,13 +182,12 @@ describe('G4 — percentual de refeição (D6)', () => {
     expect('percentual_consumido' in (mockPost.mock.calls[0][1] as any)).toBe(false)
   })
 
-  it('fora de refeição, fica recolhido atrás de "Informar quanto comeu"', async () => {
+  it('E3.7 (D53): fora de refeição (banho, caminhada) não há "quanto comeu"', async () => {
     const user = userEvent.setup()
     responde([BANHO])
     render(<MemoryRouter><MeuPlantao /></MemoryRouter>)
     const dialogo = await abrirRegistro(user)
     expect(dialogo.queryByRole('group', { name: /Quanto comeu/ })).toBeNull()
-    await user.click(dialogo.getByRole('button', { name: /Informar quanto comeu/ }))
-    expect(dialogo.getByRole('group', { name: /Quanto comeu/ })).toBeTruthy()
+    expect(dialogo.queryByRole('button', { name: /Informar quanto comeu/ })).toBeNull()
   })
 })

@@ -4,10 +4,13 @@ import { formatDateTime, mensagemDeErro } from '../../services/api'
 import { Dialog, DialogContent } from '../ui/dialog'
 import { cn } from '../../lib/utils'
 import {
+  PERCENTUAIS_CONSUMO,
   ROTULO_RESULTADO_CUIDADO,
   corrigirRegistro,
   listarRegistrosRecentes,
+  pareceRefeicao,
   type ExecucaoRegistrada,
+  type PercentualConsumido,
   type ResultadoCuidado,
 } from '../../services/plantao'
 
@@ -148,7 +151,7 @@ function Lista({
                 <div className="truncate font-medium">{nome}</div>
                 <div className="truncate text-sm text-muted-foreground">{cuidado} • {formatDateTime(registro.ocorrido_em)}</div>
                 <div className={cn('mt-1 text-sm font-medium', corrigido ? 'text-muted-foreground line-through' : registro.resultado === 'executada' ? 'text-primary' : 'text-alerta-forte')}>
-                  {ROTULO_RESULTADO_CUIDADO[registro.resultado]}{registro.justificativa ? `: ${registro.justificativa}` : ''}
+                  {ROTULO_RESULTADO_CUIDADO[registro.resultado]}{registro.percentual_consumido != null ? `, comeu ${registro.percentual_consumido}%` : ''}{registro.justificativa ? `: ${registro.justificativa}` : ''}
                 </div>
                 <div className="text-sm text-muted-foreground">
                   {registro.substitui_id ? 'Correção' : 'Registrado'}{registro.executor_nome ? ` por ${registro.executor_nome}` : ''}
@@ -190,6 +193,9 @@ function FormCorrecao({
 }) {
   const [escolha, setEscolha] = useState<Escolha | null>(null)
   const [justificativa, setJustificativa] = useState('')
+  // E3.7 (D53): na refeição, a correção também corrige quanto comeu.
+  const refeicao = pareceRefeicao(registro.descricao) || registro.percentual_consumido != null
+  const [percentual, setPercentual] = useState<PercentualConsumido | null>(registro.percentual_consumido ?? null)
   const [motivo, setMotivo] = useState('')
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
@@ -205,7 +211,7 @@ function FormCorrecao({
     try {
       await corrigirRegistro(registro, {
         motivo,
-        novo: escolha === 'anular' ? null : { resultado: escolha, justificativa },
+        novo: escolha === 'anular' ? null : { resultado: escolha, justificativa, ...(escolha === 'executada' && refeicao ? { percentual_consumido: percentual } : {}) },
       })
       await onCorrigido(escolha === 'anular' ? 'Registro anulado. O cuidado voltou para a fila.' : 'Registro corrigido.')
     } catch (e) {
@@ -222,6 +228,7 @@ function FormCorrecao({
         <div className="mt-0.5 text-sm text-muted-foreground">{nome} • {formatDateTime(registro.ocorrido_em)}</div>
         <div className="mt-1 text-sm">
           Registrado como <strong>{ROTULO_RESULTADO_CUIDADO[registro.resultado]}</strong>
+          {registro.percentual_consumido != null ? `, comeu ${registro.percentual_consumido}%` : ''}
           {registro.justificativa ? `: ${registro.justificativa}` : ''}
         </div>
       </div>
@@ -244,6 +251,22 @@ function FormCorrecao({
       </div>
       {escolha === 'anular' && (
         <p className="text-sm text-muted-foreground">O registro fica no histórico como anulado e o cuidado volta para a fila do plantão.</p>
+      )}
+
+      {escolha === 'executada' && refeicao && (
+        <div className="space-y-1">
+          <div id="percentual-correcao" className="text-sm font-medium">Quanto comeu? <span className="text-muted-foreground">(opcional)</span></div>
+          <div className="grid grid-cols-5 gap-2" role="group" aria-labelledby="percentual-correcao">
+            {PERCENTUAIS_CONSUMO.map(valor => (
+              <button key={valor} type="button" aria-pressed={percentual === valor}
+                onClick={() => setPercentual(p => (p === valor ? null : valor))}
+                className={cn('min-h-[44px] rounded-lg border text-sm font-medium',
+                  percentual === valor ? 'border-primary bg-brand-soft text-primary' : 'border-border text-foreground hover:bg-muted')}>
+                {valor}%
+              </button>
+            ))}
+          </div>
+        </div>
       )}
 
       {exigeJustificativa && (
