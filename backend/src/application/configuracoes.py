@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..infrastructure import models as m
 from ..infrastructure.database import get_db
 from .audit import add_audit
+from . import escalas
 from .sinais_limites import LimitesSinais
 from .security import SecurityContext, require_permission
 
@@ -43,6 +44,37 @@ class ConfiguracoesUpdate(BaseModel):
     janela_cuidado_depois_min: Optional[int] = Field(None, ge=0, le=1440)
     # 049 (#373, E1.6/P6): faixas de sinais vitais; null = sem faixas.
     limites_sinais_vitais: Optional[LimitesSinais] = None
+    # 055 (E4.2, P19): requisitos da admissão; null = a ILPI ainda não definiu.
+    documentos_obrigatorios_admissao: Optional[list[str]] = Field(None, max_length=30)
+    escalas_obrigatorias_admissao: Optional[list[str]] = Field(None, max_length=10)
+    grau_obrigatorio_admissao: Optional[bool] = None
+
+    @field_validator("documentos_obrigatorios_admissao")
+    @classmethod
+    def _documentos(cls, v):
+        if v is None:
+            return v
+        limpos, vistos = [], set()
+        for tipo in v:
+            tipo = (tipo or "").strip()
+            if not tipo:
+                continue
+            if len(tipo) > 100:
+                raise ValueError("Tipo de documento com mais de 100 caracteres")
+            if escalas.normalizar(tipo) not in vistos:
+                vistos.add(escalas.normalizar(tipo))
+                limpos.append(tipo)
+        return limpos
+
+    @field_validator("escalas_obrigatorias_admissao")
+    @classmethod
+    def _escalas(cls, v):
+        if v is None:
+            return v
+        desconhecidas = [c for c in v if escalas.obter(c) is None]
+        if desconhecidas:
+            raise ValueError("Escala fora do catálogo: " + ", ".join(desconhecidas))
+        return list(dict.fromkeys(v))
 
     @field_validator("*", mode="before")
     @classmethod
@@ -95,11 +127,15 @@ class ConfiguracoesResponse(BaseModel):
     janela_cuidado_antes_min: Optional[int] = None
     janela_cuidado_depois_min: Optional[int] = None
     limites_sinais_vitais: Optional[dict] = None
+    documentos_obrigatorios_admissao: Optional[list[str]] = None
+    escalas_obrigatorias_admissao: Optional[list[str]] = None
+    grau_obrigatorio_admissao: Optional[bool] = None
 
 
 # 048 (#372): a janela fica em ``parametros_ilpi``; a API expõe tudo num só recurso.
 JANELAS = ("janela_dose_antes_min", "janela_dose_depois_min", "janela_cuidado_antes_min", "janela_cuidado_depois_min")
-PARAMETROS = (*JANELAS, "limites_sinais_vitais")
+PARAMETROS = (*JANELAS, "limites_sinais_vitais", "documentos_obrigatorios_admissao",
+              "escalas_obrigatorias_admissao", "grau_obrigatorio_admissao")
 
 
 def _resposta(obj: m.Instituicao, params) -> ConfiguracoesResponse:

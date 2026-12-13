@@ -16,6 +16,7 @@ import { Label } from '../components/ui/input'
 import { Alert, Badge, Skeleton } from '../components/ui/feedback'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { ErrorState } from '../components/ui/states'
+import { RequisitosDaEtapa } from '../components/admissao/RequisitosDaEtapa'
 import { cn } from '../lib/utils'
 
 /** Onde cada pendência é resolvida — o processo não duplica as fontes oficiais. */
@@ -101,7 +102,7 @@ export function AdmissaoDetalhe() {
   const nomeResidente = nome || 'Residente'
   const bloqueio = andamento ? PENDENCIA_QUE_BLOQUEIA[a.situacao as Etapa] : undefined
   const pendenciasDaEtapa = verificacao.pendencias.filter(p => ETAPA_DA_PENDENCIA[p.codigo] === a.situacao)
-  const bloqueadaAqui = !!bloqueio && verificacao.pendencias.some(p => p.codigo === bloqueio)
+  const bloqueadaAqui = !!bloqueio && verificacao.pendencias.some(p => bloqueio.includes(p.codigo))
 
   return (
     <div className="space-y-6">
@@ -174,6 +175,9 @@ export function AdmissaoDetalhe() {
                 )}
               </div>
             )}
+
+            {/* E4.2: o que a etapa exige e o que já está feito, pelo nome. */}
+            <RequisitosDaEtapa admissao={a} verificacao={verificacao} aoMudar={carregar} />
 
             {pendenciasDaEtapa.length > 0 ? (
               <ListaPendencias pendencias={pendenciasDaEtapa} residenteId={a.residente_id} />
@@ -308,7 +312,7 @@ function Stepper({ admissao: a, verificacao }: { admissao: Admissao; verificacao
  */
 function destino(p: Pendencia, to: string, residenteId?: string) {
   if (!residenteId) return to
-  if (p.codigo === 'documentacao_pendente') return `${to}?${new URLSearchParams({ residente: residenteId })}`
+  if (p.codigo === 'documentacao_pendente' || p.codigo === 'grau_pendente') return `${to}?${new URLSearchParams({ residente: residenteId })}`
   if (p.codigo !== 'avaliacao_requerida_pendente') return to
   const q = new URLSearchParams({ residente: residenteId, novo: '1', tipo: p.tipo || '' })
   if (p.instrumento) q.set('instrumento', p.instrumento)

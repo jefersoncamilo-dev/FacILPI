@@ -8,6 +8,7 @@ import { Alert, Skeleton } from '../components/ui/feedback'
 import { AcessoNegado } from '../components/ui/states'
 import { PortalFamiliaConfig } from '../components/portal/PortalFamiliaConfig'
 import { FaixasSinaisConfig } from '../components/configuracoes/FaixasSinaisConfig'
+import { RequisitosAdmissaoConfig } from '../components/configuracoes/RequisitosAdmissaoConfig'
 
 const CAMPOS: { chave: keyof Dados; rotulo: string; tipo?: string }[] = [
   { chave: 'nome_fantasia', rotulo: 'Nome fantasia' },
@@ -92,6 +93,7 @@ export function Configuracoes() {
         {editavel && <div className="md:col-span-2"><Button type="submit" disabled={salvando}>{salvando ? 'Salvando…' : 'Salvar'}</Button></div>}
       </form>
       <FaixasSinaisConfig dados={dados} editavel={editavel} aoSalvar={setDados} />
+      <RequisitosAdmissaoConfig dados={dados} editavel={editavel} aoSalvar={setDados} />
       {pode('portal_familia:publicar') && <PortalFamiliaConfig />}
     </div>
   )

@@ -125,6 +125,10 @@ class ParametrosIlpi(Base):
     janela_cuidado_depois_min: Mapped[int] = mapped_column(Integer, nullable=True)
     # 049 (#373, E1.6/P6): faixas por sinal (sinais_limites.LimitesSinais); NULL = sem faixas.
     limites_sinais_vitais: Mapped[dict] = mapped_column(sa.JSON, nullable=True)
+    # 055 (pós-QA E4.2/P19): requisitos da admissão; NULL = a ILPI ainda não definiu.
+    documentos_obrigatorios_admissao: Mapped[list] = mapped_column(sa.JSON, nullable=True)
+    escalas_obrigatorias_admissao: Mapped[list] = mapped_column(sa.JSON, nullable=True)
+    grau_obrigatorio_admissao: Mapped[bool] = mapped_column(Boolean, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), onupdate=func.now())
 
 

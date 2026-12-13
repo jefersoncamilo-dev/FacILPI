@@ -24,6 +24,10 @@ export interface Configuracoes {
   janela_cuidado_depois_min: number | null
   /** 049 (#373, E1.6/P6): faixas de sinais vitais; null = sem faixas. */
   limites_sinais_vitais: LimitesSinais | null
+  /** 055 (E4.2, P19): requisitos da admissão; null = a ILPI ainda não definiu. */
+  documentos_obrigatorios_admissao: string[] | null
+  escalas_obrigatorias_admissao: string[] | null
+  grau_obrigatorio_admissao: boolean | null
 }
 
 /** Espelha ``sinais_limites.FaixaSinal`` (backend). Campo ausente = sem limite. */

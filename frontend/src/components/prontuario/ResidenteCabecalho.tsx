@@ -115,7 +115,8 @@ export function ResidenteCabecalho({
             {contexto.leito !== undefined && (
               <Info icone={BedDouble} rotulo="Leito">{contexto.leito ?? 'Sem leito atribuído'}</Info>
             )}
-            <Info icone={CalendarDays} rotulo="Admissão">{residente.data_admissao ? formatDate(residente.data_admissao) : 'Em andamento'}</Info>
+            {/* E4.2 (D5): sem data, a admissão não foi concluída; "Em andamento" afirmava um processo que podia nem existir. */}
+            <Info icone={CalendarDays} rotulo="Admissão">{residente.data_admissao ? formatDate(residente.data_admissao) : 'Não concluída'}</Info>
             <Info icone={UserRound} rotulo="Sexo">{residente.sexo || '—'}</Info>
           </dl>
         </div>
