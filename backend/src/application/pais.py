@@ -369,7 +369,7 @@ async def nova_versao_plano(id: str, payload: s.NovaVersao, request: Request,
         await db.flush()
         remap = {}
         for table, extra in ((m.PaisNecessidade, ("categoria", "descricao", "gravidade", "evidencias", "origem")),
-                             (m.PaisMeta, ("descricao", "indicador", "valor_esperado", "prazo", "responsavel_funcionario_id")),
+                             (m.PaisMeta, ("descricao", "indicador", "valor_esperado", "prazo", "responsavel_funcionario_id", "necessidade_id")),
                              (m.PaisIntervencao, ("descricao", "frequencia", "horario", "perfil_responsavel", "profissional_designado_id", "prioridade", "instrucoes", "necessidade_id"))):
             rows = (await db.scalars(select(table).where(
                 table.plano_id == obj.id, table.ilpi_id == context.ilpi_id,
@@ -377,7 +377,8 @@ async def nova_versao_plano(id: str, payload: s.NovaVersao, request: Request,
             for row in rows:
                 values = {key: getattr(row, key) for key in extra if key != "necessidade_id"}
                 values.update(ilpi_id=context.ilpi_id, plano_id=new.id, situacao="ativa")
-                if table is m.PaisIntervencao and row.necessidade_id is not None:
+                # Intervenção e meta (053) apontam para a necessidade copiada na nova versão.
+                if table in (m.PaisIntervencao, m.PaisMeta) and row.necessidade_id is not None:
                     values["necessidade_id"] = remap.get(row.necessidade_id)
                 clone = table(**values)
                 db.add(clone)
@@ -470,6 +471,8 @@ async def criar_meta(id: str, payload: s.MetaCreate, request: Request,
     async with _write(db):
         plano = await _lock_plano(db, id, context)
         await _require_draft(plano)
+        if payload.necessidade_id is not None:
+            await _get_item(db, m.PaisNecessidade, payload.necessidade_id, plano, context)
         if payload.responsavel_funcionario_id is not None:
             await _ensure_funcionario(db, payload.responsavel_funcionario_id, context, "responsavel")
         obj = m.PaisMeta(**payload.model_dump(), ilpi_id=context.ilpi_id, plano_id=plano.id, situacao="ativa")
@@ -487,6 +490,8 @@ async def atualizar_meta(id: str, mid: str, payload: s.MetaPatch, request: Reque
         await _require_draft(plano)
         obj = await _get_item(db, m.PaisMeta, mid, plano, context)
         changes = payload.model_dump(exclude_unset=True)
+        if "necessidade_id" in changes and changes["necessidade_id"] is not None:
+            await _get_item(db, m.PaisNecessidade, changes["necessidade_id"], plano, context)
         if "responsavel_funcionario_id" in changes and changes["responsavel_funcionario_id"] is not None:
             await _ensure_funcionario(db, changes["responsavel_funcionario_id"], context, "responsavel")
         before = _data(obj)

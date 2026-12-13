@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, Check, CheckCircle2, CircleDot, Clock, Copy, Loader2, Plus, Trash2, XCircle } from 'lucide-react'
 import { api, formatDate, formatDateTime, mensagemDeErro } from '../services/api'
 import {
-  CICLO, EDITAVEL, paisApi, PROXIMA_ACAO, ROTULO_PAIS, TERMINAIS_PAIS,
+  CICLO, EDITAVEL, NIVEIS_PAIS, paisApi, PROXIMA_ACAO, rotuloNivel, ROTULO_PAIS, TERMINAIS_PAIS,
   type Intervencao, type Plano, type TipoItem,
 } from '../services/pais'
 import { cuidadosApi, horariosDoTexto, prioridadeDoTexto, timezoneLocal, type Prioridade, type Programacao, type ProgramacaoNova } from '../services/cuidados'
@@ -308,13 +308,23 @@ export function PaisDetalhe() {
 
 function DetalheItem({ tipo, item, plano, nomeFuncionario }: { tipo: TipoItem; item: any; plano: Plano; nomeFuncionario: (id: string | null) => string | null }) {
   const partes: string[] = []
-  if (tipo === 'necessidades') partes.push(...[item.categoria, item.gravidade && `gravidade ${item.gravidade}`, item.origem !== 'manual' && `origem: ${item.origem}`].filter(Boolean))
-  if (tipo === 'metas') partes.push(...[item.indicador && `indicador: ${item.indicador}`, item.valor_esperado && `esperado: ${item.valor_esperado}`, item.prazo && `prazo ${formatDate(item.prazo)}`, item.responsavel_nome ?? nomeFuncionario(item.responsavel_funcionario_id)].filter(Boolean))
+  const necessidade = item.necessidade_id ? plano.necessidades.find(n => n.id === item.necessidade_id) : undefined
+  if (tipo === 'necessidades') partes.push(...[item.categoria, item.gravidade && `gravidade ${rotuloNivel(item.gravidade)}`, item.origem !== 'manual' && `origem: ${item.origem}`].filter(Boolean))
+  if (tipo === 'metas') partes.push(...[item.indicador && `indicador: ${item.indicador}`, item.valor_esperado && `esperado: ${item.valor_esperado}`, item.prazo && `prazo ${formatDate(item.prazo)}`, item.responsavel_nome ?? nomeFuncionario(item.responsavel_funcionario_id), necessidade && `para: ${necessidade.descricao}`].filter(Boolean))
   if (tipo === 'intervencoes') {
-    const necessidade = plano.necessidades.find(n => n.id === item.necessidade_id)
-    partes.push(...[item.frequencia, item.horario, item.perfil_responsavel, item.prioridade && `prioridade ${item.prioridade}`, necessidade && `para: ${necessidade.descricao}`].filter(Boolean))
+    partes.push(...[item.frequencia, item.horario, item.perfil_responsavel, item.prioridade && `prioridade ${rotuloNivel(item.prioridade)}`, necessidade && `para: ${necessidade.descricao}`].filter(Boolean))
   }
   return partes.length ? <p className="text-xs text-muted-foreground">{partes.join(' · ')}</p> : null
+}
+
+/** E3.6 (D42): gravidade e prioridade escolhidas da lista, não digitadas. */
+function SelectNivel({ id, value, onChange }: { id: string; value: string; onChange: (e: { target: { value: string } }) => void }) {
+  return (
+    <select id={id} className={SELECT} value={value} onChange={onChange}>
+      <option value="">Não informada</option>
+      {NIVEIS_PAIS.map(n => <option key={n.valor} value={n.valor}>{n.rotulo}</option>)}
+    </select>
+  )
 }
 
 function DialogoItem({ tipo, plano, equipe, aoFechar, aoSalvar }: {
@@ -336,7 +346,7 @@ function DialogoItem({ tipo, plano, equipe, aoFechar, aoSalvar }: {
           {tipo === 'necessidades' && (
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-2"><Label htmlFor="item-categoria">Categoria</Label><Input id="item-categoria" {...campo('categoria')} /></div>
-              <div className="space-y-2"><Label htmlFor="item-gravidade">Gravidade</Label><Input id="item-gravidade" {...campo('gravidade')} /></div>
+              <div className="space-y-2"><Label htmlFor="item-gravidade">Gravidade</Label><SelectNivel id="item-gravidade" {...campo('gravidade')} /></div>
             </div>
           )}
           {tipo === 'metas' && (
@@ -346,6 +356,15 @@ function DialogoItem({ tipo, plano, equipe, aoFechar, aoSalvar }: {
                 <div className="space-y-2"><Label htmlFor="item-esperado">Valor esperado</Label><Input id="item-esperado" {...campo('valor_esperado')} /></div>
               </div>
               <div className="space-y-2"><Label htmlFor="item-prazo">Prazo</Label><Input id="item-prazo" type="date" {...campo('prazo')} /></div>
+              {plano.necessidades.some(n => n.situacao === 'ativa') && (
+                <div className="space-y-2">
+                  <Label htmlFor="item-meta-necessidade">Atende à necessidade (opcional)</Label>
+                  <select id="item-meta-necessidade" className={SELECT} {...campo('necessidade_id')}>
+                    <option value="">Nenhuma específica</option>
+                    {plano.necessidades.filter(n => n.situacao === 'ativa').map(n => <option key={n.id} value={n.id}>{n.descricao}</option>)}
+                  </select>
+                </div>
+              )}
               {equipe && (
                 <div className="space-y-2">
                   <Label htmlFor="item-responsavel">Responsável (opcional)</Label>
@@ -365,7 +384,7 @@ function DialogoItem({ tipo, plano, equipe, aoFechar, aoSalvar }: {
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-2"><Label htmlFor="item-perfil">Perfil responsável</Label><Input id="item-perfil" {...campo('perfil_responsavel')} /></div>
-                <div className="space-y-2"><Label htmlFor="item-prioridade">Prioridade</Label><Input id="item-prioridade" maxLength={20} {...campo('prioridade')} /></div>
+                <div className="space-y-2"><Label htmlFor="item-prioridade">Prioridade</Label><SelectNivel id="item-prioridade" {...campo('prioridade')} /></div>
               </div>
               {plano.necessidades.some(n => n.situacao === 'ativa') && (
                 <div className="space-y-2">

@@ -32,7 +32,19 @@ export const EDITAVEL: SituacaoPais[] = ['rascunho', 'em_elaboracao']
 export const TERMINAIS_PAIS: SituacaoPais[] = ['encerrado', 'substituido']
 
 export interface Necessidade { id: string; descricao: string; categoria: string | null; gravidade: string | null; evidencias: string | null; origem: string; situacao: 'ativa' | 'inativa' }
-export interface Meta { id: string; descricao: string; indicador: string | null; valor_esperado: string | null; prazo: string | null; responsavel_funcionario_id: string | null; responsavel_nome?: string | null; situacao: 'ativa' | 'inativa' }
+export interface Meta { id: string; descricao: string; necessidade_id?: string | null; indicador: string | null; valor_esperado: string | null; prazo: string | null; responsavel_funcionario_id: string | null; responsavel_nome?: string | null; situacao: 'ativa' | 'inativa' }
+/** E3.6 (P18 padrão): gravidade e prioridade do PAIS só com os valores que já existiam. */
+export const NIVEIS_PAIS = [
+  { valor: 'baixa', rotulo: 'Baixa' }, { valor: 'media', rotulo: 'Média' }, { valor: 'alta', rotulo: 'Alta' },
+] as const
+
+/** Rótulo do nível; texto anterior à lista aparece como foi escrito, marcado como não classificado. */
+export function rotuloNivel(valor: string | null | undefined): string | null {
+  if (!valor) return null
+  const chave = valor.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase()
+  return NIVEIS_PAIS.find(n => n.valor === chave)?.rotulo ?? `"${valor}" (anotação anterior, não classificada)`
+}
+
 export interface Intervencao {
   id: string; descricao: string; necessidade_id: string | null; frequencia: string | null; horario: string | null
   perfil_responsavel: string | null; profissional_designado_id: string | null; prioridade: string | null; instrucoes: string | null; situacao: 'ativa' | 'inativa'

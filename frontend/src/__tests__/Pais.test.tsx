@@ -178,6 +178,36 @@ describe('PAIS — ciclo no detalhe', () => {
     expect(await screen.findByText('Elaboração iniciada.')).toBeTruthy()
   })
 
+  it('E3.6 (D42): gravidade e prioridade da lista; meta ligada à necessidade; texto antigo marcado, não apagado', async () => {
+    const user = userEvent.setup()
+    responde([plano({ id: 'p1', ...COMPLETO,
+      necessidades: [item('n1', 'Risco de queda', { gravidade: 'grave à noite', origem: 'manual' })],
+      intervencoes: [item('i1', 'Acompanhar deambulação', { prioridade: 'alta' })],
+      metas: [item('m1', 'Zero quedas', { necessidade_id: 'n1' })] })])
+    mockPost.mockResolvedValue({ data: {} } as any)
+    renderEm('/plano/p1')
+    const necessidades = within(await screen.findByRole('region', { name: 'Necessidades' }))
+    expect(necessidades.getByText(/gravidade "grave à noite" \(anotação anterior, não classificada\)/)).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: 'Intervenções' })).getByText(/prioridade Alta/)).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: 'Metas' })).getByText(/para: Risco de queda/)).toBeTruthy()
+
+    await user.click(necessidades.getByRole('button', { name: /Adicionar/ }))
+    let dialog = within(await screen.findByRole('dialog'))
+    const gravidade = dialog.getByLabelText('Gravidade') as HTMLSelectElement
+    expect([...gravidade.options].map(o => o.text)).toEqual(['Não informada', 'Baixa', 'Média', 'Alta'])
+    await user.type(dialog.getByLabelText('Descrição'), 'Desidratação')
+    await user.selectOptions(gravidade, 'media')
+    await user.click(dialog.getByRole('button', { name: 'Adicionar' }))
+    expect(mockPost).toHaveBeenCalledWith('/planos-cuidados/p1/necessidades', { descricao: 'Desidratação', gravidade: 'media' })
+
+    await user.click(within(screen.getByRole('region', { name: 'Metas' })).getByRole('button', { name: /Adicionar/ }))
+    dialog = within(await screen.findByRole('dialog'))
+    await user.type(dialog.getByLabelText('Descrição'), 'Hidratar 2 L/dia')
+    await user.selectOptions(dialog.getByLabelText('Atende à necessidade (opcional)'), 'n1')
+    await user.click(dialog.getByRole('button', { name: 'Adicionar' }))
+    expect(mockPost).toHaveBeenCalledWith('/planos-cuidados/p1/metas', { descricao: 'Hidratar 2 L/dia', necessidade_id: 'n1' })
+  })
+
   it('E2.3: revisão grava quem está logado, sem lista de nomes', async () => {
     const user = userEvent.setup()
     responde([plano({ id: 'p1', situacao: 'em_elaboracao', ...COMPLETO })])
