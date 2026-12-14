@@ -585,19 +585,22 @@ def test_018_recusa_downgrade_com_evidencia_de_anexo(pre018_db):
     # Evidencia gravada direto na 018 (o ORM atual mapeia colunas posteriores).
     _migrate(pre018_db, target=HEAD)
     ids = {k: _new_id() for k in ("ilpi", "user", "res", "doc")}
+    # Valores montados aqui: no PostgreSQL o mesmo parametro em `||` e em coluna tem tipo ambiguo.
+    ids["email"] = f"a3-{ids['user']}@example.com"
+    ids["arquivo"] = f"{ids['ilpi']}/{ids['doc']}/x.pdf"
 
     async def semear(connection):
         await connection.execute(text(
             "INSERT INTO instituicoes (id, razao_social, situacao) VALUES (:ilpi, 'ILPI A3', 'ATIVA')"), ids)
         await connection.execute(text(
             "INSERT INTO users (id, nome, email, password_hash, ativo) "
-            "VALUES (:user, 'Autor A3', 'a3-' || :user || '@example.com', 'x', true)"), ids)
+            "VALUES (:user, 'Autor A3', :email, 'x', true)"), ids)
         await connection.execute(text(
             "INSERT INTO residentes (id, instituicao_id, nome, data_nascimento) "
             "VALUES (:res, :ilpi, 'Residente A3', '1940-05-01')"), ids)
         await connection.execute(text(
             "INSERT INTO documentos (id, residente_id, instituicao_id, tipo, arquivo, anexado_por, anexado_em) "
-            "VALUES (:doc, :res, :ilpi, 'Identificacao', :ilpi || '/' || :doc || '/x.pdf', :user, CURRENT_TIMESTAMP)"), ids)
+            "VALUES (:doc, :res, :ilpi, 'Identificacao', :arquivo, :user, CURRENT_TIMESTAMP)"), ids)
     asyncio.run(_gravar(pre018_db, semear))
 
     resultado = _migrate(pre018_db, target=PRE_018_HEAD, command="downgrade", success=False)
