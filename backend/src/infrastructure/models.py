@@ -224,6 +224,43 @@ class Documento(Base):
     validado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now())
 
+class RepresentacaoLegal(Base):
+    """E4.3 (056): representação legal versionada. Mudança encerra a vigente e cria nova."""
+    __tablename__ = "representacoes_legais"
+    __table_args__ = (
+        ForeignKeyConstraint(["residente_id", "ilpi_id"], ["residentes.id", "residentes.instituicao_id"],
+                             name="fk_representacao_residente", ondelete="RESTRICT"),
+        CheckConstraint("situacao IN ('nao_tem','tem','em_processo','nao_informado')",
+                        name="ck_representacao_situacao"),
+        CheckConstraint("registro IN ('vigente','encerrada')", name="ck_representacao_registro"),
+        CheckConstraint("registro = 'vigente' OR (encerrado_em IS NOT NULL AND encerrado_por IS NOT NULL)",
+                        name="ck_representacao_encerramento"),
+        CheckConstraint("situacao != 'tem' OR curador_familiar_id IS NOT NULL", name="ck_representacao_curador"),
+        Index("ix_representacao_residente", "ilpi_id", "residente_id"),
+        Index("uq_representacao_vigente", "residente_id", unique=True,
+              sqlite_where=sa.text("registro = 'vigente'"), postgresql_where=sa.text("registro = 'vigente'")),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
+    ilpi_id: Mapped[str] = mapped_column(String(36), ForeignKey("instituicoes.id", ondelete="RESTRICT"), nullable=False)
+    residente_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    situacao: Mapped[str] = mapped_column(String(20), nullable=False)
+    curador_familiar_id: Mapped[str] = mapped_column(String(36), ForeignKey("familiares.id", ondelete="RESTRICT"), nullable=True)
+    responde_acompanhamento: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa.false())
+    responde_beneficios: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa.false())
+    responde_bancario: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa.false())
+    acompanha_saude: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa.false())
+    data_decisao: Mapped[date] = mapped_column(Date, nullable=True)
+    vara_comarca: Mapped[str] = mapped_column(String(255), nullable=True)
+    numero_processo: Mapped[str] = mapped_column(String(100), nullable=True)
+    observacoes: Mapped[str] = mapped_column(Text, nullable=True)
+    documento_id: Mapped[str] = mapped_column(String(36), ForeignKey("documentos.id", ondelete="RESTRICT"), nullable=True)
+    registro: Mapped[str] = mapped_column(String(20), nullable=False, default="vigente", server_default="vigente")
+    substitui_id: Mapped[str] = mapped_column(String(36), ForeignKey("representacoes_legais.id", ondelete="RESTRICT"), nullable=True)
+    criado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    criado_em: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), nullable=False)
+    encerrado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    encerrado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
+
 
 class QuartoLeito(Base):
     __tablename__ = "quartos_leitos"

@@ -8,6 +8,8 @@ import { estadoDoLeito, leitosApi, nomeDoLeito, type Leito } from '../../service
 import { Button } from '../ui/button'
 import { Alert } from '../ui/feedback'
 import { Label } from '../ui/input'
+import { FamiliaresResidente } from '../prontuario/FamiliaresResidente'
+import { RepresentacaoLegal } from '../prontuario/RepresentacaoLegal'
 
 /**
  * Pós-QA E4.2 (D1, D2, D9, D16; P19): o que a etapa exige, item por item, com
@@ -21,10 +23,24 @@ export function RequisitosDaEtapa({ admissao: a, verificacao: v, aoMudar }: {
   verificacao: VerificacaoPendencias
   aoMudar: () => void
 }) {
+  if (a.situacao === 'triagem') return <Triagem residenteId={a.residente_id} />
   if (a.situacao === 'documentacao') return <Documentacao v={v} residenteId={a.residente_id} />
   if (a.situacao === 'avaliacoes') return <Avaliacoes v={v} residenteId={a.residente_id} />
   if (a.situacao === 'quarto_leito') return <QuartoLeito v={v} residenteId={a.residente_id} aoMudar={aoMudar} />
   return null
+}
+
+/**
+ * E4.3: na triagem, o responsável e a representação legal são registrados aqui
+ * mesmo, nos mesmos cartões da ficha (uma fonte só). Não bloqueiam a etapa.
+ */
+function Triagem({ residenteId }: { residenteId: string }) {
+  return (
+    <div className="space-y-4">
+      <FamiliaresResidente residenteId={residenteId} />
+      <RepresentacaoLegal residenteId={residenteId} />
+    </div>
+  )
 }
 
 function Item({ feito, children }: { feito: boolean; children: React.ReactNode }) {

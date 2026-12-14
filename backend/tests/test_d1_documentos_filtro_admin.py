@@ -273,14 +273,15 @@ def test_clone_local_preexistente_recebe_anexar(d1_db):
             "WHERE pp.perfil_id = :p"), {"p": perfil_id})).all()}
         # Em head a 023 (#117), a 026 (#123) e a 030 (#171, saida do residente para o
         # Administrativo) tambem alcancam o clone preexistente, e a 047 (#367, R3) acrescenta
-        # as permissoes da funcao administrativa (so acrescimos).
+        # as permissoes da funcao administrativa (so acrescimos). A 056 (#409, E4.3) da a toda a
+        # equipe a leitura de quem responde pelo residente (sem os detalhes do processo).
         import importlib.util, pathlib
         spec = importlib.util.spec_from_file_location(
             "m047", pathlib.Path(__file__).parents[1] / "alembic" / "versions" / "047_perfis_padrao.py")
         m047 = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(m047)
         assert chaves == {"documentos:anexar", "alertas:ler", "alertas:assumir", "residentes:registrar_saida",
-                          *m047.GRANTS["administrativo"]}
+                          "representacao_legal:ler", *m047.GRANTS["administrativo"]}
     asyncio.run(_client(d1_db, conferir))
 
 

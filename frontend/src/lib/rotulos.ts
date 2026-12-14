@@ -46,7 +46,8 @@ const MODULO: Record<string, string> = {
   medicamentos: 'Cadastro de medicamentos', ocorrencias: 'Cuidados previstos', passagem_plantao: 'Passagem de plantão',
   perfis: 'Perfis', permissoes: 'Permissões', pia: 'PIA', planos_cuidados: 'Plano de cuidados',
   plantao: 'Meu Plantão e rotina', portal_familia: 'Portal da família', prescricoes: 'Prescrições',
-  programacoes: 'Cuidados programados', quartos_leitos: 'Quartos e leitos', residentes: 'Residentes',
+  programacoes: 'Cuidados programados', quartos_leitos: 'Quartos e leitos', representacao_legal: 'Representação legal',
+  residentes: 'Residentes',
   sinais_vitais: 'Sinais vitais', tarefas: 'Tarefas', usuarios: 'Usuários',
   'multidisciplinar.enfermagem': 'Enfermagem (atendimentos)', 'multidisciplinar.fisioterapia': 'Fisioterapia',
   'multidisciplinar.nutricao': 'Nutrição', 'multidisciplinar.psicologia': 'Psicologia',
@@ -60,7 +61,7 @@ const ACAO: Record<string, string> = {
   reabrir: 'Reabrir', atribuir_perfil: 'Atribuir perfil', atribuir_permissao: 'Atribuir permissões',
   redefinir_senha: 'Redefinir senha', vincular_usuario: 'Vincular usuário', gerenciar: 'Gerenciar', registrar: 'Registrar',
   assumir: 'Assumir', movimentar: 'Movimentar', publicar: 'Publicar', confirmar_alerta: 'Confirmar alerta',
-  registrar_saida: 'Registrar saída', estornar_saida: 'Estornar saída',
+  registrar_saida: 'Registrar saída', estornar_saida: 'Estornar saída', ler_detalhes: 'Ver processo e documentos',
 }
 
 const semSublinhado = (valor: string) => valor.replace(/_/g, ' ')

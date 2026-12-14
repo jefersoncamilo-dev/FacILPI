@@ -25,6 +25,7 @@ ENTIDADES = {
     "medicamentos": "Medicamento", "passagens_plantao": "Passagem de plantão", "perfil": "Perfil",
     "planos_cuidados": "PAIS", "portal_familia": "Portal da família", "prescricoes": "Prescrição",
     "programacoes_medicacao": "Horários da prescrição", "prontuario": "Prontuário", "quartos_leitos": "Quarto e leito",
+    "representacao_legal": "Representação legal",
     "residente": "Residente", "residentes": "Residente", "sinais_vitais": "Sinais vitais", "usuario": "Usuário",
     "usuario_ilpi_perfil": "Perfil do usuário", "vinculo_medico": "Vínculo médico",
 }
@@ -38,7 +39,7 @@ VERBOS = {
     "estornar": "estorno", "estornar_saida": "saída estornada", "inativado": "inativação", "inativar": "inativação",
     "liberar": "liberação", "login": "entrada", "login_recusado": "entrada recusada", "logout": "saída",
     "negado": "negado", "perfil_trocado": "perfil trocado", "permissoes_atualizadas": "permissões alteradas",
-    "reativado": "reativação", "receber": "recebimento", "registrar": "registro", "registrar_saida": "saída registrada",
+    "reativado": "reativação", "receber": "recebimento", "registrar": "registro", "registrada": "registro", "registrar_saida": "saída registrada",
     "revisar": "revisão", "revogado": "revogação", "revogar": "revogação", "acesso_revogado": "acesso revogado",
     "senha_alterada": "senha alterada", "senha_redefinida": "senha redefinida", "substituir": "substituição",
     "suspender": "suspensão", "transferencia": "transferência", "usuario_desvinculado": "usuário desvinculado",

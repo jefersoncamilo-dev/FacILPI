@@ -8,6 +8,8 @@ import {
   type FormularioDocumento,
 } from '../../services/documentos'
 import type { ResidenteOpcao } from '../intercorrencias/RegistrarIntercorrenciaModal'
+import { usePermissoesOuPadrao } from '../../context/PermissoesContext'
+import { TIPOS_DOCUMENTO_REPRESENTACAO } from '../../services/representacaoLegal'
 
 interface Props {
   open: boolean
@@ -33,6 +35,8 @@ export function CadastrarDocumentoModal({
   onPermissaoNegada,
 }: Props) {
   const [form, setForm] = useState<FormularioDocumento>(() => formularioVazio())
+  const { pode } = usePermissoesOuPadrao()
+  const sugereRepresentacao = pode('representacao_legal:ler_detalhes')
   const [residenteId, setResidenteId] = useState('')
   const [erro, setErro] = useState('')
   const [salvando, setSalvando] = useState(false)
@@ -102,9 +106,16 @@ export function CadastrarDocumentoModal({
             maxLength={100}
             autoComplete="off"
             placeholder="RG, CPF, cartão do SUS, laudo médico…"
+            list={sugereRepresentacao ? 'doc-tipos-representacao' : undefined}
             value={form.tipo}
             onChange={e => setForm({ ...form, tipo: e.target.value })}
           />
+          {/* E4.3: tipos da representação legal, só para quem os vê (Serviço Social, RT e Gestor). */}
+          {sugereRepresentacao && (
+            <datalist id="doc-tipos-representacao">
+              {TIPOS_DOCUMENTO_REPRESENTACAO.map(t => <option key={t} value={t} />)}
+            </datalist>
+          )}
         </div>
 
         <div>

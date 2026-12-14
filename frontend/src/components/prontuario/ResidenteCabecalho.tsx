@@ -8,6 +8,7 @@ import { rotuloSituacaoResidente } from '../../lib/rotulos'
 import { cn } from '../../lib/utils'
 import { SELO_GRAU, SELO_SEM_GRAU, ehGrau, grauDaApi } from '../../lib/grau'
 import { resumoAlergias, type Alergia } from '../../services/alergias'
+import { QuemResponde } from './RepresentacaoLegal'
 
 // GET /api/residentes/{id} não traz leito, ausência nem grau oficial: esses vêm
 // de useContextoResidente (cada um da sua fonte, só com permissão). O campo
@@ -90,6 +91,8 @@ export function ResidenteCabecalho({
             <h1 className="font-display text-titulo-tela text-brand-ink wrap-break-word" title={residente.nome}>{residente.nome}</h1>
             {residente.nome_social && <p className="text-sm text-muted-foreground">Nome social: {residente.nome_social}</p>}
             {residente.apelido && <p className="text-sm text-muted-foreground">Gosta de ser chamado(a): {residente.apelido}</p>}
+            {/* E4.3: quem responde pelo residente e por quê (sem processo nem documento). */}
+            <QuemResponde residenteId={residente.id} />
             <div className="mt-2 flex flex-wrap items-center gap-2">
               {/* Grau de dependência em destaque: é a prioridade de atenção da equipe. */}
               {grau !== undefined && (
