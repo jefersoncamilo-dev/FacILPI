@@ -53,7 +53,7 @@ export function Equipe() {
     loading, error, tab, situacaoFilter, searchQuery,
     filteredFuncionarios, perfis, permissoes, funcionarios, usuarios,
     setTab, setSituacaoFilter, setSearchQuery, clearError,
-    loadFuncionarios, loadUsuarios, loadPerfis, loadPermissoes,
+    loadFuncionarios, loadUsuarios, recarregarUsuarios, loadPerfis, loadPermissoes,
     createFuncionario, updateFuncionario, inativarFuncionario,
     vincularUsuario,
     updateUsuario, resetPassword, revogarAcesso,
@@ -299,6 +299,8 @@ export function Equipe() {
             return result
           }
           const result = await createFuncionario(data as any)
+          // E3.1 (D8): funcionário criado com acesso entra no contador de Usuários.
+          if (result?.usuario_id && pode('usuarios:ler')) void recarregarUsuarios()
           return result
         }}
       />
@@ -330,6 +332,7 @@ export function Equipe() {
         onConfirm={async (userId) => {
           await revogarAcesso(userId)
           await loadFuncionarios(situacaoFilter)
+          if (pode('usuarios:ler')) void recarregarUsuarios()
         }}
       />
 

@@ -340,14 +340,19 @@ function Turnos({ gerenciar }: { gerenciar: boolean }) {
   const [carga, recarregar] = useCarga<Turno[]>(escalaApi.turnos)
   const [form, setForm] = useState({ nome: '', hora_inicio: '07:00', hora_fim: '19:00' })
   const [erro, setErro] = useState('')
+  const [sucesso, setSucesso] = useState('')
 
   async function criar(e: FormEvent) {
     e.preventDefault()
     setErro('')
+    setSucesso('')
     try {
-      await escalaApi.criarTurno({ ...form, nome: form.nome.trim() })
+      const nome = form.nome.trim()
+      await escalaApi.criarTurno({ ...form, nome })
       setForm({ nome: '', hora_inicio: '07:00', hora_fim: '19:00' })
       await recarregar()
+      // E3.1 (D62): confirmação depois de criar.
+      setSucesso(`Turno ${nome} criado.`)
     } catch (err) {
       setErro(mensagemDeErro(err, 'Não foi possível criar o turno.'))
     }
@@ -358,6 +363,7 @@ function Turnos({ gerenciar }: { gerenciar: boolean }) {
   return (
     <div className="space-y-4">
       {erro && <Alert variant="error">{erro}</Alert>}
+      {sucesso && <Alert variant="success">{sucesso}</Alert>}
       {gerenciar && (
         <form onSubmit={criar} aria-label="Novo turno" className="glass grid gap-2 rounded-card p-4 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end">
           <label className="space-y-1 text-sm">

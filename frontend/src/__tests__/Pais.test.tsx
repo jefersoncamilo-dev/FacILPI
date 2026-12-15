@@ -229,6 +229,29 @@ describe('PAIS — ciclo no detalhe', () => {
     expect(await screen.findByText(msg)).toBeTruthy()
   })
 
+  it('E3.1: criar a nova versão mostra a v2 logo depois, sem recarregar', async () => {
+    const user = userEvent.setup()
+    const v2 = plano({ id: 'v2', situacao: 'rascunho', versao: 2, anterior_id: 'v1', motivo_versao: 'Reavaliação', ...COMPLETO })
+    responde([plano({ id: 'v1', situacao: 'vigente', ...COMPLETO }), v2])
+    mockPost.mockResolvedValueOnce({ data: v2 } as any)
+    renderEm('/plano/v1')
+    // v2 com servidor lento: enquanto não chega, nada da v1 no endereço da v2.
+    let liberarV2: () => void = () => {}
+    const original = mockGet.getMockImplementation()!
+    mockGet.mockImplementation(((url: string) => url === '/planos-cuidados/v2'
+      ? new Promise(res => { liberarV2 = () => res({ data: v2 }) }) : original(url)) as any)
+    await user.click(await screen.findByRole('button', { name: /Criar nova versão/ }))
+    const dialogo = within(await screen.findByRole('dialog'))
+    await user.type(dialogo.getByLabelText('Motivo da nova versão'), 'Reavaliação')
+    await user.click(dialogo.getByRole('button', { name: 'Criar nova versão' }))
+    expect(await screen.findByLabelText('Carregando plano')).toBeTruthy()
+    expect(screen.queryByText(/PAIS versão 1/)).toBeNull()
+    liberarV2()
+    expect(await screen.findByText(/PAIS versão 2/)).toBeTruthy()
+    expect(screen.getByTestId('local').textContent).toBe('/plano/v2')
+    expect(screen.queryByText(/PAIS versão 1/)).toBeNull()
+  })
+
   it('nova versão aprovada não entra em vigência enquanto a anterior estiver vigente', async () => {
     responde([
       plano({ id: 'v1', situacao: 'vigente', ...COMPLETO }),

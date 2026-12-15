@@ -49,6 +49,15 @@ export function useEquipe() {
     }
   }, [])
 
+  // E3.1 (D8): depois de criar/revogar acesso, o contador da aba Usuários se
+  // atualiza sem trocar de aba e sem o "carregando" da tela inteira.
+  const recarregarUsuarios = useCallback(async () => {
+    try {
+      const { data } = await equipeApi.listUsuarios()
+      setUsuarios(data)
+    } catch { /* o contador fica como estava; a aba recarrega ao abrir */ }
+  }, [])
+
   const loadPerfis = useCallback(async () => {
     setLoading(true)
     setError(null)
@@ -173,7 +182,7 @@ export function useEquipe() {
     loading, error, tab, situacaoFilter, searchQuery,
     filteredFuncionarios, filteredUsuarios,
     setTab, setSituacaoFilter, setSearchQuery, clearError,
-    loadFuncionarios, loadUsuarios, loadPerfis, loadPermissoes,
+    loadFuncionarios, loadUsuarios, recarregarUsuarios, loadPerfis, loadPermissoes,
     createFuncionario, updateFuncionario, inativarFuncionario,
     vincularUsuario, desvincularUsuario,
     createUsuario, updateUsuario, resetPassword, revogarAcesso,

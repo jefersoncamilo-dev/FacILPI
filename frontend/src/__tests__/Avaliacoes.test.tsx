@@ -140,6 +140,31 @@ describe('Avaliações — registro', () => {
     expect(await screen.findByText('Avaliação registrada para Benedito Carvalho.')).toBeTruthy()
   })
 
+  it('E3.1: a avaliação registrada aparece na hora, destacada, mesmo com a nova consulta lenta', async () => {
+    const user = userEvent.setup()
+    let consultas = 0
+    mockGet.mockImplementation((url: string) => {
+      if (url === '/avaliacoes/') return ++consultas === 1 ? Promise.resolve({ data: [] } as any) : new Promise(() => {})
+      if (url === '/avaliacoes/instrumentos') return Promise.resolve({ data: ESCALAS } as any)
+      if (url === '/residentes/') return Promise.resolve({ data: RESIDENTES } as any)
+      if (url === '/graus-dependencia/') return Promise.resolve({ data: [] } as any)
+      throw new Error(`URL inesperada: ${url}`)
+    })
+    mockPost.mockResolvedValueOnce({ data: avaliacao({ id: 'a9', residente_id: 'r2', tipo: 'Cognitiva' }) } as any)
+    renderEm()
+    expect(await screen.findByText('Nenhuma avaliação registrada')).toBeTruthy()
+    await user.click(screen.getAllByRole('button', { name: /Nova avaliação/ })[0])
+    const dialog = within(await screen.findByRole('dialog'))
+    await dialog.findByRole('option', { name: 'Benedito Carvalho' })
+    await user.selectOptions(dialog.getByLabelText('Residente'), 'r2')
+    await user.selectOptions(dialog.getByLabelText('Escala'), 'livre')
+    await user.type(dialog.getByLabelText('Tipo'), 'Cognitiva')
+    await user.click(dialog.getByRole('button', { name: 'Registrar avaliação' }))
+    expect(await screen.findByText('Avaliação registrada para Benedito Carvalho.')).toBeTruthy()
+    expect((await cartao('Cognitiva')).className).toContain('ring-2')
+    expect(screen.queryByText('Nenhuma avaliação registrada')).toBeNull()
+  })
+
   it('pontuação não numérica não é enviada; sem permissão de criar, não há botão', async () => {
     const user = userEvent.setup()
     const tela = renderEm()

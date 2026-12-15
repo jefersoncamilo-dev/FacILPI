@@ -109,6 +109,22 @@ describe('Escala (#120)', () => {
     await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/escala/areas', { nome: 'Ala C', tipo: 'ala' }))
   })
 
+  it('E3.1 (D62): Turnos: criar mostra confirmação, limpa o formulário e lista o turno novo', async () => {
+    comPermissoes(['escala:ler', 'escala:gerenciar'])
+    let turnos: Turno[] = []
+    mockGet.mockImplementation((url: string) => Promise.resolve({ data: url === '/escala/turnos' ? turnos
+      : url === '/escala/agora' ? { gerado_em: '', areas: [], plantoes_sem_area: [] } : [] } as any))
+    mockPost.mockImplementation(async () => { turnos = [{ ...DIURNO, nome: 'Noturno', hora_inicio: '19:00', hora_fim: '07:00' }]; return { data: turnos[0] } as any })
+    renderEscala()
+    await userEvent.click(await screen.findByRole('tab', { name: 'Turnos' }))
+    const form = await screen.findByRole('form', { name: 'Novo turno' })
+    await userEvent.type(within(form).getByPlaceholderText('Ex.: Diurno'), 'Noturno')
+    await userEvent.click(within(form).getByRole('button', { name: /Criar turno/ }))
+    expect(await screen.findByText('Turno Noturno criado.')).toBeTruthy()
+    expect(screen.getByText('Noturno')).toBeTruthy()
+    expect((within(screen.getByRole('form', { name: 'Novo turno' })).getByPlaceholderText('Ex.: Diurno') as HTMLInputElement).value).toBe('')
+  })
+
   it('Turnos: sem escala:gerenciar só lista', async () => {
     comPermissoes(['escala:ler'])
     responder({ '/escala/agora': { gerado_em: '', areas: [], plantoes_sem_area: [] }, '/escala/turnos': [DIURNO] })

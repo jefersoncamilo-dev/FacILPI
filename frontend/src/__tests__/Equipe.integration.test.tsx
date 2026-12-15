@@ -121,6 +121,20 @@ describe('Equipe page — CRUD funcionário', () => {
     expect(payload.criar_usuario).toBe(false)
   })
 
+  it('E3.1 (D8): funcionário criado com acesso atualiza o contador de Usuários sem trocar de aba', async () => {
+    const user = userEvent.setup()
+    api.createFuncionario.mockResolvedValueOnce({ data: { ...funcSemAcesso, id: 'f9', usuario_id: 'u9', senha_temporaria: 'Tmp1!' } } as any)
+    render(<MemoryRouter><Equipe /></MemoryRouter>)
+    await screen.findByText('Ana Souza')
+    expect(screen.getByText('(1)')).toBeTruthy()
+    api.listUsuarios.mockResolvedValue({ data: [...usuarios, { ...usuarios[0], id: 'u9', nome: 'Carlos Novaes' }] } as any)
+    await user.click(screen.getByRole('button', { name: '+ Novo funcionário' }))
+    const form = screen.getByRole('dialog').querySelector('form')!
+    await user.type(within(form).getAllByRole('textbox')[0], 'Carlos Novaes')
+    await user.click(within(form).getByRole('button', { name: 'Cadastrar' }))
+    expect(await screen.findByText('(2)')).toBeTruthy()
+  })
+
   it('edita funcionário enviando apenas campos do schema de update', async () => {
     const user = userEvent.setup()
     api.updateFuncionario.mockResolvedValueOnce({ data: { ...funcSemAcesso, cargo: 'Técnica' } } as any)
