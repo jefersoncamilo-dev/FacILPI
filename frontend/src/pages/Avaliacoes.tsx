@@ -41,6 +41,9 @@ export function Avaliacoes() {
   // #355: catálogo de escalas. Sem ele (erro), só o registro livre continua possível.
   const [escalas, setEscalas] = useState<Escala[] | null>(null)
   useEffect(() => { avaliacoesApi.instrumentos().then(setEscalas).catch(() => setEscalas([])) }, [])
+  // E2.5 (#379, P12): a Katz origina o grau; só aparece para quem pode aplicá-la.
+  const escalasPermitidas = escalas === null ? null
+    : escalas.filter(e => e.codigo !== 'katz' || pode('avaliacoes:aplicar_katz'))
 
   const carregar = useCallback(async () => {
     try {
@@ -162,8 +165,8 @@ export function Avaliacoes() {
       )}
 
       {/* Com `?id=` espera a lista para o formulário já nascer preenchido. */}
-      {inicialNova && pode('avaliacoes:criar') && (!idBase || avaliacoes !== null) && escalas !== null && (
-        <NovaAvaliacaoDialogo inicial={inicialNova} escalas={escalas} residentes={residentes} usados={usados} aoFechar={() => setNova(null)}
+      {inicialNova && pode('avaliacoes:criar') && (!idBase || avaliacoes !== null) && escalasPermitidas !== null && (
+        <NovaAvaliacaoDialogo inicial={inicialNova} escalas={escalasPermitidas} residentes={residentes} usados={usados} aoFechar={() => setNova(null)}
           aoCriar={a => {
             setNova(null)
             setAviso(`Avaliação registrada para ${nomes.get(a.residente_id) || 'o residente'}.`)

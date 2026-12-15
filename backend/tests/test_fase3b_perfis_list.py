@@ -370,6 +370,8 @@ def test_fase3b_perfis_list_backend(perfis_db, monkeypatch):
         # fisioterapeuta 6, nutricionista 7, psicologo 5, assistente social 9). Sem permissao nova.
         # +3 vinculos: a 050 (#374, P7) concede alergias:ler a fisioterapeuta e psicologo e
         # grau_dependencia:ler a psicologo (faixa de seguranca). Sem permissao nova.
-        assert counts == {"permissoes": 132, "template_perfis": 12, "template_permissoes": 416}
+        # -38 vinculos: a 051 (#379, E2.0/E2.1/E2.4) retira do ilpi_admin as 32 escritas clinicas
+        # (ato clinico e estorno) e de enfermagem e RT prescricoes:criar/atualizar/confirmar_alerta (6).
+        assert counts == {"permissoes": 132, "template_perfis": 12, "template_permissoes": 378}
 
     asyncio.run(_with_client(perfis_db, monkeypatch, scenario))

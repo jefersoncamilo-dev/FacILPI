@@ -178,6 +178,16 @@ async def _create_admin(db, institution) -> m.User:
     return user
 
 
+async def _apoio_clinico(db, institution, keys) -> m.User:
+    """E2.4 (#379): o Gestor nao pratica ato clinico. O preparo clinico dos cenarios
+    (PAIS, programacao, prescricao) fica com um perfil proprio da ILPI."""
+    user = await _create_plain_user(db, institution, nome="Apoio clinico S.1")
+    perfil_id = (await db.execute(select(m.UsuarioIlpiPerfil.perfil_id).where(
+        m.UsuarioIlpiPerfil.usuario_id == user.id))).scalar_one()
+    await _grant(db, perfil_id, set(keys))
+    return user
+
+
 async def _create_plain_user(db, institution, *, profile_keys=("x",), nome="Alvo S.1") -> m.User:
     """Usuário com vínculo ativo no tenant e perfil customizado mínimo."""
     user = _new_user(nome)
@@ -374,8 +384,7 @@ def test_06_cuidador_executa_sem_aprovar_nem_medicar(s1_db):
         # E1.4 (#372): a ocorrencia das 08:00 precisa ser de hoje no fuso da ILPI.
         ilpi.fuso_horario = fuso_de_manha()
         admin = await _create_admin(db, ilpi)
-        await _grant(db, (await db.execute(select(m.Perfil).where(
-            m.Perfil.chave == "ilpi_admin", m.Perfil.ilpi_id == ilpi.id))).scalar_one().id,
+        apoio = await _apoio_clinico(db, ilpi,
             {"planos_cuidados:ler", "planos_cuidados:criar", "planos_cuidados:atualizar",
              "planos_cuidados:revisar", "planos_cuidados:aprovar",
              "programacoes:ler", "programacoes:criar", "ocorrencias:ler", "execucoes:ler"})
@@ -387,28 +396,28 @@ def test_06_cuidador_executa_sem_aprovar_nem_medicar(s1_db):
         db.add(rev)
         await db.commit()
         ha = _headers(admin, ilpi_id=ilpi.id)
+        hs = _headers(apoio, ilpi_id=ilpi.id)
         await client.post("/api/matriz/atribuicoes",
                           json={"usuario_id": alvo.id, "perfil_chave": "cuidador"}, headers=ha)
         ht = _headers(alvo, ilpi_id=ilpi.id, perfil_id=(await _clone(db, "cuidador", ilpi.id)).id)
-        # setup pelo admin até ocorrência pendente
-        # setup pelo admin até ocorrência pendente
+        # setup clinico (apoio) até ocorrência pendente
         r = await client.post("/api/planos-cuidados/",
-                              json={"residente_id": res.id, "data_inicial": "2026-09-01"}, headers=ha)
+                              json={"residente_id": res.id, "data_inicial": "2026-09-01"}, headers=hs)
         pid = r.json()["id"]
-        await client.patch(f"/api/planos-cuidados/{pid}", json={"situacao": "em_elaboracao"}, headers=ha)
-        await client.post(f"/api/planos-cuidados/{pid}/necessidades", json={"descricao": "N", "origem": "manual"}, headers=ha)
-        await client.post(f"/api/planos-cuidados/{pid}/metas", json={"descricao": "M"}, headers=ha)
-        r = await client.post(f"/api/planos-cuidados/{pid}/intervencoes", json={"descricao": "I"}, headers=ha)
+        await client.patch(f"/api/planos-cuidados/{pid}", json={"situacao": "em_elaboracao"}, headers=hs)
+        await client.post(f"/api/planos-cuidados/{pid}/necessidades", json={"descricao": "N", "origem": "manual"}, headers=hs)
+        await client.post(f"/api/planos-cuidados/{pid}/metas", json={"descricao": "M"}, headers=hs)
+        r = await client.post(f"/api/planos-cuidados/{pid}/intervencoes", json={"descricao": "I"}, headers=hs)
         iid = r.json()["id"]
-        await client.post(f"/api/planos-cuidados/{pid}/revisar", json={"funcionario_id": rev.id}, headers=ha)
-        await client.post(f"/api/planos-cuidados/{pid}/aprovar", json={"funcionario_id": rev.id}, headers=ha)
-        await client.post(f"/api/planos-cuidados/{pid}/ativar", headers=ha)
+        await client.post(f"/api/planos-cuidados/{pid}/revisar", json={"funcionario_id": rev.id}, headers=hs)
+        await client.post(f"/api/planos-cuidados/{pid}/aprovar", json={"funcionario_id": rev.id}, headers=hs)
+        await client.post(f"/api/planos-cuidados/{pid}/ativar", headers=hs)
         inicio = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
         r = await client.post("/api/programacoes-cuidado/",
                               json={"plano_id": pid, "intervencao_id": iid, "horarios": ["08:00"],
-                                    "timezone": "America/Sao_Paulo", "vigencia_inicio": inicio}, headers=ha)
+                                    "timezone": "America/Sao_Paulo", "vigencia_inicio": inicio}, headers=hs)
         prog_id = r.json()["id"]
-        oid = (await client.get("/api/ocorrencias-cuidado/", params={"programacao_id": prog_id}, headers=ha)).json()[0]["id"]
+        oid = (await client.get("/api/ocorrencias-cuidado/", params={"programacao_id": prog_id}, headers=hs)).json()[0]["id"]
         r = await client.post("/api/execucoes-cuidado/", json={
             "ocorrencia_id": oid, "resultado": "executada",
             "ocorrido_em": datetime.now(timezone.utc).isoformat()}, headers=ht)
@@ -423,10 +432,7 @@ def test_07_enfermagem_medica_medico(s1_db):
     async def op(client, db):
         ilpi = _new_institution()
         admin = await _create_admin(db, ilpi)
-        await _grant(db, (await db.execute(select(m.Perfil).where(
-            m.Perfil.chave == "ilpi_admin", m.Perfil.ilpi_id == ilpi.id))).scalar_one().id,
-            {"medicamentos:ler", "medicamentos:criar", "prescricoes:ler", "prescricoes:criar",
-             "prescricoes:atualizar", "doses_previstas:ler"})
+        apoio = await _apoio_clinico(db, ilpi, {"medicamentos:ler", "medicamentos:criar", "doses_previstas:ler"})
         enf = await _create_plain_user(db, ilpi, nome="Enf")
         med = await _create_plain_user(db, ilpi, nome="Med")
         res = m.Residente(id=_new_id(), instituicao_id=ilpi.id, nome="Res Med", data_nascimento=date(1940, 5, 1))
@@ -437,8 +443,9 @@ def test_07_enfermagem_medica_medico(s1_db):
         await client.post("/api/matriz/atribuicoes", json={"usuario_id": med.id, "perfil_chave": "medico"}, headers=ha)
         he = _headers(enf, ilpi_id=ilpi.id, perfil_id=(await _clone(db, "enfermagem", ilpi.id)).id)
         hm = _headers(med, ilpi_id=ilpi.id, perfil_id=(await _clone(db, "medico", ilpi.id)).id)
+        hs = _headers(apoio, ilpi_id=ilpi.id)
         r = await client.post("/api/medicamentos/",
-                              json={"nome": "Dipirona", "principio_ativo": "Dipirona"}, headers=ha)
+                              json={"nome": "Dipirona", "principio_ativo": "Dipirona"}, headers=hs)
         med_id = r.json()["id"]
         r = await client.post("/api/prescricoes/", json={
             "residente_id": res.id, "medicamento_id": med_id, "prescritor_nome": "Dr S1",
@@ -446,17 +453,17 @@ def test_07_enfermagem_medica_medico(s1_db):
             "inicio": "2026-09-01"}, headers=hm)
         assert r.status_code == 201, r.text
         presc_id = r.json()["id"]
-        # D1 (M10, migration 031): enfermagem transcreve receita externa (prescricoes:criar);
-        # antes da 031 o esperado era 403.
+        # E2.1 (#379, P9): prescrever e do Medico; sem transcricao pela enfermagem.
+        # (A 031 tinha liberado a transcricao; a matriz pos-QA a retira.)
         assert (await client.post("/api/prescricoes/", json={
             "residente_id": res.id, "medicamento_id": med_id, "prescritor_nome": "Dr Externo",
             "prescritor_categoria": "Medico", "dose": "1", "unidade": "cp", "via": "oral",
-            "inicio": "2026-09-01"}, headers=he)).status_code == 201
+            "inicio": "2026-09-01"}, headers=he)).status_code == 403
         inicio = (datetime.now(timezone.utc) - timedelta(hours=1)).isoformat()
         r = await client.post(f"/api/prescricoes/{presc_id}/ativar", json={
-            "horarios": ["08:00"], "timezone": "America/Sao_Paulo", "vigencia_inicio": inicio}, headers=ha)
+            "horarios": ["08:00"], "timezone": "America/Sao_Paulo", "vigencia_inicio": inicio}, headers=hm)
         assert r.status_code == 200, r.text
-        dose_id = (await client.get("/api/doses-previstas/", params={"prescricao_id": presc_id}, headers=ha)).json()[0]["id"]
+        dose_id = (await client.get("/api/doses-previstas/", params={"prescricao_id": presc_id}, headers=hs)).json()[0]["id"]
         agora = datetime.now(timezone.utc).isoformat()
         r = await client.post("/api/administracoes/", json={
             "dose_prevista_id": dose_id, "resultado": "administrada",
@@ -472,10 +479,8 @@ def test_08_rt_aprova_e_adm_nao_clinica(s1_db):
     async def op(client, db):
         ilpi = _new_institution()
         admin = await _create_admin(db, ilpi)
-        await _grant(db, (await db.execute(select(m.Perfil).where(
-            m.Perfil.chave == "ilpi_admin", m.Perfil.ilpi_id == ilpi.id))).scalar_one().id,
-            {"planos_cuidados:ler", "planos_cuidados:criar", "planos_cuidados:atualizar",
-             "planos_cuidados:revisar"})
+        apoio = await _apoio_clinico(db, ilpi, {"planos_cuidados:ler", "planos_cuidados:criar",
+                                                "planos_cuidados:atualizar", "planos_cuidados:revisar"})
         rt = await _create_plain_user(db, ilpi, nome="RT")
         adm = await _create_plain_user(db, ilpi, nome="Adm")
         res = m.Residente(id=_new_id(), instituicao_id=ilpi.id, nome="Res RT", data_nascimento=date(1940, 5, 1))
@@ -485,18 +490,19 @@ def test_08_rt_aprova_e_adm_nao_clinica(s1_db):
         db.add(rev)
         await db.commit()
         ha = _headers(admin, ilpi_id=ilpi.id)
+        hs = _headers(apoio, ilpi_id=ilpi.id)
         await client.post("/api/matriz/atribuicoes", json={"usuario_id": rt.id, "perfil_chave": "responsavel_tecnico"}, headers=ha)
         await client.post("/api/matriz/atribuicoes", json={"usuario_id": adm.id, "perfil_chave": "administrativo"}, headers=ha)
         ht = _headers(rt, ilpi_id=ilpi.id, perfil_id=(await _clone(db, "responsavel_tecnico", ilpi.id)).id)
         hd = _headers(adm, ilpi_id=ilpi.id, perfil_id=(await _clone(db, "administrativo", ilpi.id)).id)
         r = await client.post("/api/planos-cuidados/",
-                              json={"residente_id": res.id, "data_inicial": "2026-09-01"}, headers=ha)
+                              json={"residente_id": res.id, "data_inicial": "2026-09-01"}, headers=hs)
         pid = r.json()["id"]
-        await client.patch(f"/api/planos-cuidados/{pid}", json={"situacao": "em_elaboracao"}, headers=ha)
-        await client.post(f"/api/planos-cuidados/{pid}/necessidades", json={"descricao": "N", "origem": "manual"}, headers=ha)
-        await client.post(f"/api/planos-cuidados/{pid}/metas", json={"descricao": "M"}, headers=ha)
-        await client.post(f"/api/planos-cuidados/{pid}/intervencoes", json={"descricao": "I"}, headers=ha)
-        await client.post(f"/api/planos-cuidados/{pid}/revisar", json={"funcionario_id": rev.id}, headers=ha)
+        await client.patch(f"/api/planos-cuidados/{pid}", json={"situacao": "em_elaboracao"}, headers=hs)
+        await client.post(f"/api/planos-cuidados/{pid}/necessidades", json={"descricao": "N", "origem": "manual"}, headers=hs)
+        await client.post(f"/api/planos-cuidados/{pid}/metas", json={"descricao": "M"}, headers=hs)
+        await client.post(f"/api/planos-cuidados/{pid}/intervencoes", json={"descricao": "I"}, headers=hs)
+        await client.post(f"/api/planos-cuidados/{pid}/revisar", json={"funcionario_id": rev.id}, headers=hs)
         r = await client.post(f"/api/planos-cuidados/{pid}/aprovar", json={"funcionario_id": rev.id}, headers=ht)
         assert r.status_code == 200, r.text
         r = await client.post("/api/residentes/",

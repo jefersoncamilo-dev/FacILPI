@@ -56,7 +56,7 @@ const CALCULADA = avaliacao({
   instrumento_codigo: 'katz', instrumento_versao: '1', escore_origem: 'calculado',
 })
 const RESIDENTES = [{ id: 'r1', nome: 'Antônia Ribeiro' }, { id: 'r2', nome: 'Benedito Carvalho' }]
-const TUDO = ['avaliacoes:ler', 'avaliacoes:criar', 'grau_dependencia:ler', 'grau_dependencia:criar', 'residentes:ler']
+const TUDO = ['avaliacoes:ler', 'avaliacoes:criar', 'avaliacoes:aplicar_katz', 'grau_dependencia:ler', 'grau_dependencia:criar', 'residentes:ler']
 
 function responde({ avaliacoes = AVALIACOES as unknown, graus = [] as unknown, escalas = ESCALAS as unknown } = {}) {
   mockGet.mockImplementation((url: string) => {
@@ -398,6 +398,15 @@ describe('Avaliações — escalas do catálogo (#355)', () => {
     const enviado = mockPost.mock.calls[0][1] as Record<string, unknown>
     expect(enviado).not.toHaveProperty('pontuacao')
     expect(enviado).not.toHaveProperty('classificacao')
+  })
+
+  it('E2.5: sem avaliacoes:aplicar_katz (Fisio, Nutri) a Katz não aparece em Nova avaliação', async () => {
+    const user = userEvent.setup()
+    renderEm('/avaliacoes', TUDO.filter(p => p !== 'avaliacoes:aplicar_katz'))
+    await user.click(await screen.findByRole('button', { name: /Nova avaliação/ }))
+    const dialog = within(await screen.findByRole('dialog'))
+    await dialog.findByRole('option', { name: 'Antônia Ribeiro' })
+    expect(dialog.queryByRole('option', { name: KATZ.nome })).toBeNull()
   })
 
   it('422 do servidor aparece com a mensagem dele', async () => {

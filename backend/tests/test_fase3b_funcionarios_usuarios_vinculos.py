@@ -584,7 +584,9 @@ def test_fase3b_funcionarios_usuarios_vinculos_backend(fase3b_db, monkeypatch):
         # +122 vinculos: a 047 (#367, R2/R3) completa o ilpi_admin (+46) e acrescenta 76 por funcao.
         # +3 vinculos: a 050 (#374, P7) concede alergias:ler a fisioterapeuta e psicologo e
         # grau_dependencia:ler a psicologo (faixa de seguranca). Sem permissao nova.
-        assert counts == {"permissoes": 132, "template_perfis": 12, "template_permissoes": 416}
+        # -38 vinculos: a 051 (#379, E2.0/E2.1/E2.4) retira do ilpi_admin as 32 escritas clinicas
+        # (ato clinico e estorno) e de enfermagem e RT prescricoes:criar/atualizar/confirmar_alerta (6).
+        assert counts == {"permissoes": 132, "template_perfis": 12, "template_permissoes": 378}
 
         platform_still_works = await client.get("/api/instituicoes/", headers=_auth_headers(context["global_access"]))
         assert platform_still_works.status_code == 200, platform_still_works.text

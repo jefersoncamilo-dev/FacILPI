@@ -273,9 +273,10 @@ def test_gestor_edita_modulo_assistencial_mas_nao_o_perfil_do_sistema(api_db):
         # Matriz mostra o que o clone tem, nao o template.
         matriz = {p["chave"]: p for p in (await client.get("/api/matriz/perfis", headers=h)).json()}
         assert "prescricoes:ler" in matriz["cuidador"]["permissoes"]
-        # O aviso da #15 ("registro clinico bloqueado") nao vale mais para o Gestor.
+        # E2.4 (#379, P11): o Gestor volta a nao praticar ato clinico, entao o aviso
+        # da #15 ("registro clinico bloqueado") vale de novo para ele.
         r = await client.get("/api/transicao-clinica/", headers=h)
-        assert r.status_code == 200 and r.json()["afeta_esta_sessao"] is False, r.text
+        assert r.status_code == 200 and r.json()["afeta_esta_sessao"] is True, r.text
     _run(api_db, operation)
 
 
@@ -292,8 +293,9 @@ def test_anti_escalada_no_put_e_na_atribuicao(api_db):
         await db.commit()
         h = _headers(chefe, ilpi_id=ilpi.id)
         atuais = await _chaves_do_perfil(db, cuidador.id)
+        # (administracoes:criar: chave que o chefe nao tem e que a matriz nao veda ao cuidador.)
         r = await client.put(f"/api/perfis/{cuidador.id}/permissoes", headers=h,
-                             json={"permissoes": sorted(atuais | {"prescricoes:criar"})})
+                             json={"permissoes": sorted(atuais | {"administracoes:criar"})})
         assert r.status_code == 403 and _code(r) == "PERMISSAO_ESCALATION"
         # O que ele possui ele concede; o que o perfil ja tinha (e ele nao) nao conta como concessao.
         r = await client.put(f"/api/perfis/{cuidador.id}/permissoes", headers=h,

@@ -83,12 +83,15 @@ from .application.fase5a2d import (
     ocupacao_historico_router,
 )
 from .application.security import (
+    APLICAR_KATZ,
     ILPI_SCOPE,
     PERMISSION_DENIED,
     RESOURCE_NOT_FOUND,
     SecurityContext,
+    allowed_permission_keys,
     block_pending_permission_catalog,
     ensure_same_tenant,
+    registrar_negativa,
     require_permission,
 )
 
@@ -1045,6 +1048,15 @@ def _erro_avaliacao(code: str, message: str, **extra) -> HTTPException:
     return HTTPException(status_code=422, detail={"code": code, "message": message, **extra})
 
 
+async def _exigir_katz(db, data: dict, context, request) -> None:
+    """E2.5 (P12): a Katz origina o grau; so aplica quem tem `avaliacoes:aplicar_katz`."""
+    codigo = data.get("instrumento_codigo") or escalas.codigo_canonico(data.get("tipo"), data.get("instrumento"))
+    if codigo == "katz" and APLICAR_KATZ not in await allowed_permission_keys(db, context):
+        await registrar_negativa(db, context, APLICAR_KATZ, request, data.get("residente_id"))
+        raise HTTPException(status_code=403, detail={"code": PERMISSION_DENIED,
+                                                     "message": "Seu perfil não aplica a escala de Katz."})
+
+
 def _aplicar_escala(data: dict) -> dict:
     """#354 (D3): escala do catalogo tem pontuacao e classificacao calculadas aqui.
 
@@ -1128,6 +1140,7 @@ async def create_avaliacao(
     data["ilpi_id"] = session_tenant
     data["profissional"] = await _resolve_profissional(db, context)
     data["autor_id"] = context.user.id
+    await _exigir_katz(db, data, context, request)
     await _ensure_avaliacao_parent(db, data, context)
     if data.get("data") is None:
         data["data"] = datetime.now(timezone.utc)
@@ -1191,6 +1204,7 @@ async def _substituto_com_data_do_fato(db, data: dict, original, context, agora)
 
 async def _substituto_de_avaliacao(db, data: dict, original, context, agora) -> dict:
     # #354: o substituto passa pela mesma regra do POST (escala do catalogo e calculada).
+    await _exigir_katz(db, {**data, "residente_id": original.residente_id}, context, None)
     return await _substituto_com_data_do_fato(db, _aplicar_escala(data), original, context, agora)
 
 

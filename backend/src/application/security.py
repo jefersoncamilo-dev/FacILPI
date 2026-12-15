@@ -152,6 +152,60 @@ PERMISSOES_NAO_CONCEDIVEIS_ILPI = frozenset({"ilpis:criar", "ilpis:ativar", "ilp
 MODULOS_NAO_CONCEDIVEIS_ILPI = frozenset({"tarefas"})
 
 
+# ---------------------------------------------------------------------------
+# E2.0 (pós-QA): matriz perfil x ação. Fonte única do que cada perfil padrão
+# NUNCA exerce, mesmo que o banco lhe conceda a chave. Vale na sessão (API e
+# `/auth/permissoes`, que o menu lê) e no editor de perfis. Linhas da matriz e
+# decisões pendentes: docs do pós-QA, E2.0; cada linha tem teste de API
+# (`test_379_matriz_permissoes`).
+#
+# E2.4 (P11): o Gestor/Administrador não pratica ato clínico nem estorna registro
+# clínico. É a exceção à concessão automática da 047 (R2): toda chave de escrita
+# destes módulos, inclusive as que surgirem depois, fica de fora. Leituras seguem.
+# O Administrativo segue a mesma regra (sem acesso clínico de escrita).
+MODULOS_DE_ATO_CLINICO = frozenset({
+    "administracoes", "alergias", "avaliacoes", "execucoes", "grau_dependencia", "intercorrencias",
+    "ocorrencias", "planos_cuidados", "prescricoes", "programacoes", "sinais_vitais",
+})
+PERFIS_SEM_ATO_CLINICO = frozenset({ILPI_ADMIN_KEY, "administrativo"})
+# E2.1 (P9, P10): criar, ativar, substituir, suspender e encerrar prescrição é do
+# Médico. Sem transcrição de receita externa por enquanto (P9).
+PRESCRICAO_ESCRITA = frozenset({"prescricoes:criar", "prescricoes:atualizar", "prescricoes:confirmar_alerta"})
+# E2.5 (P12): aplicar a Katz (que origina o grau). Quem aplicava, menos Fisioterapia,
+# Nutrição e Gestor: chave derivada, sem linha no catálogo. Vale para quem tem
+# `avaliacoes:criar` e não tem a Katz vedada pela matriz (`chaves_derivadas`).
+APLICAR_KATZ = "avaliacoes:aplicar_katz"
+VEDADAS_POR_PERFIL = {
+    "enfermagem": PRESCRICAO_ESCRITA,
+    "responsavel_tecnico": PRESCRICAO_ESCRITA,
+    "cuidador": PRESCRICAO_ESCRITA | {APLICAR_KATZ},
+    "fisioterapeuta": PRESCRICAO_ESCRITA | {APLICAR_KATZ},
+    "nutricionista": PRESCRICAO_ESCRITA | {APLICAR_KATZ},
+    "psicologo": PRESCRICAO_ESCRITA,
+    "assistente_social": PRESCRICAO_ESCRITA | {APLICAR_KATZ},
+}
+
+
+def ato_clinico(chave: str) -> bool:
+    """Escrita (qualquer ação além de `ler`) num módulo clínico ou de evolução."""
+    modulo, _, acao = chave.partition(":")
+    return acao != "ler" and (modulo in MODULOS_DE_ATO_CLINICO or modulo.startswith("multidisciplinar."))
+
+
+def chaves_derivadas(perfil_chave: str | None, chaves) -> frozenset[str]:
+    """E2.5: chaves que a matriz deriva das concedidas (hoje, só aplicar a Katz)."""
+    if "avaliacoes:criar" in chaves and not vedada_ao_perfil(perfil_chave, APLICAR_KATZ):
+        return frozenset({APLICAR_KATZ})
+    return frozenset()
+
+
+def vedada_ao_perfil(perfil_chave: str | None, chave: str) -> bool:
+    """E2.0: a matriz proíbe esta chave a este perfil padrão?"""
+    if perfil_chave in PERFIS_SEM_ATO_CLINICO:
+        return ato_clinico(chave)
+    return chave in VEDADAS_POR_PERFIL.get(perfil_chave or "", frozenset())
+
+
 def permissao_concedivel_ilpi(chave: str, modulo: str) -> bool:
     """#367: a chave pode estar num perfil institucional editavel?"""
     return ("*" not in chave and chave not in PERMISSOES_NAO_CONCEDIVEIS_ILPI
@@ -673,6 +727,10 @@ async def load_security_context(
             )
         ).scalar_one_or_none()
     carencia = await _carencia_clinica(db, candidate, permissions)
+    usaveis = frozenset(
+        key for key in (*permissions, *carencia)
+        if _permission_key_is_usable(key, ilpi_situacao) and not vedada_ao_perfil(candidate.perfil.chave, key)
+    )
 
     context = SecurityContext(
         user=database_user,
@@ -683,9 +741,8 @@ async def load_security_context(
         # GATE-2: o contexto de uma ILPI em rascunho ja nasce sem as permissoes
         # que ela nao pode usar. Isso protege inclusive quem le
         # `context.permission_keys` sem passar por `require_permission`.
-        permission_keys=frozenset(
-            key for key in (*permissions, *carencia) if _permission_key_is_usable(key, ilpi_situacao)
-        ),
+        # E2.0: a matriz tira o vedado ao perfil e acrescenta o que deriva (Katz).
+        permission_keys=usaveis | chaves_derivadas(candidate.perfil.chave, usaveis),
         ilpi_situacao=ilpi_situacao,
         carencia_clinica=carencia,
     )
@@ -908,6 +965,8 @@ def _permission_is_allowed(context: SecurityContext, permission: Permissao) -> b
     # banco em vez de olhar o conjunto ja filtrado.
     if not _permission_key_is_usable(key, context.ilpi_situacao):
         return False
+    if vedada_ao_perfil(context.perfil.chave, key):
+        return False
     if context.scope == GLOBAL_SCOPE and key in _ILPI_ONLY_PERMISSIONS:
         return False
     if context.scope == ILPI_SCOPE and key in _GLOBAL_ONLY_PERMISSIONS:
@@ -920,12 +979,47 @@ def _permission_is_allowed(context: SecurityContext, permission: Permissao) -> b
     )
 
 
+async def registrar_negativa(db: AsyncSession, context: SecurityContext, permissao: str,
+                             request: Request | None = None, residente_id: str | None = None) -> None:
+    """E2.0/E2.7: toda negativa de permissão fica na auditoria.
+
+    Usuário, perfil, permissão pedida, tela/rota e residente quando houver. Grava
+    numa transação própria antes do 403; falha ao gravar não muda a negativa.
+    """
+    from .audit import add_audit
+
+    if residente_id is None and request is not None:
+        residente_id = request.path_params.get("residente_id") or request.query_params.get("residente_id")
+    try:
+        add_audit(
+            db,
+            acao="acesso.negado",
+            entidade=permissao.split(":", 1)[0],
+            usuario_id=context.user.id,
+            ilpi_id=context.ilpi_id,
+            valores_posteriores={
+                "permissao": permissao,
+                "perfil": context.perfil.chave,
+                "perfil_nome": context.perfil.nome,
+                "rota": request.url.path if request is not None else None,
+                "metodo": request.method if request is not None else None,
+                "residente_id": residente_id,
+            },
+            request=request,
+        )
+        await db.commit()
+    except Exception:  # pragma: no cover - a negativa vale mesmo sem o registro
+        logger.exception("acesso_negado_sem_registro permissao=%s", permissao)
+        await db.rollback()
+
+
 def require_permission(permission_key: str):
     """Create a FastAPI dependency for one exact permission key."""
 
     async def permission_guard(
         context: SecurityContext = Depends(get_security_context),
         db: AsyncSession = Depends(get_db),
+        request: Request = None,
     ) -> SecurityContext:
         if not _context_is_valid(context):
             _deny(
@@ -980,6 +1074,8 @@ def require_permission(permission_key: str):
             # #15: carencia do ilpi_admin; os demais filtros continuam valendo.
             permission = _permissao_sintetica(permission_key)
         if permission is None or not _permission_is_allowed(context, permission):
+            if isinstance(db, AsyncSession):
+                await registrar_negativa(db, context, permission_key, request)
             _deny(
                 code=PERMISSION_DENIED,
                 http_status=status.HTTP_403_FORBIDDEN,
@@ -1024,13 +1120,8 @@ async def allowed_permission_keys(db: AsyncSession, context: SecurityContext) ->
         )
     ).scalars().all()
     permissions = [*permissions, *(_permissao_sintetica(key) for key in context.carencia_clinica)]
-    return sorted(
-        {
-            permission.chave
-            for permission in permissions
-            if _permission_is_allowed(context, permission)
-        }
-    )
+    chaves = {permission.chave for permission in permissions if _permission_is_allowed(context, permission)}
+    return sorted(chaves | chaves_derivadas(context.perfil.chave, chaves))
 
 
 async def block_pending_permission_catalog(

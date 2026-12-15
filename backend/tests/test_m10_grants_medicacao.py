@@ -34,20 +34,32 @@ def test_m10_templates_clones_e_downgrade(tmp_path):
         antes_medico = _chaves(con, _template(con, "medico")) & D1
     assert antes_medico == {"prescricoes:criar", "prescricoes:atualizar"}
 
-    r = _alembic(db_path, ("upgrade", "head"))
+    # O efeito da 031 na propria 031: a 051 (#379, E2.1) retira depois a prescricao
+    # de enfermagem e RT (prescrever e do Medico).
+    r = _alembic(db_path, ("upgrade", "031_grants_medicacao"))
     assert r.returncode == 0, r.stdout + r.stderr
     with sqlite3.connect(db_path) as con:
         for chave in ("enfermagem", "responsavel_tecnico"):
             assert D1 <= _chaves(con, _template(con, chave))
             assert D1 <= _chaves(con, clones[chave])
-        # D1: cuidador nao cadastra; medico mantem so prescrever. O ilpi_admin recebe D1
-        # pela 047 (#367, R2: Gestor com tudo o que e concedivel), nao pela 031.
+        # D1: cuidador nao cadastra; medico mantem so prescrever.
         assert not D1 & _chaves(con, _template(con, "cuidador"))
         assert not D1 & _chaves(con, clones["cuidador"])
-        assert D1 <= _chaves(con, _template(con, "ilpi_admin"))
         assert _chaves(con, _template(con, "medico")) & D1 == antes_medico
         assert con.execute("SELECT COUNT(*) FROM perfil_permissoes GROUP BY perfil_id, permissao_id "
                            "HAVING COUNT(*) > 1").fetchone() is None
+
+    # Depois: a 047 (#367, R2) da o catalogo ao ilpi_admin e a 051 (#379, E2.1/E2.4)
+    # tira a prescricao de enfermagem, RT e Gestor. O cadastro de medicamento fica.
+    r = _alembic(db_path, ("upgrade", "head"))
+    assert r.returncode == 0, r.stdout + r.stderr
+    catalogo = {"medicamentos:criar", "medicamentos:atualizar"}
+    with sqlite3.connect(db_path) as con:
+        for chave in ("enfermagem", "responsavel_tecnico", "ilpi_admin"):
+            assert _chaves(con, _template(con, chave)) & D1 == catalogo, chave
+        for chave in ("enfermagem", "responsavel_tecnico"):
+            assert _chaves(con, clones[chave]) & D1 == catalogo, chave
+        assert _chaves(con, _template(con, "medico")) & D1 == antes_medico
 
     r = _alembic(db_path, ("downgrade", "030_saida_residente"))
     assert r.returncode == 0, r.stdout + r.stderr
