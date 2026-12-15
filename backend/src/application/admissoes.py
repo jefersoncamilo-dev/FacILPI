@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..infrastructure import models as m
 from ..infrastructure.database import get_db
-from . import escalas, representacao_legal, schemas as s
+from . import anamnese_social, escalas, representacao_legal, schemas as s
 from .audit import add_audit
 from .security import RESOURCE_NOT_FOUND, SecurityContext, require_ilpi_context, require_permission
 
@@ -256,6 +256,10 @@ async def _pendencias(db, obj, context, lock=False):
     planos = [row.id for row in rows if row.situacao == "vigente"]
     if len(planos) != 1:
         pendencias.append({"codigo": "pais_pendente", "origem": "planos_cuidados.situacao=vigente"})
+    # E4.4 (P21): o que falta mas não trava etapa nem conclusão fica em `avisos`, fora de `pendencias`.
+    avisos = []
+    if not await anamnese_social.existe_anamnese(db, context.ilpi_id, obj.residente_id):
+        avisos.append({"codigo": "anamnese_social_pendente", "origem": "anamneses_sociais"})
     return {"admissao_id": obj.id, "lock_version": obj.lock_version, "data_verificacao": today,
             "documentos": documentos, "avaliacoes_requeridas": requisitos,
             "avaliacoes": [{"id": a.id, "tipo": a.tipo, "instrumento": a.instrumento, "validade": a.validade} for a in avaliacoes],
@@ -269,7 +273,7 @@ async def _pendencias(db, obj, context, lock=False):
                              "definida": params is not None and any(v is not None for v in (
                                  params.documentos_obrigatorios_admissao, params.escalas_obrigatorias_admissao,
                                  params.grau_obrigatorio_admissao))},
-            "pendencias": pendencias, "requisitos_cumpridos": not pendencias}
+            "pendencias": pendencias, "requisitos_cumpridos": not pendencias, "avisos": avisos}
 
 
 @admissoes_router.get("/", response_model=list[s.AdmissaoResponse])

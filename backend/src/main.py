@@ -18,7 +18,7 @@ from contextlib import asynccontextmanager
 
 from .infrastructure.database import get_db, Base, engine, DATABASE_URL
 from .infrastructure import models as m
-from .application import escalas, representacao_legal, schemas as s, sinais_limites
+from .application import anamnese_social, escalas, representacao_legal, schemas as s, sinais_limites
 from .application.mensagens_validacao import em_portugues
 from .application.portal_familia import familiar_portal_router, portal_router
 from .application.complementares import agenda_router, estoque_router, financeiro_router, multidisciplinar_router, pia_router
@@ -1923,6 +1923,7 @@ app.include_router(residentes_router, prefix="/api")
 app.include_router(familiares_router, prefix="/api")
 app.include_router(documentos_router, prefix="/api")
 app.include_router(representacao_legal.router, prefix="/api")
+app.include_router(anamnese_social.router, prefix="/api")
 app.include_router(alergias_router, prefix="/api")
 app.include_router(medicamentos_router, prefix="/api")
 app.include_router(prescricoes_router, prefix="/api")

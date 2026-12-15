@@ -34,12 +34,13 @@ import { useAbaUrl } from '../hooks/useFiltrosUrl'
 import { PainelHoje } from '../components/prontuario/PainelHoje'
 import { LinhaDoTempoCategoria } from '../components/prontuario/LinhaDoTempoCategoria'
 import { MonitoramentoSinais } from '../components/prontuario/MonitoramentoSinais'
+import { SocialFamilia } from '../components/prontuario/SocialFamilia'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../components/ui/dropdown-menu'
 
 // UX-NAV-3: as 7 abas da ficha, na ordem da rotina. Cada uma aparece só com
 // uma das chaves que a alimentam; a primeira permitida é a padrão. O backend
 // continua decidindo cada consulta.
-type AbaFicha = 'hoje' | 'resumo' | 'medicacao' | 'saude' | 'monitoramento' | 'cuidados' | 'linha-do-tempo' | 'documentos'
+type AbaFicha = 'hoje' | 'resumo' | 'medicacao' | 'saude' | 'monitoramento' | 'cuidados' | 'social' | 'linha-do-tempo' | 'documentos'
 const ABAS_FICHA: { id: AbaFicha; rotulo: string; chaves: string[] | null }[] = [
   { id: 'hoje', rotulo: 'Hoje', chaves: ['plantao:ler', 'sinais_vitais:ler'] },
   { id: 'resumo', rotulo: 'Resumo', chaves: null },
@@ -49,6 +50,8 @@ const ABAS_FICHA: { id: AbaFicha; rotulo: string; chaves: string[] | null }[] = 
   // UX-NAV-4 (#298): evolução dos sinais vitais por medida.
   { id: 'monitoramento', rotulo: 'Monitoramento', chaves: ['sinais_vitais:ler'] },
   { id: 'cuidados', rotulo: 'Cuidados e PAIS', chaves: ['planos_cuidados:ler', 'programacoes:ler', 'execucoes:ler', 'grau_dependencia:ler', 'avaliacoes:ler'] },
+  // Pós-QA E4.4: familiares, representação legal, anamnese e Serviço Social.
+  { id: 'social', rotulo: 'Social e família', chaves: ['familiares:ler', 'representacao_legal:ler', 'anamnese_social:ler', 'multidisciplinar.servico_social:ler'] },
   { id: 'linha-do-tempo', rotulo: 'Linha do tempo', chaves: null },
   { id: 'documentos', rotulo: 'Documentos', chaves: ['documentos:ler'] },
 ]
@@ -409,6 +412,8 @@ export function ResidenteProntuario() {
                 </div>
                 <LinhaDoTempoCategoria residenteId={id} categoria="assistencia" titulo="Histórico de cuidados" vazio="Nenhum cuidado, plano ou grau registrado." versao={versaoDados} />
               </>
+            ) : aba === 'social' ? (
+              <SocialFamilia residenteId={id} />
             ) : aba === 'documentos' ? (
               // D2: Documentos não é origem da linha do tempo; a entrada é navegação
               // com o residente no contexto, não uma segunda listagem aqui.

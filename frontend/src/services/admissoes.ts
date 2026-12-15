@@ -92,6 +92,8 @@ export interface VerificacaoPendencias {
   pais_ids: string[]
   pendencias: Pendencia[]
   requisitos_cumpridos: boolean
+  /** E4.4 (P21): o que falta mas não trava etapa nem conclusão. */
+  avisos?: { codigo: 'anamnese_social_pendente'; origem: string }[]
 }
 
 export interface HistoricoAdmissao {
