@@ -176,6 +176,7 @@ export function PaisDetalhe() {
             // E2.3 (#381, P14): sem escolha de nome; fica registrado quem está logado.
             <p className="text-sm text-muted-foreground">
               A {proxima.acao === 'revisar' ? 'revisão' : 'aprovação'} fica registrada em seu nome.
+              {proxima.acao === 'aprovar' && ' Quem elaborou ou revisou o plano não pode aprová-lo.'}
             </p>
           )}
           {bloqueadoPorVigente && anterior && (

@@ -116,7 +116,7 @@ async def _cuidado(client, db, fuso):
     res = await d2._create_residente(db, ilpi.id)
     await db.commit()
     h = d2._headers(user, ilpi_id=ilpi.id)
-    pid, iid = await d2._setup_pais_vigente(client, h, res.id, rev.id)
+    pid, iid = await d2._setup_pais_vigente(client, h, res.id, rev.id, db=db)
     r = await client.post("/api/programacoes-cuidado/", json=d2._prog_payload(pid, iid), headers=h)
     assert r.status_code == 201, r.text
     ocorrencias = (await client.get("/api/ocorrencias-cuidado/", params={"programacao_id": r.json()["id"]}, headers=h)).json()

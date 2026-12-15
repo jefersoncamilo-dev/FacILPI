@@ -224,6 +224,22 @@ def _headers(user, *, scope="ilpi", ilpi_id=None):
     return headers
 
 
+async def _headers_aprovador(db, ilpi_id, autor) -> dict:
+    """P14: a aprovacao final do PAIS e de outra pessoa (nao de quem elaborou ou revisou)."""
+    vinculo = (await db.scalars(select(m.UsuarioIlpiPerfil).where(
+        m.UsuarioIlpiPerfil.usuario_id == autor.id, m.UsuarioIlpiPerfil.ilpi_id == ilpi_id))).first()
+    ap = _new_user(nome="Aprovadora RT")
+    db.add(ap)
+    await db.flush()
+    db.add_all([m.Funcionario(id=_new_id(), ilpi_id=ilpi_id, usuario_id=ap.id, nome=ap.nome,
+                              email=ap.email, situacao="ativo"),
+                _new_link(ap.id, vinculo.perfil_id, ilpi_id)])
+    await db.flush()
+    await abrir_sessao(db, ap)
+    await db.commit()
+    return _headers(ap, ilpi_id=ilpi_id)
+
+
 def _code(response):
     detail = response.json().get("detail")
     return detail.get("code") if isinstance(detail, dict) else None
@@ -236,7 +252,7 @@ async def _create_residente(db, ilpi_id, nome="Residente D.2") -> m.Residente:
     return res
 
 
-async def _setup_pais_vigente(client, headers, residente_id, revisor_id):
+async def _setup_pais_vigente(client, headers, residente_id, revisor_id, *, headers_aprovador=None, db=None):
     """Sobe PAIS até vigente com 1 necessidade/meta/intervenção; retorna plano+intervencao."""
     r = await client.post("/api/planos-cuidados/",
                           json={"residente_id": residente_id, "data_inicial": "2026-09-01", "objetivos": "D2"}, headers=headers)
@@ -249,7 +265,11 @@ async def _setup_pais_vigente(client, headers, residente_id, revisor_id):
     assert r.status_code == 201, r.text
     iid = r.json()["id"]
     assert (await client.post(f"/api/planos-cuidados/{pid}/revisar", json={"funcionario_id": revisor_id}, headers=headers)).status_code == 200
-    assert (await client.post(f"/api/planos-cuidados/{pid}/aprovar", json={"funcionario_id": revisor_id}, headers=headers)).status_code == 200
+    if headers_aprovador is None:
+        # P14: quem elaborou nao aprova; a aprovacao vem de outra pessoa do mesmo perfil.
+        plano = await db.get(m.PlanoCuidados, pid)
+        headers_aprovador = await _headers_aprovador(db, plano.ilpi_id, await db.get(m.User, plano.autor_id))
+    assert (await client.post(f"/api/planos-cuidados/{pid}/aprovar", headers=headers_aprovador)).status_code == 200
     r = await client.post(f"/api/planos-cuidados/{pid}/ativar", headers=headers)
     assert r.status_code == 200, r.text
     return pid, iid
@@ -292,7 +312,8 @@ def test_03_criar_programacao_autor_sessao(rotina_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
-        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id)
+        h_rt = await _headers_aprovador(db, ilpi.id, user)
+        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id, headers_aprovador=h_rt)
         r = await client.post("/api/programacoes-cuidado/", json=_prog_payload(pid, iid), headers=h)
         assert r.status_code == 201, r.text
         body = r.json()
@@ -312,7 +333,8 @@ def test_04_payload_hostil_rejeitado(rotina_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
-        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id)
+        h_rt = await _headers_aprovador(db, ilpi.id, user)
+        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id, headers_aprovador=h_rt)
         payload = _prog_payload(pid, iid) | {"ilpi_id": _new_id(), "autor_id": _new_id()}
         assert (await client.post("/api/programacoes-cuidado/", json=payload, headers=h)).status_code == 422
     asyncio.run(_with_client(rotina_db, op))
@@ -347,7 +369,8 @@ def test_06_cross_tenant_404(rotina_db):
         res = await _create_residente(db, a.id)
         await db.commit()
         ha, hb = _headers(ua, ilpi_id=a.id), _headers(ub, ilpi_id=b.id)
-        pid, iid = await _setup_pais_vigente(client, ha, res.id, ra.id)
+        pid, iid = await _setup_pais_vigente(client, ha, res.id, ra.id,
+                                             headers_aprovador=await _headers_aprovador(db, a.id, ua))
         r = await client.post("/api/programacoes-cuidado/", json=_prog_payload(pid, iid), headers=ha)
         prog_id = r.json()["id"]
         assert (await client.get(f"/api/programacoes-cuidado/{prog_id}", headers=hb)).status_code == 404
@@ -365,7 +388,8 @@ def test_07_horarios_invalidos_422(rotina_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
-        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id)
+        h_rt = await _headers_aprovador(db, ilpi.id, user)
+        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id, headers_aprovador=h_rt)
         base = _prog_payload(pid, iid)
         assert (await client.post("/api/programacoes-cuidado/", json=base | {"horarios": ["08:00", "08:00"]}, headers=h)).status_code == 422
         assert (await client.post("/api/programacoes-cuidado/", json=base | {"horarios": ["25:00"]}, headers=h)).status_code == 422
@@ -381,7 +405,8 @@ def test_08_idempotencia_reconciliacao(rotina_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
-        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id)
+        h_rt = await _headers_aprovador(db, ilpi.id, user)
+        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id, headers_aprovador=h_rt)
         r = await client.post("/api/programacoes-cuidado/", json=_prog_payload(pid, iid), headers=h)
         prog_id = r.json()["id"]
         n1 = len((await client.get("/api/ocorrencias-cuidado/", params={"programacao_id": prog_id}, headers=h)).json())
@@ -400,7 +425,8 @@ def test_09_execucao_fluxo_basico(rotina_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
-        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id)
+        h_rt = await _headers_aprovador(db, ilpi.id, user)
+        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id, headers_aprovador=h_rt)
         r = await client.post("/api/programacoes-cuidado/", json=_prog_payload(pid, iid), headers=h)
         prog_id = r.json()["id"]
         ocorrencias = (await client.get("/api/ocorrencias-cuidado/", params={"programacao_id": prog_id}, headers=h)).json()
@@ -433,7 +459,8 @@ def test_10_recusa_omisao_exigem_justificativa(rotina_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
-        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id)
+        h_rt = await _headers_aprovador(db, ilpi.id, user)
+        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id, headers_aprovador=h_rt)
         r = await client.post("/api/programacoes-cuidado/", json=_prog_payload(pid, iid), headers=h)
         prog_id = r.json()["id"]
         ocorrencias = (await client.get("/api/ocorrencias-cuidado/", params={"programacao_id": prog_id}, headers=h)).json()
@@ -456,7 +483,8 @@ def test_11_estorno_e_substituto(rotina_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
-        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id)
+        h_rt = await _headers_aprovador(db, ilpi.id, user)
+        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id, headers_aprovador=h_rt)
         r = await client.post("/api/programacoes-cuidado/", json=_prog_payload(pid, iid), headers=h)
         prog_id = r.json()["id"]
         oid = (await client.get("/api/ocorrencias-cuidado/", params={"programacao_id": prog_id}, headers=h)).json()[0]["id"]
@@ -485,7 +513,8 @@ def test_12_cancelamentos(rotina_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
-        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id)
+        h_rt = await _headers_aprovador(db, ilpi.id, user)
+        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id, headers_aprovador=h_rt)
         r = await client.post("/api/programacoes-cuidado/", json=_prog_payload(pid, iid), headers=h)
         prog_id = r.json()["id"]
         ocorrencias = (await client.get("/api/ocorrencias-cuidado/", params={"programacao_id": prog_id}, headers=h)).json()
@@ -521,7 +550,8 @@ def test_13_pais_nova_versao_trava_futuro(rotina_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
-        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id)
+        h_rt = await _headers_aprovador(db, ilpi.id, user)
+        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id, headers_aprovador=h_rt)
         r = await client.post("/api/programacoes-cuidado/", json=_prog_payload(pid, iid), headers=h)
         prog_id = r.json()["id"]
         oid = (await client.get("/api/ocorrencias-cuidado/", params={"programacao_id": prog_id}, headers=h)).json()[0]["id"]
@@ -532,7 +562,7 @@ def test_13_pais_nova_versao_trava_futuro(rotina_db):
         v2 = r.json()["id"]
         await client.patch(f"/api/planos-cuidados/{v2}", json={"situacao": "em_elaboracao"}, headers=h)
         await client.post(f"/api/planos-cuidados/{v2}/revisar", json={"funcionario_id": rev.id}, headers=h)
-        await client.post(f"/api/planos-cuidados/{v2}/aprovar", json={"funcionario_id": rev.id}, headers=h)
+        await client.post(f"/api/planos-cuidados/{v2}/aprovar", headers=h_rt)
         assert (await client.post(f"/api/planos-cuidados/{v2}/ativar", headers=h)).status_code == 409
         await client.post(f"/api/planos-cuidados/{pid}/encerrar", json={"motivo": "Substituido", "funcionario_id": rev.id}, headers=h)
         assert (await client.post(f"/api/planos-cuidados/{v2}/ativar", headers=h)).status_code == 200
@@ -557,7 +587,8 @@ def test_14_meu_plantao_projecao(rotina_db):
         db.add(m.Intercorrencia(id=_new_id(), residente_id=res.id, ilpi_id=ilpi.id, tipo="Queda", situacao="aberta", ocorrido_em=datetime.now(timezone.utc)))
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
-        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id)
+        h_rt = await _headers_aprovador(db, ilpi.id, user)
+        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id, headers_aprovador=h_rt)
         await client.post("/api/programacoes-cuidado/", json=_prog_payload(pid, iid), headers=h)
         antes = {
             "ocorr": (await db.execute(select(m.OcorrenciaCuidado.id))).scalars().all(),
@@ -587,7 +618,8 @@ def test_15_delete_bloqueado_e_patch_controlado(rotina_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
-        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id)
+        h_rt = await _headers_aprovador(db, ilpi.id, user)
+        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id, headers_aprovador=h_rt)
         r = await client.post("/api/programacoes-cuidado/", json=_prog_payload(pid, iid), headers=h)
         prog_id = r.json()["id"]
         assert (await client.delete(f"/api/programacoes-cuidado/{prog_id}", headers=h)).status_code == 405
@@ -613,7 +645,7 @@ def test_16_rbac_granular(rotina_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         hf, hr = _headers(full, ilpi_id=ilpi.id), _headers(leitor, ilpi_id=ilpi.id)
-        pid, iid = await _setup_pais_vigente(client, hf, res.id, rev.id)
+        pid, iid = await _setup_pais_vigente(client, hf, res.id, rev.id, db=db)
         r = await client.post("/api/programacoes-cuidado/", json=_prog_payload(pid, iid), headers=hf)
         prog_id = r.json()["id"]
         assert (await client.post("/api/programacoes-cuidado/", json=_prog_payload(pid, iid), headers=hr)).status_code == 403
@@ -633,7 +665,8 @@ def test_17_auditoria_rotina(rotina_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
-        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id)
+        h_rt = await _headers_aprovador(db, ilpi.id, user)
+        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id, headers_aprovador=h_rt)
         r = await client.post("/api/programacoes-cuidado/", json=_prog_payload(pid, iid), headers=h)
         prog_id = r.json()["id"]
         oid = (await client.get("/api/ocorrencias-cuidado/", params={"programacao_id": prog_id}, headers=h)).json()[0]["id"]
@@ -663,7 +696,7 @@ async def _g1_cenario(client, db):
     res = await _create_residente(db, ilpi.id)
     await db.commit()
     h = _headers(user, ilpi_id=ilpi.id)
-    pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id)
+    pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id, db=db)
     r = await client.post("/api/programacoes-cuidado/", json=_prog_payload(pid, iid), headers=h)
     assert r.status_code == 201, r.text
     return ilpi, user, h, r.json()["id"]
@@ -793,7 +826,7 @@ def test_23_g3_local_do_leito_na_projecao(rotina_db):
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
         for res in (com_leito, sem_leito):
-            pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id)
+            pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id, db=db)
             assert (await client.post("/api/programacoes-cuidado/", json=_prog_payload(pid, iid), headers=h)).status_code == 201
         itens = (await client.get("/api/plantao/", headers=h)).json()
         locais = {i["residente_id"]: i["local"] for i in itens}
@@ -820,7 +853,7 @@ def test_24_ux01e_grau_ativo_na_fila_sem_abrir_historico(rotina_db):
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
         for res in (com_grau, sem_grau):
-            pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id)
+            pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id, db=db)
             assert (await client.post("/api/programacoes-cuidado/", json=_prog_payload(pid, iid), headers=h)).status_code == 201
         itens = (await client.get("/api/plantao/", headers=h)).json()
         assert {i["residente_id"]: i["grau"] for i in itens} == {com_grau.id: "Grau III", sem_grau.id: None}
@@ -837,7 +870,8 @@ def test_25_ux01f_listagem_para_correcao_e_anulacao(rotina_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
-        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id)
+        h_rt = await _headers_aprovador(db, ilpi.id, user)
+        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id, headers_aprovador=h_rt)
         prog_id = (await client.post("/api/programacoes-cuidado/", json=_prog_payload(pid, iid), headers=h)).json()["id"]
         oid = (await client.get("/api/ocorrencias-cuidado/", params={"programacao_id": prog_id}, headers=h)).json()[0]["id"]
         agora = datetime.now(timezone.utc)
@@ -867,7 +901,8 @@ def test_26_g4_percentual_refeicao(rotina_db):
         res = await _create_residente(db, ilpi.id)
         await db.commit()
         h = _headers(user, ilpi_id=ilpi.id)
-        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id)
+        h_rt = await _headers_aprovador(db, ilpi.id, user)
+        pid, iid = await _setup_pais_vigente(client, h, res.id, rev.id, headers_aprovador=h_rt)
         prog_id = (await client.post("/api/programacoes-cuidado/", json=_prog_payload(pid, iid), headers=h)).json()["id"]
         ocorrencias = (await client.get("/api/ocorrencias-cuidado/", params={"programacao_id": prog_id}, headers=h)).json()
         agora = datetime.now(timezone.utc).isoformat()
