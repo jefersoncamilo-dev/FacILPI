@@ -10,12 +10,15 @@ import { Badge } from '../ui/feedback'
 import type { Familiar } from './FamiliaresResidente'
 import { AnamneseSocial } from './AnamneseSocial'
 import { FamiliaresResidente } from './FamiliaresResidente'
+import { RegistroViolencia } from './RegistroViolencia'
 import { RepresentacaoLegal } from './RepresentacaoLegal'
 
 /**
  * Pós-QA E4.4: aba "Social e família" da ficha. Reúne os mesmos cartões de
  * outras telas (uma fonte só): familiares, representação legal, anamnese
  * social e os atendimentos do Serviço Social. Cada cartão some sem a chave.
+ * E4.5: o registro restrito de violência fica por último e só abre a pedido
+ * (cada leitura é auditada).
  */
 export function SocialFamilia({ residenteId }: { residenteId: string }) {
   return (
@@ -24,6 +27,7 @@ export function SocialFamilia({ residenteId }: { residenteId: string }) {
       <RepresentacaoLegal residenteId={residenteId} />
       <AnamneseSocial residenteId={residenteId} />
       <AtendimentosServicoSocial residenteId={residenteId} />
+      <RegistroViolencia residenteId={residenteId} />
     </div>
   )
 }
