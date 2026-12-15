@@ -87,6 +87,30 @@ class Instituicao(Base):
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), onupdate=func.now())
 
 
+class ResidenteMedico(Base):
+    """052 (#383, E2.2/P15): medico que acompanha a residente (vinculo simples).
+
+    Sem vinculo ativo, o perfil Medico nao abre a ficha/prontuario nem prescreve
+    para a residente (``vinculo_medico``). Encerrar nao apaga: o historico fica.
+    """
+    __tablename__ = "residente_medicos"
+    __table_args__ = (
+        CheckConstraint("situacao IN ('ativo','encerrado')", name="ck_residente_medicos_situacao"),
+        Index("ix_residente_medicos_residente", "ilpi_id", "residente_id"),
+        Index("uq_residente_medicos_ativo", "residente_id", "funcionario_id", unique=True,
+              sqlite_where=text("situacao = 'ativo'"), postgresql_where=text("situacao = 'ativo'")),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    ilpi_id: Mapped[str] = mapped_column(String(36), ForeignKey("instituicoes.id", ondelete="RESTRICT"), nullable=False)
+    residente_id: Mapped[str] = mapped_column(String(36), ForeignKey("residentes.id", ondelete="RESTRICT"), nullable=False)
+    funcionario_id: Mapped[str] = mapped_column(String(36), ForeignKey("funcionarios.id", ondelete="RESTRICT"), nullable=False)
+    situacao: Mapped[str] = mapped_column(String(20), nullable=False, default="ativo")
+    criado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    criado_em: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), nullable=False)
+    encerrado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    encerrado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
+
+
 class ParametrosIlpi(Base):
     """048 (#372): parametros clinicos/operacionais da ILPI, fora de ``instituicoes``.
 

@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..infrastructure import models as m
 from ..infrastructure.database import get_db
 from . import schemas as s
+from .vinculo_medico import exigir_vinculo_medico
 from .alergias import normalizar_substancia
 from .audit import add_audit
 from . import divergencias as dv
@@ -179,6 +180,8 @@ async def _prescritor_da_sessao(db, context) -> dict:
 
 async def _new_prescricao(db, payload, context, request, anterior=None, motivo=None):
     await _get(db, m.Residente, payload.residente_id, context)
+    # E2.2 (#383): o Medico so prescreve para a residente que acompanha.
+    await exigir_vinculo_medico(db, context, payload.residente_id, request)
     medicamento = await _get(db, m.Medicamento, payload.medicamento_id, context)
     if medicamento.situacao != "ativo":
         _fail("Medicamento inativo nao permite nova prescricao")
@@ -531,6 +534,7 @@ async def ativar_prescricao(id: str, payload: s.C5Ativacao, request: Request, db
     context: SecurityContext = Depends(require_permission("prescricoes:atualizar"))):
     async with _write(db):
         obj = await _lock_prescricao(db, id, context)
+        await exigir_vinculo_medico(db, context, obj.residente_id, request)
         await _activate(db, obj, payload, context, request, _now_utc())
         result = await _prescricao_response(db, obj, context)
     return result

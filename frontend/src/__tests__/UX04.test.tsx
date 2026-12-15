@@ -50,6 +50,8 @@ function respondePorUrl() {
     if (url === '/quartos_leitos/') return r(LEITOS)
     if (url === '/graus-dependencia/') return r(GRAUS)
     if (url === '/ausencias/') return r(AUSENCIAS)
+    // #383 (E2.2): a aba Resumo lista os médicos que acompanham a residente.
+    if (url === '/vinculos-medicos/') return r([])
     throw new Error(`URL inesperada: ${url}`)
   })
 }

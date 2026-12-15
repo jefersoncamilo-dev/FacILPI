@@ -24,6 +24,7 @@ from .application.complementares import agenda_router, estoque_router, financeir
 from .application.relatorios import relatorios_router
 from .application.auditoria import auditoria_router
 from .application.configuracoes import configuracoes_router
+from .application.vinculo_medico import exigir_vinculo_medico, vinculos_medicos_router
 from .application.auth import (
     assert_rate_limit_single_process,
     access_session_identity,
@@ -344,6 +345,7 @@ def make_crud_router(
     tenant_column: str | None = None,
     parent_check: dict | None = None,
     parent_filter_param: str | None = None,
+    get_check=None,
 ):
     # D1: filtro por pai na listagem, opt-in por roteador. Declarar o parametro
     # numa assinatura unica o faria aparecer no OpenAPI de TODOS os roteadores da
@@ -516,7 +518,7 @@ def make_crud_router(
         return obj
 
     @router.get("/{item_id}", response_model=response_schema)
-    async def get_item(item_id: str, db: AsyncSession = Depends(get_db), context = Depends(guard("get"))):
+    async def get_item(item_id: str, request: Request, db: AsyncSession = Depends(get_db), context = Depends(guard("get"))):
         ensure_resource_scope(context, item_id)
         # PH02-02 (#70): tenant na propria consulta. Inexistente e outra ILPI viram
         # o mesmo ramo; ensure_clinical_tenant fica como defesa em profundidade.
@@ -525,6 +527,8 @@ def make_crud_router(
         if not obj:
             raise HTTPException(status_code=404, detail={"code": RESOURCE_NOT_FOUND, "message": "Recurso não encontrado"})
         ensure_clinical_tenant(context, obj)
+        if get_check is not None:
+            await get_check(db, context, obj, request)
         return obj
 
     @router.put("/{item_id}", response_model=response_schema)
@@ -636,6 +640,8 @@ residentes_router = make_crud_router(
         "delete": None,
     },
     tenant_column="instituicao_id",
+    # E2.2 (#383): a ficha da residente e o prontuario; o Medico so abre a de quem acompanha.
+    get_check=lambda db, context, obj, request: exigir_vinculo_medico(db, context, obj.id, request),
 )
 # F5A-2B: Familiares protegido por RBAC + tenant (coluna ilpi_id própria) +
 # vínculo seguro com Residente (validado no POST; imutável no PUT).
@@ -1829,6 +1835,7 @@ async def close_intercorrencia(
 
 # Include routers under /api
 app.include_router(configuracoes_router, prefix="/api")
+app.include_router(vinculos_medicos_router, prefix="/api")
 app.include_router(auditoria_router, prefix="/api")
 app.include_router(relatorios_router, prefix="/api")
 for _r in (agenda_router, multidisciplinar_router, pia_router, estoque_router, financeiro_router):
