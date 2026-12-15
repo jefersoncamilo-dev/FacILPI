@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { CheckCircle2, Inbox, Plus, Send, Trash2 } from 'lucide-react'
 import { formatDateTime, mensagemDeErro } from '../../services/api'
+import { quandoPorExtenso } from '../../lib/tempo'
 import {
   LIMITE_OBSERVACAO, passagemApi, ROTULO_CATEGORIA, ROTULO_ORIGEM,
   type CategoriaObservacao, type ItemPassagem, type ObservacaoNova, type Passagem, type Previa,
@@ -201,8 +202,8 @@ export function PassarPlantao({ onEntregue }: { onEntregue?: () => void } = {}) 
       {entregues && entregues.length > 0 && (
         <Alert variant="success">
           {entregues.length === 1
-            ? `Passagem entregue às ${formatDateTime(entregues[0].entregue_em)} com ${entregues[0].itens.length} ${entregues[0].itens.length === 1 ? 'item' : 'itens'}. O próximo turno confirma o recebimento.`
-            : `Passagens entregues às ${formatDateTime(entregues[0].entregue_em)}, uma por área: ${entregues.map(p => `${p.area_nome} (${p.itens.length} ${p.itens.length === 1 ? 'item' : 'itens'})`).join(', ')}. O próximo turno de cada área confirma a sua.`}
+            ? `Passagem entregue ${quandoPorExtenso(entregues[0].entregue_em)} com ${entregues[0].itens.length} ${entregues[0].itens.length === 1 ? 'item' : 'itens'}. O próximo turno confirma o recebimento.`
+            : `Passagens entregues ${quandoPorExtenso(entregues[0].entregue_em)}, uma por área: ${entregues.map(p => `${p.area_nome} (${p.itens.length} ${p.itens.length === 1 ? 'item' : 'itens'})`).join(', ')}. O próximo turno de cada área confirma a sua.`}
         </Alert>
       )}
       {erro && <Alert variant="error">{erro}</Alert>}

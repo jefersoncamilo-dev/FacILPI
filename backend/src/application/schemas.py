@@ -751,7 +751,7 @@ class C5MedicamentoPatch(C5Input):
     def required_when_present(self):
         for key in ("nome", "situacao"):
             if key in self.model_fields_set and getattr(self, key) is None:
-                raise ValueError(f"{key} nao pode ser nulo")
+                raise ValueError("Nome e situação não podem ficar vazios")
         return self
 
 
@@ -779,9 +779,9 @@ class C5PrescricaoCreate(C5Input):
         try:
             number = Decimal(value)
         except InvalidOperation:
-            raise ValueError("Dose deve ser decimal positivo")
+            raise ValueError("A dose deve ser um número maior que zero (ex.: 1 ou 0,5)")
         if not number.is_finite() or number <= 0:
-            raise ValueError("Dose deve ser decimal positivo")
+            raise ValueError("A dose deve ser um número maior que zero (ex.: 1 ou 0,5)")
         return value
 
     @field_validator("frequencia")
@@ -790,18 +790,18 @@ class C5PrescricaoCreate(C5Input):
         if value:
             text = normalize("NFKD", value).encode("ascii", "ignore").decode().lower()
             if re.search(r"\b(prn|sos)\b|se\s+necessari|\d\s*/\s*\d|\b(?:a\s+)?cada\s+\d|\b\d+\s*(?:h|horas?)\b", text):
-                raise ValueError("PRN/SOS e intervalos nao suportados; informe horarios fixos na ativacao")
+                raise ValueError("Por enquanto o sistema só aceita horários fixos. \"Se necessário\" (SOS) e \"de X em X horas\" ainda não são aceitos: deixe a frequência em branco e informe os horários (ex.: 08:00 e 20:00) ao ativar a prescrição")
         return value
 
     @model_validator(mode="after")
     def clinical_fields(self):
         council = (self.prescritor_conselho, self.prescritor_numero, self.prescritor_uf)
         if any(council) and not all(council):
-            raise ValueError("Informe conselho, numero e UF juntos")
+            raise ValueError("Informe conselho, número e UF do prescritor juntos")
         if self.termino is not None and self.termino < self.inicio:
-            raise ValueError("Termino anterior ao inicio")
+            raise ValueError("O término não pode ser antes do início")
         if self.termino == date.max:
-            raise ValueError("Termino fora do intervalo suportado")
+            raise ValueError("Data de término fora do intervalo aceito")
         return self
 
 
@@ -824,19 +824,19 @@ class C5Ativacao(C5Input):
         try:
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError):
-            raise ValueError("Timezone IANA indisponivel ou invalida")
+            raise ValueError("Fuso horário inválido")
         return value
 
     @model_validator(mode="after")
     def valid_schedule(self):
         if len(set(self.horarios)) != len(self.horarios):
-            raise ValueError("Horarios duplicados")
+            raise ValueError("Há horários repetidos. Informe cada horário uma vez só")
         if self.vigencia_fim is not None and self.vigencia_fim <= self.vigencia_inicio:
-            raise ValueError("Fim deve ser posterior ao inicio")
+            raise ValueError("O fim deve ser depois do início")
         if len(set(self.confirmacoes)) != len(self.confirmacoes):
-            raise ValueError("Confirmacao de alerta repetida")
+            raise ValueError("O mesmo alerta foi confirmado mais de uma vez")
         if bool(self.confirmacoes) != bool(self.justificativa_alerta):
-            raise ValueError("Confirmar alerta exige justificativa, e justificativa exige alerta confirmado")
+            raise ValueError("Para confirmar o alerta, escreva a justificativa (a justificativa só vale ao confirmar um alerta)")
         return self
 
 
@@ -859,9 +859,9 @@ class C5Resultado(C5Input):
     @model_validator(mode="after")
     def outcome_fields(self):
         if self.resultado == "administrada" and self.quantidade_realizada is None:
-            raise ValueError("Quantidade realizada obrigatoria")
+            raise ValueError("Informe a quantidade administrada")
         if self.resultado != "administrada" and not self.justificativa:
-            raise ValueError("Justificativa obrigatoria para recusa ou omissao")
+            raise ValueError("Informe o motivo da recusa ou de não ter sido feito")
         return self
 
 
@@ -1761,15 +1761,15 @@ class ProgramacaoCreate(D2Input):
         try:
             ZoneInfo(value)
         except (ZoneInfoNotFoundError, ValueError):
-            raise ValueError("Timezone IANA indisponivel ou invalida")
+            raise ValueError("Fuso horário inválido")
         return value
 
     @model_validator(mode="after")
     def valid_schedule(self):
         if len(set(self.horarios)) != len(self.horarios):
-            raise ValueError("Horarios duplicados")
+            raise ValueError("Há horários repetidos. Informe cada horário uma vez só")
         if self.vigencia_fim is not None and self.vigencia_fim <= self.vigencia_inicio:
-            raise ValueError("Fim deve ser posterior ao inicio")
+            raise ValueError("O fim deve ser depois do início")
         return self
 
 
@@ -1804,9 +1804,9 @@ class ExecucaoCreate(D2Input):
     @model_validator(mode="after")
     def outcome_fields(self):
         if self.resultado != "executada" and not self.justificativa:
-            raise ValueError("Justificativa obrigatoria para recusa ou omissao")
+            raise ValueError("Informe o motivo da recusa ou de não ter sido feito")
         if self.resultado != "executada" and self.percentual_consumido is not None:
-            raise ValueError("Percentual consumido so vale para cuidado realizado")
+            raise ValueError("Quanto comeu só vale para cuidado realizado")
         return self
 
 

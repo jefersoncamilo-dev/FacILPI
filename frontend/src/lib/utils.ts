@@ -15,3 +15,8 @@ const twMerge = extendTailwindMerge({
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
+
+/** "1 residente", "2 residentes" (E3.4, D8). O plural irregular vai em `muitos`. */
+export function plural(n: number, um: string, muitos = `${um}s`): string {
+  return `${n} ${n === 1 ? um : muitos}`
+}

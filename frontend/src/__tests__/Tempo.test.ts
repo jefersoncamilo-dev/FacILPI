@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  deCampoDataHora, formatarHora, formatarHoraDoItem, hojeLocal, horariosJaPassadosHoje, paraCampoDataHora,
+  deCampoDataHora, formatarHora, formatarHoraDoItem, hojeLocal, horariosJaPassadosHoje, paraCampoDataHora, quandoPorExtenso,
 } from '../lib/tempo'
 
 // E1.1 (#371): a hora clínica não depende do fuso do navegador nem do processo.
@@ -33,5 +33,13 @@ describe('base de tempo única (fuso da ILPI)', () => {
     expect(deCampoDataHora('')).toBeNull()
     expect(deCampoDataHora('12/12/2026 02:05')).toBeNull()
     expect(formatarHora(null)).toBe('—')
+  })
+})
+
+describe('E3.4 (D62): "entregue em ... às ..."', () => {
+  it('hoje diz só a hora; outro dia diz a data e a hora, sem "às 11/12/2026, 02:09"', () => {
+    const agora = new Date('2026-12-12T15:00:00Z')
+    expect(quandoPorExtenso('2026-12-12T11:00:00Z', agora)).toBe('às 08:00')
+    expect(quandoPorExtenso('2026-12-11T05:09:00Z', agora)).toBe('em 11/12/2026 às 02:09')
   })
 })

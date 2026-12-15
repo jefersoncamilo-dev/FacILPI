@@ -72,6 +72,8 @@ export function mensagemDeErro(e: unknown, padrao: string): string {
     const msgs = detail
       .map(item => (typeof item === 'string' ? item : (item as { msg?: unknown })?.msg))
       .filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
+      // E3.4: o backend já tira o prefixo do Pydantic; aqui é a garantia na tela.
+      .map(m => m.replace(/^(Value error|Assertion failed), /, ''))
     return msgs.length ? msgs.join('; ') : padrao
   }
 

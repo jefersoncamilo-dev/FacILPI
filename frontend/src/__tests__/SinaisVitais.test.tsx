@@ -350,6 +350,7 @@ describe('SinaisVitais — respostas de erro do backend', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Registrar' }))
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Informe pelo menos um sinal vital')
+    expect(within(dialog).getByRole('alert')).not.toHaveTextContent('Value error')
   })
 
   it('19. 404 não revela se o residente existe em outro tenant', async () => {

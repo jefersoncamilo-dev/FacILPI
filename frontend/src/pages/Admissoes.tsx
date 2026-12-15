@@ -6,6 +6,9 @@ import { api, formatDate, mensagemDeErro } from '../services/api'
 import {
   admissoesApi, emAndamento, ETAPAS, ROTULO_SITUACAO, type Admissao, type Etapa,
 } from '../services/admissoes'
+
+// E3.4 (D8): a trilha do detalhe tem as etapas e o "Concluída"; o contador usa a mesma conta.
+const PASSOS_DA_TRILHA = ETAPAS.length + 1
 import { usePermissoes } from '../context/PermissoesContext'
 import { Button } from '../components/ui/button'
 import { Input, Label } from '../components/ui/input'
@@ -177,9 +180,9 @@ function ItemAdmissao({ admissao: a, nome }: { admissao: Admissao; nome?: string
         {andamento ? (
           <div className="flex items-center gap-3">
             <div className="h-1.5 w-full max-w-[220px] overflow-hidden rounded-full bg-muted" aria-hidden="true">
-              <div className="h-full rounded-full bg-brand" style={{ width: `${((indice + 1) / ETAPAS.length) * 100}%` }} />
+              <div className="h-full rounded-full bg-brand" style={{ width: `${((indice + 1) / PASSOS_DA_TRILHA) * 100}%` }} />
             </div>
-            <span className="shrink-0 text-xs text-muted-foreground">Etapa {indice + 1} de {ETAPAS.length}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">Etapa {indice + 1} de {PASSOS_DA_TRILHA}</span>
           </div>
         ) : (
           <p className="text-xs text-muted-foreground">

@@ -13,7 +13,7 @@ import { Input, Label } from '../components/ui/input'
 import { Alert, Badge, Skeleton } from '../components/ui/feedback'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { EmptyState, ErrorState, AcessoNegado } from '../components/ui/states'
-import { cn } from '../lib/utils'
+import { cn, plural } from '../lib/utils'
 
 type ResidenteRef = { id: string; nome: string }
 type Aba = 'leitos' | 'ausencias'
@@ -116,7 +116,7 @@ export function QuartosLeitos() {
 
       {capacidade?.acima && (
         <Alert variant="warning" title="Leitos ativos acima da capacidade licenciada">
-          {capacidade.leitos_ativos} leitos ativos para uma capacidade licenciada de {capacidade.capacidade} residentes.
+          {plural(capacidade.leitos_ativos, 'leito ativo', 'leitos ativos')} para uma capacidade licenciada de {plural(capacidade.capacidade ?? 0, 'residente')}.
           Confira os leitos ou a capacidade em Configurações.
         </Alert>
       )}
@@ -328,7 +328,7 @@ function DetalheLeito({ leito: l, leitos, residentes, nomes, ausencia, aoFechar,
                   <option value="">Selecione um residente sem leito…</option>
                   {semLeito.map(r => <option key={r.id} value={r.id}>{r.nome}</option>)}
                 </select>
-                <Button disabled={!residenteId || ocupado} onClick={() => acao(() => leitosApi.alocar(l.id, residenteId), `${nomes.get(residenteId) || 'Residente'} alocado(a) em ${nomeDoLeito(l)}.`)}>
+                <Button disabled={!residenteId || ocupado} onClick={() => acao(() => leitosApi.alocar(l.id, residenteId), `${nomeDoLeito(l)} agora é de ${nomes.get(residenteId) || 'residente selecionado'}.`)}>
                   <UserPlus aria-hidden="true" /> Alocar
                 </Button>
               </div>

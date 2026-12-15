@@ -138,7 +138,8 @@ describe('Quartos e leitos — ações por estado', () => {
     await user.selectOptions(dialog.getByLabelText('Alocar residente'), 'r2')
     await user.click(dialog.getByRole('button', { name: /Alocar/ }))
     expect(mockPost).toHaveBeenCalledWith('/quartos_leitos/l2/alocar', { residente_id: 'r2' })
-    expect(await screen.findByText(/Benedito Carvalho alocado\(a\)/)).toBeTruthy()
+    expect(await screen.findByText(/agora é de Benedito Carvalho\./)).toBeTruthy()
+    expect(screen.queryByText(/alocado\(a\)/)).toBeNull()
   })
 
   it('leito ocupado: transfere para leito livre e não oferece mudança de situação nem inativação', async () => {

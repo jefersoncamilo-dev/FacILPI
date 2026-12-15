@@ -676,7 +676,7 @@ async def meu_plantao(a_partir_de: AwareDatetime | None = None, ate: AwareDateti
             "origem": "medicacao",
             "registro_id": dose.id,
             "residente_id": dose.residente_id,
-            "descricao": "Dose prevista de medicacao",
+            "descricao": "Dose prevista de medicação",
             "previsto_em": _utc(dose.previsto_em),
             "prioridade": None,
             "medicacao": None if prescricao is None else {

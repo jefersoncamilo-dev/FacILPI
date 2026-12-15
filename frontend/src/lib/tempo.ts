@@ -133,3 +133,12 @@ export function horariosJaPassadosHoje(horarios: string[], agora: Date = new Dat
   const agoraHM = formatarHora(agora)
   return horarios.filter(h => /^\d{2}:\d{2}$/.test(h) && h < agoraHM).sort()
 }
+
+/** "às 08:00" hoje; "em 11/12/2026 às 02:09" em outro dia (E3.4, D62). */
+export function quandoPorExtenso(valor?: string | Date | number | null, agora: Date = new Date()): string {
+  const d = valor == null ? null : paraData(valor)
+  if (!d) return '—'
+  if (mesmoDiaLocal(d, agora)) return `às ${formatarHora(d)}`
+  const p = partes(d)
+  return `em ${dois(p.dia)}/${dois(p.mes)}/${p.ano} às ${formatarHora(d)}`
+}
