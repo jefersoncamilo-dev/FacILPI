@@ -76,9 +76,17 @@ async def _turno(db, ilpi_id, nome, inicio, fim, situacao="ativo"):
 
 
 async def _turno_em_curso(db, ilpi_id, nome="Turno em curso"):
-    """Turno de 3 h em volta de agora (fuso da ILPI); perto da meia-noite vira o turno de ontem."""
+    """Turno de até 3 h em volta de agora (fuso da ILPI), dentro do dia de hoje.
+
+    #419: perto da meia-noite um turno que atravessa a virada tem duas ocorrências
+    não encerradas (a de ontem, em curso, e a de hoje, que começa à noite), e a
+    Central avisa das duas. Aqui o teste quer só o turno em curso: o período é
+    cortado em 00:00 e termina no máximo à meia-noite seguinte ("00:00").
+    """
     agora = datetime.now(FUSO)
-    inicio, fim = agora - timedelta(hours=1), agora + timedelta(hours=2)
+    hoje = agora.replace(hour=0, minute=0, second=0, microsecond=0)
+    inicio = max(agora - timedelta(hours=1), hoje)
+    fim = min(agora + timedelta(hours=2), hoje + timedelta(days=1))
     t = await _turno(db, ilpi_id, nome, inicio.strftime("%H:%M"), fim.strftime("%H:%M"))
     await db.commit()
     return t
