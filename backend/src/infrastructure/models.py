@@ -582,10 +582,14 @@ class PaisMeta(Base):
         CheckConstraint("situacao IN ('ativa','inativa')", name="ck_pais_metas_situacao"),
         Index("ix_pais_metas_plano", "plano_id"),
         Index("ix_pais_metas_ilpi_plano", "ilpi_id", "plano_id"),
+        Index("ix_pais_metas_necessidade", "necessidade_id"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
     ilpi_id: Mapped[str] = mapped_column(String(36), ForeignKey("instituicoes.id"), nullable=False, index=True)
     plano_id: Mapped[str] = mapped_column(String(36), ForeignKey("planos_cuidados.id"), nullable=False, index=True)
+    # 053 (E3.6): a necessidade que a meta atende (mesmo plano; conferido na aplicação).
+    necessidade_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("pais_necessidades.id", name="fk_pais_metas_necessidade"), nullable=True)
     descricao: Mapped[str] = mapped_column(Text, nullable=False)
     indicador: Mapped[str] = mapped_column(String(255), nullable=True)
     valor_esperado: Mapped[str] = mapped_column(String(255), nullable=True)

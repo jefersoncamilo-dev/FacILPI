@@ -6,7 +6,7 @@ from decimal import Decimal, InvalidOperation
 from typing import Annotated
 from unicodedata import normalize
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-from pydantic import AwareDatetime, ConfigDict
+from pydantic import AwareDatetime, BeforeValidator, ConfigDict
 from ..domain.validators import validate_cpf, validate_cnpj, validate_cns, validate_password
 from pydantic_core import PydanticCustomError
 
@@ -1593,10 +1593,29 @@ class NovaVersao(D1Input):
     motivo: Annotated[str, Field(min_length=1)]
 
 
+# E3.6 (D42, P18 padrão): gravidade da necessidade e prioridade da intervenção
+# usam só os valores que já existiam ("Baixa", "Média", "Alta" do Programar
+# horários). Texto antigo já gravado continua como está (nada é descartado);
+# só o que é criado ou alterado agora passa pela lista.
+NIVEIS_PAIS = ("baixa", "media", "alta")
+
+
+def _nivel_pais(valor):
+    if valor is None:
+        return None
+    chave = normalize("NFKD", str(valor)).encode("ascii", "ignore").decode().strip().lower()
+    if chave not in NIVEIS_PAIS:
+        raise PydanticCustomError("nivel_pais", "Escolha baixa, média ou alta.")
+    return chave
+
+
+NivelPais = Annotated[Optional[str], BeforeValidator(_nivel_pais)]
+
+
 class NecessidadeCreate(D1Input):
     descricao: Annotated[str, Field(min_length=1)]
     categoria: Optional[Annotated[str, Field(max_length=100)]] = None
-    gravidade: Optional[Annotated[str, Field(max_length=50)]] = None
+    gravidade: NivelPais = None
     evidencias: Optional[str] = None
     origem: Literal["manual", "avaliacao", "grau_dependencia", "intercorrencia"] = "manual"
     referencia_id: Optional[str] = None
@@ -1613,13 +1632,14 @@ class NecessidadeCreate(D1Input):
 class NecessidadePatch(D1Input):
     descricao: Optional[Annotated[str, Field(min_length=1)]] = None
     categoria: Optional[Annotated[str, Field(max_length=100)]] = None
-    gravidade: Optional[Annotated[str, Field(max_length=50)]] = None
+    gravidade: NivelPais = None
     evidencias: Optional[str] = None
     situacao: Optional[Literal["ativa", "inativa"]] = None
 
 
 class MetaCreate(D1Input):
     descricao: Annotated[str, Field(min_length=1)]
+    necessidade_id: Optional[str] = None
     indicador: Optional[Annotated[str, Field(max_length=255)]] = None
     valor_esperado: Optional[Annotated[str, Field(max_length=255)]] = None
     prazo: Optional[date] = None
@@ -1628,6 +1648,7 @@ class MetaCreate(D1Input):
 
 class MetaPatch(D1Input):
     descricao: Optional[Annotated[str, Field(min_length=1)]] = None
+    necessidade_id: Optional[str] = None
     indicador: Optional[Annotated[str, Field(max_length=255)]] = None
     valor_esperado: Optional[Annotated[str, Field(max_length=255)]] = None
     prazo: Optional[date] = None
@@ -1642,7 +1663,7 @@ class IntervencaoCreate(D1Input):
     horario: Optional[Annotated[str, Field(max_length=20)]] = None
     perfil_responsavel: Optional[Annotated[str, Field(max_length=100)]] = None
     profissional_designado_id: Optional[str] = None
-    prioridade: Optional[Annotated[str, Field(max_length=20)]] = None
+    prioridade: NivelPais = None
     instrucoes: Optional[str] = None
 
 
@@ -1653,7 +1674,7 @@ class IntervencaoPatch(D1Input):
     horario: Optional[Annotated[str, Field(max_length=20)]] = None
     perfil_responsavel: Optional[Annotated[str, Field(max_length=100)]] = None
     profissional_designado_id: Optional[str] = None
-    prioridade: Optional[Annotated[str, Field(max_length=20)]] = None
+    prioridade: NivelPais = None
     instrucoes: Optional[str] = None
     situacao: Optional[Literal["ativa", "inativa"]] = None
 
@@ -1677,6 +1698,7 @@ class MetaResponse(BaseModel):
     id: str
     ilpi_id: str
     plano_id: str
+    necessidade_id: Optional[str] = None
     descricao: str
     indicador: Optional[str] = None
     valor_esperado: Optional[str] = None

@@ -1,6 +1,7 @@
 """C5: catalogo, versoes clinicas e registro documental de doses."""
 
 import re
+import unicodedata
 from contextlib import asynccontextmanager
 from datetime import datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -490,10 +491,33 @@ async def obter_medicamento(id: str, db: AsyncSession = Depends(get_db),
     return _data(await _get(db, m.Medicamento, id, context))
 
 
+MEDICAMENTO_DUPLICADO = "MEDICAMENTO_DUPLICADO"
+
+
+def _chave_medicamento(nome: str | None, concentracao: str | None) -> str:
+    """'Metformina 500 mg' = 'metformina' + '500mg' = 'METFORMINA 500MG'."""
+    texto = unicodedata.normalize("NFKD", f"{nome or ''}{concentracao or ''}").encode("ascii", "ignore").decode()
+    return re.sub(r"\s+", "", texto).lower()
+
+
+async def _bloquear_medicamento_repetido(db, context, nome, concentracao, ignorar_id=None) -> None:
+    """E3.6 (D28): o catálogo não ganha um segundo medicamento com o mesmo nome e
+    concentração (o QA cadastrou 'Metformina 500 mg' duas vezes). Os repetidos
+    antigos continuam (nada é apagado); só o novo cadastro é recusado."""
+    chave = _chave_medicamento(nome, concentracao)
+    for outro in (await db.scalars(select(m.Medicamento).where(m.Medicamento.ilpi_id == context.ilpi_id))).all():
+        if outro.id != ignorar_id and _chave_medicamento(outro.nome, outro.concentracao) == chave:
+            rotulo = " ".join(x for x in (outro.nome, outro.concentracao) if x)
+            situacao = " (inativo)" if outro.situacao == "inativo" else ""
+            raise HTTPException(status_code=409, detail={"code": MEDICAMENTO_DUPLICADO, "message": (
+                f"'{rotulo}'{situacao} já está no catálogo. Use o cadastro existente.")})
+
+
 @medicamentos_router.post("/", response_model=s.C5MedicamentoResponse, status_code=201)
 async def criar_medicamento(payload: s.C5MedicamentoCreate, request: Request, db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("medicamentos:criar"))):
     async with _write(db):
+        await _bloquear_medicamento_repetido(db, context, payload.nome, payload.concentracao)
         obj = m.Medicamento(**payload.model_dump(), ilpi_id=context.ilpi_id, autor_id=context.user.id)
         db.add(obj)
         await _audit(db, obj, context, request, "criar")
@@ -506,8 +530,12 @@ async def atualizar_medicamento(id: str, payload: s.C5MedicamentoPatch, request:
     db: AsyncSession = Depends(get_db), context: SecurityContext = Depends(require_permission("medicamentos:atualizar"))):
     async with _write(db):
         obj = await _get(db, m.Medicamento, id, context)
+        mudancas = payload.model_dump(exclude_unset=True)
+        if {"nome", "concentracao"} & mudancas.keys():
+            await _bloquear_medicamento_repetido(db, context, mudancas.get("nome", obj.nome),
+                                                 mudancas.get("concentracao", obj.concentracao), ignorar_id=obj.id)
         before = _data(obj)
-        for key, value in payload.model_dump(exclude_unset=True).items():
+        for key, value in mudancas.items():
             setattr(obj, key, value)
         await _audit(db, obj, context, request, "atualizar", before)
         result = _data(obj)
