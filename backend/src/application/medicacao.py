@@ -130,6 +130,18 @@ async def _prescricao_response(db, obj, context):
     result = _data(obj)
     programacao = await _programacao(db, obj, context)
     result["programacao"] = _data(programacao) if programacao else None
+    # #387 (E2.7, D31): o card mostra o motivo de cada mudanca e a justificativa do alerta.
+    if obj.situacao == "substituida":
+        result["motivo_substituicao"] = await db.scalar(select(m.Prescricao.motivo_versao).where(
+            m.Prescricao.anterior_id == obj.id, m.Prescricao.ilpi_id == context.ilpi_id))
+    confirmados = (await db.execute(
+        select(m.PrescricaoAlerta.texto, m.PrescricaoAlerta.justificativa, m.PrescricaoAlerta.confirmado_em, m.User.nome)
+        .outerjoin(m.User, m.User.id == m.PrescricaoAlerta.confirmado_por)
+        .where(m.PrescricaoAlerta.prescricao_id == obj.id, m.PrescricaoAlerta.ilpi_id == context.ilpi_id)
+        .order_by(m.PrescricaoAlerta.confirmado_em))).all()
+    result["alertas_confirmados"] = [
+        {"texto": texto, "justificativa": just, "confirmado_em": em, "confirmado_por_nome": nome}
+        for texto, just, em, nome in confirmados]
     return result
 
 

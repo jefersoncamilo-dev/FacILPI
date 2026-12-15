@@ -284,7 +284,7 @@ export function Intercorrencias() {
               )}
               {estornada ? (
                 <div className="mt-3">
-                  <AvisoEstornado estornadoEm={registro.estornado_em} motivo={registro.motivo_estorno} formatar={formatDateTime} />
+                  <AvisoEstornado estornadoEm={registro.estornado_em} motivo={registro.motivo_estorno} por={registro.estornado_por_nome} formatar={formatDateTime} />
                 </div>
               ) : estornando === registro.id ? (
                 <div className="mt-3">

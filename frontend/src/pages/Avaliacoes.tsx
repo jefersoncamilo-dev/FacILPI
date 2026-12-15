@@ -383,7 +383,7 @@ function DetalheAvaliacao({ avaliacao: a, escalas, nome, aoFechar, aoEstornar }:
           {a.observacoes && <p className="whitespace-pre-wrap rounded-lg bg-muted px-3 py-2 text-sm"><strong className="font-semibold">Observações:</strong> {a.observacoes}</p>}
 
           {a.estornado_em ? (
-            <AvisoEstornado estornadoEm={a.estornado_em} motivo={a.motivo_estorno} formatar={formatDateTime} />
+            <AvisoEstornado estornadoEm={a.estornado_em} motivo={a.motivo_estorno} por={a.estornado_por_nome} formatar={formatDateTime} />
           ) : pode('avaliacoes:corrigir') && (
             estornando ? (
               <EstornarRegistro id="estorno-avaliacao" rotulo="a avaliação"

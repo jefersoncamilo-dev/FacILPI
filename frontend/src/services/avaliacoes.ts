@@ -30,6 +30,7 @@ export interface Avaliacao {
   created_at: string | null
   /** #339: avaliação não é editada; correção é estorno (com substituto opcional). */
   estornado_em?: string | null
+  estornado_por_nome?: string | null
   motivo_estorno?: string | null
   substitui_id?: string | null
   /** #354: escala do catálogo e versão com que foi calculada (null = livre). */

@@ -497,6 +497,7 @@ RESPONSE_KEYS = {
     "autor_id",  # 029: autoria por usuario (contrato aditivo)
     # 041 (#339): marcas de estorno (contrato aditivo, nulas no registro vigente).
     "estornado_em", "estornado_por", "motivo_estorno", "substitui_id",
+    "estornado_por_nome",  # #387 (E2.7): nome de quem estornou (contrato aditivo, so leitura)
 }
 LEGACY_SITUACOES = ["Aberta", None, "Encerrada"]
 LEGACY_TIPOS = ["", "   "]

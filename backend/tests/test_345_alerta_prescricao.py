@@ -148,6 +148,9 @@ def test_alergia_exige_confirmacao_registrada(api_db):
         assert registro.tipo == "alergia" and registro.referencia_id == alergia["id"]
         assert registro.confirmado_por == user.id and registro.ilpi_id == ilpi.id and registro.residente_id == res.id
         assert registro.justificativa == "Médico avaliou; reação leve no passado" and "Novalgina" in registro.texto
+        # E2.7 (#387): o card mostra a justificativa e quem confirmou.
+        (card,) = ativa["alertas_confirmados"]
+        assert card["justificativa"] == "Médico avaliou; reação leve no passado" and card["confirmado_por_nome"] == user.nome
         trilha = (await db.scalars(select(m.Auditoria).where(
             m.Auditoria.acao == "prescricoes.confirmar_alerta", m.Auditoria.registro_id == registro.id))).all()
         assert len(trilha) == 1 and trilha[0].usuario_id == user.id

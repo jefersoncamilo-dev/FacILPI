@@ -381,7 +381,12 @@ function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, podeConfirmarAle
   const [justificativa, setJustificativa] = useState('')
   const exigem = alertas?.filter(a => a.requer_confirmacao) ?? []
   const acoes = podeAtualizar ? (ACOES_POR_SITUACAO[p.situacao] ?? []) : []
-  const motivoDaSituacao = p.motivo_suspensao || p.motivo_encerramento
+  // #387 (E2.7, D31): o motivo é o da situação atual (o card encerrado mostrava o da suspensão).
+  const motivoDaSituacao = p.situacao === 'encerrada' ? p.motivo_encerramento
+    : p.situacao === 'suspensa' ? p.motivo_suspensao
+    : p.situacao === 'substituida' ? p.motivo_substituicao : null
+  const rotuloMotivo = p.situacao === 'encerrada' ? 'Motivo do encerramento'
+    : p.situacao === 'suspensa' ? 'Motivo da suspensão' : 'Motivo da substituição'
 
   async function confirmar(e: FormEvent) {
     e.preventDefault()
@@ -438,7 +443,15 @@ function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, podeConfirmarAle
           </p>
           {p.inicio ? <p className="text-sm">Início: {formatDate(p.inicio)}</p> : null}
           {p.programacao?.horarios?.length ? <p className="text-sm">Horários: {p.programacao.horarios.join(', ')}</p> : null}
-          {motivoDaSituacao && <p className="text-sm">Motivo: {motivoDaSituacao}</p>}
+          {motivoDaSituacao && <p className="text-sm">{rotuloMotivo}: {motivoDaSituacao}</p>}
+          {p.motivo_versao && <p className="text-sm">Substitui a versão anterior. Motivo: {p.motivo_versao}</p>}
+          {p.situacao === 'encerrada' && p.motivo_suspensao && <p className="text-sm text-textMuted">Antes, suspensa: {p.motivo_suspensao}</p>}
+          {(p.alertas_confirmados ?? []).map((a, i) => (
+            <p key={i} className="text-sm">
+              Alerta confirmado: {a.texto}{a.justificativa ? ` Justificativa: ${a.justificativa}` : ''}
+              {a.confirmado_por_nome ? ` (${a.confirmado_por_nome}${a.confirmado_em ? `, ${formatDateTime(a.confirmado_em)}` : ''})` : ''}
+            </p>
+          ))}
           {p.orientacoes && <p className="text-sm">Orientações: {p.orientacoes}</p>}
         </div>
       </div>

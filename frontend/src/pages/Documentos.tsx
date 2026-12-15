@@ -306,7 +306,8 @@ export function Documentos() {
                   <CheckCircle2 className="mr-1 inline size-3.5 align-[-2px] text-success" aria-hidden="true" />
                   Validado
                   {documento.validado_em && <> em {formatDateTime(documento.validado_em)}</>}
-                  {documento.validado_por && <> por <ValidadoPor usuarioId={documento.validado_por} /></>}
+                  {documento.validado_por_nome ? <> por {documento.validado_por_nome}</>
+                    : documento.validado_por && <> por <ValidadoPor usuarioId={documento.validado_por} /></>}
                 </p>
               )}
 

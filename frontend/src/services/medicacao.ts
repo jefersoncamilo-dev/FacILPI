@@ -51,6 +51,9 @@ export interface Prescricao {
   programacao?: Programacao | null
   /** #345: só na criação do rascunho; avisa cedo. */
   alertas?: AlertaPrescricao[]
+  /** #387 (E2.7): motivo da substituição (vem da versão seguinte) e alertas confirmados. */
+  motivo_substituicao?: string | null
+  alertas_confirmados?: { texto: string; justificativa?: string | null; confirmado_em?: string | null; confirmado_por_nome?: string | null }[]
 }
 
 export interface DosePrevista {

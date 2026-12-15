@@ -449,6 +449,8 @@ def test_new_version_preserves_previous_and_forbids_forks(c5_db, clock):
         assert new["prescritor_nome"] == "Digitador C5" and Decimal(new["dose"]) == 2
         previous = (await client.get(PRE + old["id"], headers=headers)).json()
         assert previous["situacao"] == "substituida"
+        # E2.7 (#387): o card da versao substituida mostra o motivo da substituicao.
+        assert previous["motivo_substituicao"] == "Ajuste de dose" and new["motivo_versao"] == "Ajuste de dose"
         for key in ("dose", "prescritor_nome", "autor_id", "medicamento_snapshot"):
             assert previous[key] == old[key]
         assert (await client.post(PRE + old["id"] + "/substituir", headers=headers, json=payload)).status_code == 409

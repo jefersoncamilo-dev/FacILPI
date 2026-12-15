@@ -16,7 +16,7 @@ import {
 } from '../services/sinaisVitais'
 import { RegistrarSinalVitalModal } from '../components/sinaisVitais/RegistrarSinalVitalModal'
 import { CamposSubstitutoSinal } from '../components/registro/CamposSubstituto'
-import { AvisoEstornado, EstornarRegistro } from '../components/registro/EstornarRegistro'
+import { AvisoCorrecao, AvisoEstornado, EstornarRegistro } from '../components/registro/EstornarRegistro'
 import { Badge } from '../components/ui/feedback'
 import { Button } from '../components/ui/button'
 import { cn } from '../lib/utils'
@@ -241,8 +241,12 @@ export function SinaisVitais() {
                 <p className="mt-3 text-sm text-textMuted wrap-break-word">{registro.observacao}</p>
               )}
               <p className="mt-3 text-xs text-textMuted">Registrado por {registro.profissional || '—'}</p>
+              {registro.substitui_id && (() => {
+                const original = registros.find(r => r.id === registro.substitui_id)
+                return <AvisoCorrecao quando={original?.data ? formatDateTime(original.data) : null} />
+              })()}
               {registro.estornado_em ? (
-                <div className="mt-3"><AvisoEstornado estornadoEm={registro.estornado_em} motivo={registro.motivo_estorno} formatar={formatDateTime} /></div>
+                <div className="mt-3"><AvisoEstornado estornadoEm={registro.estornado_em} motivo={registro.motivo_estorno} por={registro.estornado_por_nome} formatar={formatDateTime} /></div>
               ) : pode('sinais_vitais:corrigir') && (
                 estornandoId === registro.id ? (
                   <div className="mt-3">
