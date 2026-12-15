@@ -64,7 +64,7 @@ beforeEach(() => {
 })
 
 describe('Medicacao (M9)', () => {
-  it('cria rascunho com prescritor externo e ativa com horários fixos', async () => {
+  it('cria rascunho sem digitar prescritor (E2.1: é quem prescreve) e ativa com horários fixos', async () => {
     const user = userEvent.setup()
     mockPost.mockImplementation((url: string) => {
       if (url === '/prescricoes/') {
@@ -81,17 +81,17 @@ describe('Medicacao (M9)', () => {
     await user.click(await screen.findByRole('button', { name: 'Nova prescrição' }))
     const form = screen.getByRole('form', { name: 'Nova prescrição' })
     await user.selectOptions(within(form).getByLabelText('Medicamento'), 'med-1')
-    await user.type(within(form).getByLabelText('Prescritor'), 'Dr Externo')
-    await user.type(within(form).getByLabelText('Número no conselho'), '123')
+    expect(within(form).queryByLabelText('Prescritor')).toBeNull()
+    expect(within(form).getByText(/O prescritor é você/)).toBeInTheDocument()
     await user.type(within(form).getByLabelText('Dose'), '1')
     await user.type(within(form).getByLabelText('Unidade'), 'cp')
     await user.click(within(form).getByRole('button', { name: 'Salvar rascunho' }))
 
     await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/prescricoes/', expect.objectContaining({
-      residente_id: 'res-1', medicamento_id: 'med-1', prescritor_nome: 'Dr Externo', prescritor_numero: '123',
-      dose: '1', unidade: 'cp', via: 'oral',
+      residente_id: 'res-1', medicamento_id: 'med-1', dose: '1', unidade: 'cp', via: 'oral',
     })))
     const enviado = mockPost.mock.calls[0][1] as Record<string, unknown>
+    expect(enviado).not.toHaveProperty('prescritor_nome')
     expect(enviado).not.toHaveProperty('frequencia')
     expect(enviado).not.toHaveProperty('ilpi_id')
     expect(await screen.findByText('Rascunho de prescrição criado.')).toBeInTheDocument()
@@ -136,7 +136,7 @@ describe('Medicacao (M9)', () => {
     await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/prescricoes/p-ativa/substituir', expect.objectContaining({
       motivo: 'Ajuste de dose',
       programacao: expect.objectContaining({ horarios: ['08:00'] }),
-      prescricao: expect.objectContaining({ residente_id: 'res-1', medicamento_id: 'med-1', dose: '2', prescritor_nome: 'Dr Externo' }),
+      prescricao: expect.objectContaining({ residente_id: 'res-1', medicamento_id: 'med-1', dose: '2' }),
     })))
   })
 
@@ -248,7 +248,6 @@ describe('Medicacao (#345 alertas)', () => {
     await user.click(within(form).getByRole('button', { name: 'Cadastrar' }))
     await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/medicamentos/', { nome: 'Novalgina', principio_ativo: 'Dipirona' }))
 
-    await user.type(within(form).getByLabelText('Prescritor'), 'Dr Externo')
     await user.type(within(form).getByLabelText('Dose'), '1')
     await user.type(within(form).getByLabelText('Unidade'), 'cp')
     await user.click(within(form).getByRole('button', { name: 'Salvar rascunho' }))

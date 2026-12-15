@@ -234,7 +234,9 @@ def test_snapshot_author_prescriber_and_inactive_medicine(c5_db, clock):
             "prescritor_conselho": "CRM", "prescritor_numero": "12345", "prescritor_uf": "SP",
         })
         assert row["situacao"] == "rascunho" and row["autor_id"] == user.id
-        assert row["prescritor_nome"] == "Dra Externa" != user.nome
+        # E2.1 (#381): o prescritor e quem prescreve (cadastro dele), nunca o nome digitado.
+        assert row["prescritor_nome"] == "Digitador C5" != "Dra Externa"
+        assert row["prescritor_conselho"] is None  # conselho do payload ignorado; o cadastro nao tem
         assert row["medicamento_snapshot"]["nome"] == medicine["nome"]
         assert medicine["autor_id"] == user.id and medicine["ilpi_id"] == ilpi.id
         result = await client.patch(MED + medicine["id"], headers=headers, json={"nome": "Nome alterado", "situacao": "inativo"})
@@ -443,7 +445,8 @@ def test_new_version_preserves_previous_and_forbids_forks(c5_db, clock):
         new = response.json()
         assert new["id"] != old["id"] and new["anterior_id"] == old["id"]
         assert new["situacao"] == "ativa" and new["autor_id"] == user.id
-        assert new["prescritor_nome"] == "Dr Segundo" and Decimal(new["dose"]) == 2
+        # E2.1 (#381): a nova versao tambem e de quem a registra, nao do nome digitado.
+        assert new["prescritor_nome"] == "Digitador C5" and Decimal(new["dose"]) == 2
         previous = (await client.get(PRE + old["id"], headers=headers)).json()
         assert previous["situacao"] == "substituida"
         for key in ("dose", "prescritor_nome", "autor_id", "medicamento_snapshot"):

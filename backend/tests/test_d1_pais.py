@@ -383,7 +383,12 @@ def test_09_lifecycle_vigente_e_unico_vigente(pais_db):
         h = _headers(user, ilpi_id=ilpi.id)
         plano = await _lifecycle(client, h, res.id, revisor_id=rev.id, aprovador_id=apr.id)
         assert plano["situacao"] == "vigente"
-        assert plano["revisor_funcionario_id"] == rev.id and plano["aprovador_funcionario_id"] == apr.id
+        # E2.3 (#381): revisor e aprovador sao quem registra (o funcionario da sessao);
+        # o funcionario_id escolhido no corpo e ignorado.
+        proprio = (await db.scalars(select(m.Funcionario).where(m.Funcionario.usuario_id == user.id))).one()
+        assert plano["revisor_funcionario_id"] == proprio.id == plano["aprovador_funcionario_id"]
+        assert rev.id != proprio.id and apr.id != proprio.id
+        assert plano["revisor_nome"] == proprio.nome == plano["aprovador_nome"]
         assert len(plano["necessidades"]) == 1 and len(plano["metas"]) == 1 and len(plano["intervencoes"]) == 1
         # segundo plano não pode ativar com vigente existente
         r = await client.post("/api/planos-cuidados/", json=_plano_payload(res.id), headers=h)
@@ -518,10 +523,12 @@ def test_14_revisor_cross_tenant_404_e_inativo_422(pais_db):
         r = await client.post("/api/planos-cuidados/", json=_plano_payload(res.id), headers=h)
         pid = r.json()["id"]
         await client.patch(f"/api/planos-cuidados/{pid}", json={"situacao": "em_elaboracao"}, headers=h)
+        # E2.3 (#381): o corpo nao escolhe o revisor. Funcionario de outra ILPI ou inativo
+        # indicado no corpo nao vira revisor: quem fica gravado e quem registra.
+        proprio = (await db.scalars(select(m.Funcionario).where(m.Funcionario.usuario_id == ua.id))).one()
         r = await client.post(f"/api/planos-cuidados/{pid}/revisar", json={"funcionario_id": outsider.id}, headers=h)
-        assert r.status_code == 404, r.text
-        r = await client.post(f"/api/planos-cuidados/{pid}/revisar", json={"funcionario_id": inativo.id}, headers=h)
-        assert r.status_code == 422, r.text
+        assert r.status_code == 200, r.text
+        assert r.json()["revisor_funcionario_id"] == proprio.id not in (outsider.id, inativo.id)
     asyncio.run(_with_client(pais_db, op))
 
 

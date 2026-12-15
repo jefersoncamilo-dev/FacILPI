@@ -62,14 +62,11 @@ export interface DosePrevista {
   pendente: boolean
 }
 
+// E2.1 (#381): sem prescritor no corpo. O backend grava quem prescreve, com o
+// nome e o conselho do cadastro dele.
 export interface PrescricaoNova {
   residente_id: string
   medicamento_id: string
-  prescritor_nome: string
-  prescritor_categoria: string
-  prescritor_conselho?: string
-  prescritor_numero?: string
-  prescritor_uf?: string
   dose: string
   unidade: string
   via: string

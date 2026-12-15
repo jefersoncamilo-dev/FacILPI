@@ -32,7 +32,7 @@ export const EDITAVEL: SituacaoPais[] = ['rascunho', 'em_elaboracao']
 export const TERMINAIS_PAIS: SituacaoPais[] = ['encerrado', 'substituido']
 
 export interface Necessidade { id: string; descricao: string; categoria: string | null; gravidade: string | null; evidencias: string | null; origem: string; situacao: 'ativa' | 'inativa' }
-export interface Meta { id: string; descricao: string; indicador: string | null; valor_esperado: string | null; prazo: string | null; responsavel_funcionario_id: string | null; situacao: 'ativa' | 'inativa' }
+export interface Meta { id: string; descricao: string; indicador: string | null; valor_esperado: string | null; prazo: string | null; responsavel_funcionario_id: string | null; responsavel_nome?: string | null; situacao: 'ativa' | 'inativa' }
 export interface Intervencao {
   id: string; descricao: string; necessidade_id: string | null; frequencia: string | null; horario: string | null
   perfil_responsavel: string | null; profissional_designado_id: string | null; prioridade: string | null; instrucoes: string | null; situacao: 'ativa' | 'inativa'
@@ -48,6 +48,9 @@ export interface Plano {
   situacao: SituacaoPais
   revisor_funcionario_id: string | null
   aprovador_funcionario_id: string | null
+  // E2.3 (#381): nomes vindos do backend; quem vê o plano vê quem revisou e aprovou.
+  revisor_nome?: string | null
+  aprovador_nome?: string | null
   revisado_em: string | null
   aprovado_em: string | null
   motivo_encerramento: string | null
@@ -71,8 +74,9 @@ export const paisApi = {
   criar: (dados: { residente_id: string; data_inicial: string; data_final?: string; objetivos?: string }) =>
     api.post<Plano>(BASE, dados).then(r => r.data),
   iniciarElaboracao: (id: string) => api.patch<Plano>(`${BASE}${id}`, { situacao: 'em_elaboracao' }).then(r => r.data),
-  revisar: (id: string, funcionario_id: string) => api.post<Plano>(`${BASE}${id}/revisar`, { funcionario_id }).then(r => r.data),
-  aprovar: (id: string, funcionario_id: string) => api.post<Plano>(`${BASE}${id}/aprovar`, { funcionario_id }).then(r => r.data),
+  // E2.3 (#381): revisão e aprovação gravam quem está logado; não há nome a escolher.
+  revisar: (id: string) => api.post<Plano>(`${BASE}${id}/revisar`).then(r => r.data),
+  aprovar: (id: string) => api.post<Plano>(`${BASE}${id}/aprovar`).then(r => r.data),
   ativar: (id: string) => api.post<Plano>(`${BASE}${id}/ativar`, {}).then(r => r.data),
   novaVersao: (id: string, motivo: string) => api.post<Plano>(`${BASE}${id}/nova-versao`, { motivo }).then(r => r.data),
   encerrar: (id: string, motivo: string, funcionario_id: string) =>
@@ -85,10 +89,10 @@ export const paisApi = {
 
 /** Próxima ação do ciclo para cada situação, com a permissão que o backend exige. */
 export const PROXIMA_ACAO: Partial<Record<SituacaoPais, {
-  acao: 'iniciar' | 'revisar' | 'aprovar' | 'ativar'; rotulo: string; sucesso: string; permissao: string; exigeFuncionario?: 'Revisado por' | 'Aprovado por'
+  acao: 'iniciar' | 'revisar' | 'aprovar' | 'ativar'; rotulo: string; sucesso: string; permissao: string
 }>> = {
   rascunho: { acao: 'iniciar', rotulo: 'Iniciar elaboração', sucesso: 'Elaboração iniciada.', permissao: 'planos_cuidados:atualizar' },
-  em_elaboracao: { acao: 'revisar', rotulo: 'Registrar revisão', sucesso: 'Revisão registrada.', permissao: 'planos_cuidados:revisar', exigeFuncionario: 'Revisado por' },
-  em_revisao: { acao: 'aprovar', rotulo: 'Registrar aprovação', sucesso: 'Aprovação registrada.', permissao: 'planos_cuidados:aprovar', exigeFuncionario: 'Aprovado por' },
+  em_elaboracao: { acao: 'revisar', rotulo: 'Registrar revisão', sucesso: 'Revisão registrada.', permissao: 'planos_cuidados:revisar' },
+  em_revisao: { acao: 'aprovar', rotulo: 'Registrar aprovação', sucesso: 'Aprovação registrada.', permissao: 'planos_cuidados:aprovar' },
   aprovado: { acao: 'ativar', rotulo: 'Colocar em vigência', sucesso: 'Plano em vigência.', permissao: 'planos_cuidados:aprovar' },
 }

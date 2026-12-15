@@ -157,13 +157,34 @@ async def _parents(db, context, residente_id=None, prescricao_id=None, dose_prev
         await _get(db, m.DosePrevista, dose_prevista_id, context)
 
 
+async def _prescritor_da_sessao(db, context) -> dict:
+    """E2.1 (#381): prescritor e quem prescreve, com o conselho do cadastro dele.
+
+    Nunca o nome digitado: so o Medico prescreve (matriz, E2.0) e o registro aponta
+    para ele. Conselho so entra completo (conselho, numero e UF).
+    """
+    func = (await db.execute(select(m.Funcionario).where(
+        m.Funcionario.usuario_id == context.user.id, m.Funcionario.ilpi_id == context.ilpi_id,
+        m.Funcionario.situacao == "ativo"))).scalars().first()
+    conselho = (func.conselho_profissional, func.numero_conselho, func.uf_conselho) if func else (None, None, None)
+    completo = all(conselho)
+    return {
+        "prescritor_nome": (func.nome if func and func.nome else context.user.nome),
+        "prescritor_categoria": (func.profissao if func and func.profissao else context.perfil.nome),
+        "prescritor_conselho": conselho[0] if completo else None,
+        "prescritor_numero": conselho[1] if completo else None,
+        "prescritor_uf": conselho[2].upper() if completo else None,
+    }
+
+
 async def _new_prescricao(db, payload, context, request, anterior=None, motivo=None):
     await _get(db, m.Residente, payload.residente_id, context)
     medicamento = await _get(db, m.Medicamento, payload.medicamento_id, context)
     if medicamento.situacao != "ativo":
         _fail("Medicamento inativo nao permite nova prescricao")
-    obj = m.Prescricao(**payload.model_dump(), ilpi_id=context.ilpi_id, autor_id=context.user.id,
-                       prescritor=payload.prescritor_nome, situacao="rascunho",
+    dados = {**payload.model_dump(), **await _prescritor_da_sessao(db, context)}
+    obj = m.Prescricao(**dados, ilpi_id=context.ilpi_id, autor_id=context.user.id,
+                       prescritor=dados["prescritor_nome"], situacao="rascunho",
                        anterior_id=anterior, motivo_versao=motivo,
                        medicamento_snapshot={key: getattr(medicamento, key) for key in (
                            "id", "nome", "principio_ativo", "apresentacao", "concentracao", "unidade", "fabricante")})

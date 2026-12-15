@@ -35,7 +35,7 @@ import { hojeLocal } from '../lib/tempo'
 import { AvisoHorariosPassados } from '../components/plantao/AvisoHorariosPassados'
 
 /**
- * M9: prescrições do residente por situação, rascunho com prescritor externo,
+ * M9: prescrições do residente por situação, rascunho (prescritor = quem prescreve, E2.1),
  * ativação com horários fixos, suspender/encerrar/substituir com motivo e a
  * grade de doses do dia (só leitura; a administração segue no Meu Plantão).
  * Ações só aparecem com a permissão correspondente; o backend é a autoridade.
@@ -67,11 +67,6 @@ const ROTULO_DOSE: Record<string, string> = {
 
 const VAZIA: Omit<PrescricaoNova, 'residente_id' | 'inicio'> = {
   medicamento_id: '',
-  prescritor_nome: '',
-  prescritor_categoria: 'Médico',
-  prescritor_conselho: 'CRM',
-  prescritor_numero: '',
-  prescritor_uf: '',
   dose: '',
   unidade: '',
   via: 'oral',
@@ -322,7 +317,9 @@ function NovaPrescricao({ residenteId, medicamentos, podeCadastrarMedicamento, a
   return (
     <form onSubmit={enviar} aria-label="Nova prescrição" className="glass-strong space-y-4 rounded-card p-4">
       <h2 className="font-display text-titulo-secao text-brand-ink">Nova prescrição (rascunho)</h2>
-      <p className="text-sm text-textMuted">Transcreva a receita do prescritor. A prescrição só gera doses depois de ativada.</p>
+      <p className="text-sm text-textMuted">
+        O prescritor é você: nome e conselho vêm do seu cadastro. A prescrição só gera doses depois de ativada.
+      </p>
       <div className="space-y-1">
         <Label htmlFor="np-medicamento">Medicamento</Label>
         <select id="np-medicamento" className="input w-full" required value={form.medicamento_id} onChange={set('medicamento_id')}>
@@ -348,11 +345,6 @@ function NovaPrescricao({ residenteId, medicamentos, podeCadastrarMedicamento, a
         </div>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        <Campo id="np-prescritor" label="Prescritor" required value={form.prescritor_nome} onChange={set('prescritor_nome')} />
-        <Campo id="np-categoria" label="Categoria do prescritor" required value={form.prescritor_categoria} onChange={set('prescritor_categoria')} />
-        <Campo id="np-conselho" label="Conselho" value={form.prescritor_conselho} onChange={set('prescritor_conselho')} />
-        <Campo id="np-numero" label="Número no conselho" value={form.prescritor_numero} onChange={set('prescritor_numero')} />
-        <Campo id="np-uf" label="UF" maxLength={2} value={form.prescritor_uf} onChange={set('prescritor_uf')} />
         <Campo id="np-dose" label="Dose" required inputMode="decimal" value={form.dose} onChange={set('dose')} />
         <Campo id="np-unidade" label="Unidade" required placeholder="cp, mL, gotas" value={form.unidade} onChange={set('unidade')} />
         <Campo id="np-via" label="Via" required value={form.via} onChange={set('via')} />
@@ -408,10 +400,7 @@ function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, podeConfirmarAle
       motivo: motivo.trim(),
       programacao,
       prescricao: limpar({
-        residente_id: p.residente_id, medicamento_id: p.medicamento_id,
-        prescritor_nome: p.prescritor_nome ?? p.prescritor, prescritor_categoria: p.prescritor_categoria ?? '',
-        prescritor_conselho: p.prescritor_conselho ?? '', prescritor_numero: p.prescritor_numero ?? '',
-        prescritor_uf: p.prescritor_uf ?? '', dose: dose.trim(), unidade: p.unidade ?? '', via: p.via ?? '',
+        residente_id: p.residente_id, medicamento_id: p.medicamento_id, dose: dose.trim(), unidade: p.unidade ?? '', via: p.via ?? '',
         frequencia: p.frequencia ?? '', inicio: hoje(), orientacoes: p.orientacoes ?? '',
       }),
     })

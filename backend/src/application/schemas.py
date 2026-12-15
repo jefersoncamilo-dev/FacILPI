@@ -748,8 +748,10 @@ class C5MedicamentoPatch(C5Input):
 class C5PrescricaoCreate(C5Input):
     residente_id: C5ShortText
     medicamento_id: C5ShortText
-    prescritor_nome: C5Text
-    prescritor_categoria: C5ShortText
+    # E2.1 (#381): o prescritor e o medico logado (cadastro dele). Estes campos sao
+    # aceitos por compatibilidade e ignorados.
+    prescritor_nome: Optional[C5Text] = None
+    prescritor_categoria: Optional[C5ShortText] = None
     prescritor_conselho: Optional[C5ShortText] = None
     prescritor_numero: Optional[C5ShortText] = None
     prescritor_uf: Optional[Annotated[str, Field(min_length=2, max_length=2)]] = None
@@ -1655,6 +1657,7 @@ class MetaResponse(BaseModel):
     valor_esperado: Optional[str] = None
     prazo: Optional[date] = None
     responsavel_funcionario_id: Optional[str] = None
+    responsavel_nome: Optional[str] = None
     situacao: str
     created_at: Optional[datetime] = None
 
@@ -1689,6 +1692,9 @@ class PlanoCuidadosResponse(BaseModel):
     autor_id: Optional[str] = None
     revisor_funcionario_id: Optional[str] = None
     aprovador_funcionario_id: Optional[str] = None
+    # E2.3 (#381): nomes resolvidos no backend.
+    revisor_nome: Optional[str] = None
+    aprovador_nome: Optional[str] = None
     revisado_em: Optional[datetime] = None
     aprovado_em: Optional[datetime] = None
     motivo_encerramento: Optional[str] = None

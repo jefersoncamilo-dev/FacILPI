@@ -178,18 +178,24 @@ describe('PAIS — ciclo no detalhe', () => {
     expect(await screen.findByText('Elaboração iniciada.')).toBeTruthy()
   })
 
-  it('revisão exige quem revisou entre os funcionários ativos', async () => {
+  it('E2.3: revisão grava quem está logado, sem lista de nomes', async () => {
     const user = userEvent.setup()
     responde([plano({ id: 'p1', situacao: 'em_elaboracao', ...COMPLETO })])
     mockPost.mockResolvedValue({ data: {} } as any)
     renderEm('/plano/p1')
     const etapa = within(await screen.findByRole('region', { name: 'Próxima etapa' }))
-    const botao = etapa.getByRole('button', { name: 'Registrar revisão' })
-    expect(botao).toHaveProperty('disabled', true)
-    await waitFor(() => expect(etapa.getAllByRole('option').map(o => o.textContent)).toEqual(['Selecione um funcionário ativo…', 'Enf. Carla Souza · Enfermeira']))
-    await user.selectOptions(etapa.getByLabelText('Revisado por'), 'f1')
-    await user.click(botao)
-    expect(mockPost).toHaveBeenCalledWith('/planos-cuidados/p1/revisar', { funcionario_id: 'f1' })
+    expect(etapa.queryByRole('combobox')).toBeNull()
+    expect(etapa.getByText('A revisão fica registrada em seu nome.')).toBeTruthy()
+    await user.click(etapa.getByRole('button', { name: 'Registrar revisão' }))
+    expect(mockPost).toHaveBeenCalledWith('/planos-cuidados/p1/revisar')
+  })
+
+  it('E2.3: revisor e aprovador aparecem pelo nome vindo do backend', async () => {
+    responde([plano({ id: 'p1', situacao: 'aprovado', ...COMPLETO, revisado_em: '2026-09-01T12:00:00Z',
+      aprovado_em: '2026-09-02T12:00:00Z', revisor_nome: 'Dra. Ana RT', aprovador_nome: 'Dra. Ana RT' })])
+    renderEm('/plano/p1')
+    expect(await screen.findByText(/Revisado em .* por Dra\. Ana RT/)).toBeTruthy()
+    expect(screen.getByText(/Aprovado em .* por Dra\. Ana RT/)).toBeTruthy()
   })
 
   it('aprovação: completude visível e botão bloqueado; erro do backend aparece com a mensagem dele', async () => {
@@ -198,7 +204,6 @@ describe('PAIS — ciclo no detalhe', () => {
     const incompleto = renderEm('/plano/p1')
     const etapa = within(await screen.findByRole('region', { name: 'Próxima etapa' }))
     expect(etapa.getByText(/Ao menos uma meta ativa — pendente/)).toBeTruthy()
-    await user.selectOptions(await etapa.findByLabelText('Aprovado por'), 'f1')
     expect(etapa.getByRole('button', { name: 'Registrar aprovação' })).toHaveProperty('disabled', true)
     // sem conteúdo editável fora de rascunho/elaboração
     expect(screen.queryByRole('button', { name: /Adicionar/ })).toBeNull()
@@ -208,7 +213,6 @@ describe('PAIS — ciclo no detalhe', () => {
     mockPost.mockRejectedValueOnce({ response: { status: 409, data: { detail: 'Somente plano em revisao pode ser aprovado' } } })
     renderEm('/plano/p1')
     const etapa2 = within(await screen.findByRole('region', { name: 'Próxima etapa' }))
-    await user.selectOptions(await etapa2.findByLabelText('Aprovado por'), 'f1')
     await user.click(etapa2.getByRole('button', { name: 'Registrar aprovação' }))
     expect(await screen.findByText('Somente plano em revisao pode ser aprovado')).toBeTruthy()
   })
