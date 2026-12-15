@@ -12,7 +12,8 @@ Permissões novas (regra do item E4.3):
   perfis padrão que abrem a ficha do residente.
 - ``representacao_legal:ler_detalhes``: processo, vara e documentos. Só
   Serviço Social, RT e Gestor.
-- ``representacao_legal:registrar``: Serviço Social e Gestor.
+- ``representacao_legal:registrar``: Serviço Social, RT e Gestor. O
+  Administrativo só lê (decisão do PO na revisão da Etapa 4).
 
 E a Assistente Social passa a cadastrar e anexar documentos
 (``documentos:criar`` e ``documentos:anexar``), para anexar o termo sem pedir
@@ -53,7 +54,7 @@ PERMISSOES = (
 GRANTS = {
     "representacao_legal:ler": EQUIPE,
     "representacao_legal:ler_detalhes": ("assistente_social", "responsavel_tecnico", "ilpi_admin"),
-    "representacao_legal:registrar": ("assistente_social", "ilpi_admin"),
+    "representacao_legal:registrar": ("assistente_social", "responsavel_tecnico", "ilpi_admin"),
 }
 # Chaves que já existem e que a Assistente Social passa a ter (E4.3).
 DOCUMENTOS_SS = ("documentos:criar", "documentos:anexar")
