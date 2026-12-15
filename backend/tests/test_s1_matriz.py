@@ -239,7 +239,8 @@ def test_01_templates_e_baseline(s1_db):
         # -> +3 (alergias:ler/registrar/inativar/042, #344)
         # -> +1 (prescricoes:confirmar_alerta/043, #345)
         # -> +2 (dimensionamento:ler/gerenciar/046, #362)
-        assert (await db.execute(select(m.Permissao.id))).scalars().all().__len__() == 132
+        # -> +3 permissoes e +17 vinculos: a 056 (#409, E4.3) cria representacao_legal:ler (10 perfis), ler_detalhes (SS, RT, ilpi_admin) e registrar (SS, ilpi_admin), e da documentos:criar/anexar ao assistente social.
+        assert (await db.execute(select(m.Permissao.id))).scalars().all().__len__() == 135
         templates = (await db.execute(select(m.Perfil).where(
             m.Perfil.ilpi_id.is_(None), m.Perfil.chave.in_(
                 ["cuidador", "enfermagem", "medico", "responsavel_tecnico", "administrativo"])))).scalars().all()
@@ -351,7 +352,9 @@ def test_04_escalation_bloqueada(s1_db):
                      # 042 (#344): o cuidador le alergias.
                      "alergias:ler",
                      # 047 (#367, R3): grau de dependencia e registro de sinais vitais.
-                     "grau_dependencia:ler", "sinais_vitais:criar"})
+                     "grau_dependencia:ler", "sinais_vitais:criar",
+                     # 056 (#409, E4.3): quem responde pelo residente.
+                     "representacao_legal:ler"})
         await db.commit()
         hc = _headers(chefe, ilpi_id=ilpi.id)
         r = await client.post("/api/matriz/atribuicoes",
