@@ -88,7 +88,8 @@ describe('#11 — corrigir doses (D2 = sim)', () => {
     await user.click(await screen.findByRole('button', { name: 'Mais ações' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Corrigir doses' }))
     await dialogo().findByText(/Losartana 50 mg/)
-    expect(dialogo().getAllByText(/Previsto \d{2}:\d{2}/).length).toBe(2)
+    // #419: entre 00:00 e 00:40 a dose de 40 min atrás é de ontem e vem com o dia ("Previsto 14/12 23:31").
+    expect(dialogo().getAllByText(/Previsto (\d{2}\/\d{2} )?\d{2}:\d{2}/).length).toBe(2)
     expect(dialogo().getByText(/Qtd 1 cp/)).toBeTruthy()
     expect(dialogo().getByText('Anulado: Dose não foi dada')).toBeTruthy()
   })
