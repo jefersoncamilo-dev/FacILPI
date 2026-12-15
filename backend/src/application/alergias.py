@@ -46,10 +46,20 @@ def _missing():
     raise HTTPException(status_code=404, detail={"code": RESOURCE_NOT_FOUND, "message": "Recurso nao encontrado"})
 
 
-def _dados(obj: m.AlergiaResidente) -> dict:
+def _dados(obj: m.AlergiaResidente, autor_nome: str | None = None) -> dict:
     data = {column.key: getattr(obj, column.key) for column in obj.__table__.columns}
     data["ativa"] = obj.inativada_em is None
+    if autor_nome is not None:  # so na resposta; a auditoria segue igual
+        data["autor_nome"] = autor_nome
     return data
+
+
+async def _nomes(db: AsyncSession, objs) -> dict[str, str]:
+    """E1.7 (#374): nome de quem registrou cada alergia (uma consulta)."""
+    ids = {o.autor_id for o in objs if o.autor_id}
+    if not ids:
+        return {}
+    return dict((await db.execute(select(m.User.id, m.User.nome).where(m.User.id.in_(ids)))).all())
 
 
 async def _residente(db: AsyncSession, residente_id: str, context: SecurityContext, travar: bool = False) -> m.Residente:
@@ -87,7 +97,9 @@ async def listar_alergias(
     if not incluir_inativas:
         query = query.where(m.AlergiaResidente.inativada_em.is_(None))
     query = query.order_by(m.AlergiaResidente.created_at.desc(), m.AlergiaResidente.id).offset(skip).limit(limit)
-    return [_dados(obj) for obj in (await db.scalars(query)).all()]
+    objs = (await db.scalars(query)).all()
+    nomes = await _nomes(db, objs)
+    return [_dados(obj, nomes.get(obj.autor_id)) for obj in objs]
 
 
 @router.post("/", response_model=s.AlergiaResponse, status_code=201)
@@ -118,7 +130,7 @@ async def registrar_alergia(
         add_audit(db, acao="alergias.registrar", entidade=obj.__tablename__, registro_id=obj.id,
                   usuario_id=context.user.id, ilpi_id=context.ilpi_id,
                   valores_posteriores=_dados(obj), request=request)
-        result = _dados(obj)
+        result = _dados(obj, (await _nomes(db, [obj])).get(obj.autor_id))
         await db.commit()
     except IntegrityError:
         # Unico parcial de 'nenhuma_conhecida' ativo: corrida entre dois registros.
@@ -151,7 +163,7 @@ async def inativar_alergia(
         add_audit(db, acao="alergias.inativar", entidade=obj.__tablename__, registro_id=obj.id,
                   usuario_id=context.user.id, ilpi_id=context.ilpi_id,
                   valores_anteriores=antes, valores_posteriores=_dados(obj), request=request)
-        result = _dados(obj)
+        result = _dados(obj, (await _nomes(db, [obj])).get(obj.autor_id))
         await db.commit()
     except Exception:
         await db.rollback()

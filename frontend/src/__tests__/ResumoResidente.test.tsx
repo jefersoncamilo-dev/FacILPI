@@ -111,6 +111,19 @@ describe('M4 — Resumo do residente', () => {
     }
   })
 
+  it('E1.7: com alergia grave ativa, o card de alertas nunca diz "Nenhum alerta"', async () => {
+    const alergia = { id: 'al1', residente_id: 'r1', tipo: 'medicamento', substancia: 'Dipirona', gravidade: 'grave', reacao: null,
+      autor_id: 'u1', autor_nome: 'Enf. Ana', created_at: '2026-10-01T12:00:00Z', inativada_em: null, inativada_por: null, motivo_inativacao: null, ativa: true }
+    renderTela([...TODAS, 'alergias:ler'], {
+      '/alergias/': [alergia],
+      '/central-alertas/': { gerado_em: '2026-10-24T00:00:00Z', contagem: { total: 0 }, alertas: [] },
+    })
+    const alertas = await screen.findByRole('region', { name: 'Alertas do residente' })
+    expect(await within(alertas).findByText('Dipirona')).toBeTruthy()
+    expect(within(alertas).getByText('Alergia grave')).toBeTruthy()
+    expect(within(alertas).queryByText('Nenhum alerta para este residente.')).toBeNull()
+  })
+
   it('estados vazios e falha isolada por card', async () => {
     renderTela(TODAS, { '/prescricoes/': new Error('500'), '/intercorrencias/': [], '/planos-cuidados/': [] })
     expect(await screen.findByText('Não foi possível carregar.')).toBeTruthy()

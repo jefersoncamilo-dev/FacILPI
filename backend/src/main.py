@@ -1374,6 +1374,20 @@ async def confirm_grau(
             # #339 (D5): avaliacao estornada nao origina grau novo.
             raise HTTPException(status_code=422, detail={"code": REGISTRO_JA_ESTORNADO, "message": "Avaliação estornada não pode originar grau"})
         sugestao = avaliacao.classificacao
+        # E1.8 (#374, P8): so a Katz origina grau; divergencia da sugestao pede ciencia.
+        origina, grau_sugerido, dependentes = escalas.grau_da_avaliacao(avaliacao)
+        if not origina:
+            raise HTTPException(status_code=422, detail={
+                "code": "GRAU_SO_KATZ",
+                "message": "O grau de dependência é confirmado a partir da Katz (AVD). Esta avaliação não origina grau."})
+        if grau_sugerido and data["classificacao"] != grau_sugerido and not data["ciente_divergencia"]:
+            atividades = "atividade" if dependentes == 1 else "atividades"
+            raise HTTPException(status_code=409, detail={
+                "code": "GRAU_DIVERGENTE", "grau_sugerido": grau_sugerido,
+                "message": (f"A Katz sugere {grau_sugerido} ({dependentes} {atividades} com dependência). "
+                            f"Confirme {data['classificacao']} só se tiver certeza e explique na justificativa.")})
+    else:
+        grau_sugerido = None
     obj = m.GrauDependencia(
         ilpi_id=context.ilpi_id,
         residente_id=data["residente_id"],
@@ -1418,6 +1432,8 @@ async def confirm_grau(
                 "classificacao": obj.classificacao,
                 "origem": obj.origem,
                 "avaliacao_id": obj.avaliacao_id,
+                "grau_sugerido": grau_sugerido,
+                "divergente": bool(grau_sugerido and grau_sugerido != obj.classificacao),
             },
             request=request,
         )

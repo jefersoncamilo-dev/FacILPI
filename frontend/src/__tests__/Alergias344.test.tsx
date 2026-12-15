@@ -61,6 +61,11 @@ describe('#344 seção de alergias do prontuário', () => {
     expect(screen.getByText('dipirona (texto antigo)')).toBeTruthy()
   })
 
+  it('E1.7: a alergia mostra quem registrou e quando', () => {
+    renderSecao({ todas: [alergia({ autor_nome: 'Enf. Ana Lima' })] })
+    expect(screen.getByText(/^Registrado por Enf\. Ana Lima em \d{2}\/12\/2026/)).toBeTruthy()
+  })
+
   it('registra alergia sem enviar tenant nem autor', async () => {
     mockPost.mockResolvedValue({ data: alergia({}) } as any)
     const { aoMudar } = renderSecao()

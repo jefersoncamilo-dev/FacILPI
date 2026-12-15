@@ -349,7 +349,7 @@ export function ResidenteProntuario() {
             {!id ? null : aba === 'hoje' ? (
               <PainelHoje residenteId={id} pode={pode} versao={versaoDados} />
             ) : aba === 'resumo' ? (
-              <ResumoResidente residenteId={id} />
+              <ResumoResidente residenteId={id} alergias={alergias.ativas} />
             ) : aba === 'medicacao' ? (
               <>
                 <AtalhoFicha to={`/residentes/${id}/medicacao`} icone={Pill} titulo="Prescrições e doses" texto="Abrir a medicação deste residente." />

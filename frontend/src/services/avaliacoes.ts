@@ -37,6 +37,11 @@ export interface Avaliacao {
   instrumento_versao?: string | null
   /** Ausente em respostas antigas: vale como "informado". */
   escore_origem?: EscoreOrigem
+  /** E1.8 (#374, P8): só a Katz origina grau de dependência. */
+  origina_grau?: boolean
+  /** E1.8: grau sugerido pela Katz calculada (AVDs com dependência); null se não há cálculo. */
+  grau_sugerido?: 'Grau I' | 'Grau II' | 'Grau III' | null
+  avd_dependentes?: number | null
 }
 
 export type EscoreOrigem = 'calculado' | 'informado'
@@ -151,7 +156,7 @@ export function montarDadosAvaliacao(
 
 export const grausApi = {
   listar: (residente_id: string) => api.get<GrauDependencia[]>('/graus-dependencia/', { params: { residente_id } }).then(r => r.data),
-  confirmarPorAvaliacao: (dados: { residente_id: string; avaliacao_id: string; classificacao: Grau; justificativa: string; validade?: string }) =>
+  confirmarPorAvaliacao: (dados: { residente_id: string; avaliacao_id: string; classificacao: Grau; justificativa: string; validade?: string; ciente_divergencia?: boolean }) =>
     api.post<GrauDependencia>('/graus-dependencia/', { ...dados, origem: 'avaliacao' }).then(r => r.data),
 }
 

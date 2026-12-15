@@ -10,6 +10,8 @@ import { contem } from '../../lib/texto'
 import { SeloGrau } from '../residente/SeloGrau'
 import { useGrausAtivos } from '../../hooks/useGrausAtivos'
 import { compararPorGrau } from '../../lib/grau'
+import { useAlergiasResidente } from '../../hooks/useAlergias'
+import { FaixaSeguranca } from '../residente/FaixaSeguranca'
 
 const BOTTOM_SHEET =
   'max-sm:bottom-0 max-sm:left-0 max-sm:top-auto max-sm:max-h-[92vh] max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]'
@@ -62,6 +64,8 @@ function ConteudoEmergencia({ onFechar }: { onFechar: () => void }) {
   const [busca, setBusca] = useState('')
   // UX-GRAU: na emergência, quem mais depende de cuidado aparece primeiro.
   const { grauDe } = useGrausAtivos()
+  // E1.7 (#374): alergia grave do residente escolhido, da fonte oficial.
+  const alergias = useAlergiasResidente(escolhido ?? undefined)
 
   useEffect(() => {
     getResidentesResumo().then(setResidentes).catch(() => setErro(true))
@@ -90,6 +94,8 @@ function ConteudoEmergencia({ onFechar }: { onFechar: () => void }) {
             </button>
           </div>
         </div>
+        <FaixaSeguranca alergias={alergias.podeLer ? alergias.ativas ?? [] : undefined}
+          carregando={alergias.carregando} erro={alergias.erro} />
         <Link
           to={`/residentes/${escolhido}`}
           onClick={onFechar}

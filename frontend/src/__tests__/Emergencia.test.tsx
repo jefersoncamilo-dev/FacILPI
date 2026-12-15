@@ -109,6 +109,36 @@ describe('Emergência — entrada global', () => {
   })
 })
 
+describe('Emergência — faixa de segurança (E1.7, #374)', () => {
+  it('mostra a alergia grave do residente escolhido, da fonte oficial', async () => {
+    const user = userEvent.setup()
+    mockGet.mockImplementation(async (url: string, cfg?: any) =>
+      url === '/central-alertas/'
+        ? ({ data: { gerado_em: '2026-10-01T12:00:00Z', alertas: [], contagem: CONTAGEM_VAZIA } } as any)
+        : url === '/residentes/' ? ({ data: RESIDENTES } as any)
+        : url === '/alergias/' && cfg?.params?.residente_id === 'r1'
+          ? ({ data: [{ id: 'al1', residente_id: 'r1', tipo: 'medicamento', substancia: 'Dipirona', gravidade: 'grave', ativa: true },
+            { id: 'al2', residente_id: 'r1', tipo: 'alimento', substancia: 'Camarão', gravidade: 'leve', ativa: true }] } as any)
+          : ({ data: [] } as any))
+    renderEm('/residentes/r1', ['residentes:ler', 'alergias:ler'])
+    await screen.findByText('tela prontuário')
+    const dialogo = await abrirEmergencia(user)
+    const faixa = within(await dialogo.findByRole('region', { name: 'Segurança do residente' }))
+    expect(await faixa.findByText('Alergia grave: Dipirona')).toBeTruthy()
+    expect(faixa.getByText('Outras alergias: Camarão')).toBeTruthy()
+  })
+
+  it('sem alergias:ler a faixa não afirma nada sobre alergia', async () => {
+    const user = userEvent.setup()
+    renderEm('/residentes/r1', ['residentes:ler'])
+    await screen.findByText('tela prontuário')
+    const dialogo = await abrirEmergencia(user)
+    expect(await dialogo.findByText('Maria Souza')).toBeTruthy()
+    expect(dialogo.queryByText(/alergia/i)).toBeNull()
+    expect(mockGet.mock.calls.some(c => c[0] === '/alergias/')).toBe(false)
+  })
+})
+
 describe('Avatar do residente', () => {
   it('iniciais: primeiro e último nome; ignora conectivos', () => {
     expect(iniciais('Maria da Silva Souza')).toBe('MS')

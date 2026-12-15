@@ -192,6 +192,36 @@ def calcular(inst: dict[str, Any], respostas: dict[str, Any]) -> tuple[float, st
     return float(total), faixa["classificacao"]
 
 
+# E1.8 (#374, P8): grau de dependencia SUGERIDO pela Katz calculada (versao 1:
+# 6 AVDs, um ponto por atividade sem ajuda). Faixas da RDC 502/2021 lidas pelo
+# QA: Grau I sem dependencia; Grau II ate 3 AVDs dependentes; Grau III a partir
+# de 4. E so sugestao (aviso na confirmacao); o grau continua confirmado por
+# uma pessoa (D6). Conferencia do Responsavel Tecnico pendente, como as faixas.
+KATZ_AVDS = 6
+KATZ_GRAU_II_ATE = 3
+
+
+def grau_sugerido_katz(pontuacao: float | None) -> tuple[str | None, int | None]:
+    """(grau, AVDs com dependencia) a partir da pontuacao da Katz v1; (None, None) se nao der para calcular."""
+    if pontuacao is None or pontuacao != int(pontuacao) or not 0 <= pontuacao <= KATZ_AVDS:
+        return None, None
+    dependentes = KATZ_AVDS - int(pontuacao)
+    if dependentes == 0:
+        return "Grau I", 0
+    return ("Grau II" if dependentes <= KATZ_GRAU_II_ATE else "Grau III"), dependentes
+
+
+def grau_da_avaliacao(avaliacao) -> tuple[bool, str | None, int | None]:
+    """(origina_grau, grau_sugerido, dependentes). So a Katz origina grau (P8); so a calculada sugere."""
+    if codigo_da_avaliacao(avaliacao) != "katz":
+        return False, None, None
+    calculada = (getattr(avaliacao, "escore_origem", None) == "calculado"
+                 and getattr(avaliacao, "instrumento_codigo", None) == "katz"
+                 and getattr(avaliacao, "instrumento_versao", None) == "1")
+    grau, dependentes = grau_sugerido_katz(avaliacao.pontuacao) if calculada else (None, None)
+    return True, grau, dependentes
+
+
 def normalizar(texto: str) -> str:
     sem_acento = unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode("ascii")
     return re.sub(r"[^a-z0-9]+", " ", sem_acento.lower()).strip()

@@ -23,6 +23,12 @@ const FORM_VAZIO = { tipo: 'medicamento' as Exclude<TipoAlergia, 'nenhuma_conhec
  * registro explícito; sem registro ativo, a tela diz "não informado".
  * O texto antigo do cadastro aparece separado, como anotação não estruturada.
  */
+/** E1.7 (#374): quem registrou e quando. */
+function autoria(a: Alergia): string {
+  const quando = a.created_at ? formatDateTime(a.created_at) : 'data não informada'
+  return a.autor_nome ? `Registrado por ${a.autor_nome} em ${quando}` : `Registrado em ${quando}`
+}
+
 export function AlergiasResidente({
   residenteId,
   todas,
@@ -136,7 +142,7 @@ export function AlergiasResidente({
                 <span className="font-medium">Nega alergias conhecidas</span>
                 {botaoInativar(nega)}
               </div>
-              <p className="text-xs text-muted-foreground">Registrado em {formatDateTime(nega.created_at)}</p>
+              <p className="text-xs text-muted-foreground">{autoria(nega)}</p>
               {formInativacao(nega)}
             </li>
           )}
@@ -156,6 +162,7 @@ export function AlergiasResidente({
                 {TIPOS_ALERGIA.find(t => t.value === a.tipo)?.label}
                 {a.reacao ? ` · Reação: ${a.reacao}` : ''}
               </p>
+              <p className="text-xs">{autoria(a)}</p>
               {formInativacao(a)}
             </li>
           ))}
