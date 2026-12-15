@@ -1362,7 +1362,9 @@ def test_48_catalogo_sem_novas_permissoes(sinais_db):
         # +1 da 043 (#345): prescricoes:confirmar_alerta.
         # +2 da 046 (#362): dimensionamento:ler/gerenciar.
         # Sinais vitais seguem sem atualizar/inativar (conferido abaixo).
-        assert total == 132
+        # +3 permissoes e +17 vinculos: a 056 (#409, E4.3) cria representacao_legal:ler (10 perfis), ler_detalhes (SS, RT, ilpi_admin) e registrar (SS, ilpi_admin), e da documentos:criar/anexar ao assistente social.
+        # +2 permissoes e +10 vinculos: a 057 (#411, E4.4) cria anamnese_social:ler (8 perfis da equipe tecnica e ilpi_admin) e registrar (SS, ilpi_admin).
+        assert total == 137
         novas = (
             await db.execute(
                 select(m.Permissao).where(
