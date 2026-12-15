@@ -31,4 +31,7 @@ export const anamneseApi = {
     api.get<VersaoAnamnese[]>(`/residentes/${residenteId}/anamnese-social`).then(r => r.data),
   registrar: (residenteId: string, dados: Partial<ConteudoAnamnese>) =>
     api.post<VersaoAnamnese>(`/residentes/${residenteId}/anamnese-social`, dados).then(r => r.data),
+  /** E4.6: identificação do residente para o cabeçalho da ficha impressa. */
+  residente: (residenteId: string) =>
+    api.get<{ id: string; nome: string; data_nascimento?: string | null }>(`/residentes/${residenteId}`).then(r => r.data),
 }
