@@ -178,8 +178,9 @@ async def _pendencias(db, obj, context, lock=False):
                            "situacao": doc.situacao, "validade": doc.validade,
                            "cumprido": cumprido, "origem": "documentos.obrigatorio"})
         if doc.obrigatorio and not cumprido:
+            # E3.7 (D6/D7): a pendência diz qual documento falta.
             pendencias.append({"codigo": "documentacao_pendente", "origem": "documentos.obrigatorio",
-                               "referencia_id": doc.id, "motivo": "documento_nao_validado"})
+                               "referencia_id": doc.id, "motivo": "documento_nao_validado", "tipo": doc.tipo})
     query = select(m.Avaliacao).where(
         m.Avaliacao.residente_id == obj.residente_id, m.Avaliacao.ilpi_id == context.ilpi_id,
         # #339: avaliacao estornada nao cumpre requisito de admissao.

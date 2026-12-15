@@ -1,6 +1,6 @@
 import { deCampoDataHora, paraCampoDataHora } from '../../lib/tempo'
 import { useState } from 'react'
-import { Ban, CircleCheck, CircleX, Clock, MessageSquarePlus, Utensils } from 'lucide-react'
+import { Ban, CircleCheck, CircleX, Clock, MessageSquarePlus } from 'lucide-react'
 import { formatDateTime, mensagemDeErro } from '../../services/api'
 import { Dialog, DialogContent } from '../ui/dialog'
 import { cn } from '../../lib/utils'
@@ -9,6 +9,7 @@ import {
   divergenciasPendentes,
   type Divergencia,
   PERCENTUAIS_CONSUMO,
+  pareceRefeicao,
   ROTULO_RESULTADO_CUIDADO,
   registrarCuidado,
   type PercentualConsumido,
@@ -38,7 +39,6 @@ export function validarOutroHorario(valor: string, agora = Date.now()): { iso: s
 }
 
 // G4: a refeição é um cuidado do PAIS; pela descrição, o bloco já vem aberto.
-const PARECE_REFEICAO = /refei|alimenta|almo[cç]|jantar|caf[eé] da manh|lanche|ceia|dieta/i
 
 // Atalhos de texto para o motivo; o campo continua livre e editável.
 const SUGESTOES: Record<Exclude<ResultadoCuidado, 'executada'>, string[]> = {
@@ -104,7 +104,8 @@ function Formulario({
   const [observacao, setObservacao] = useState('')
   const [comObservacao, setComObservacao] = useState(false)
   const [outroHorario, setOutroHorario] = useState<string | null>(null)
-  const [comPercentual, setComPercentual] = useState(() => PARECE_REFEICAO.test(rotuloDoItem(item)))
+  // E3.7 (D53): "quanto comeu" só em refeição; no banho ou na caminhada não aparece.
+  const comPercentual = pareceRefeicao(rotuloDoItem(item))
   const [percentual, setPercentual] = useState<PercentualConsumido | null>(null)
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
@@ -231,15 +232,7 @@ function Formulario({
             ))}
           </div>
         </div>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setComPercentual(true)}
-          className="inline-flex min-h-[44px] items-center gap-2 text-sm font-medium text-primary hover:underline"
-        >
-          <Utensils className="size-4" aria-hidden="true" /> Informar quanto comeu
-        </button>
-      )}
+      ) : null}
 
       <div className="grid gap-2" role="group" aria-label="Resultado">
         {OPCOES.map(({ valor, Icone, classe }) => (

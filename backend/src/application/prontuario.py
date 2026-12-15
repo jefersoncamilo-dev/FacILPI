@@ -33,6 +33,47 @@ from .security import (
 )
 from .audit import add_audit
 from .vinculo_medico import exigir_vinculo_medico
+from .tempo import fuso_da_ilpi
+
+# E3.7 (D56, D53): a linha do tempo diz o que foi feito, o resultado e para qual
+# horário (quem fez vem em `autor_nome`). Sem código e com acento.
+RESULTADO_CUIDADO = {"executada": "feito", "recusada": "recusado", "omitida": "não realizado"}
+RESULTADO_DOSE = {"administrada": "administrada", "recusada": "recusada", "omitida": "não administrada"}
+ROTULO_SITUACAO = {"em_elaboracao": "em elaboração", "em_revisao": "em revisão", "substituido": "substituído",
+                   "substituida": "substituída", "nao_realizada": "não realizada"}
+
+
+def _rotulo(valor) -> str:
+    return ROTULO_SITUACAO.get(valor, str(valor or "").replace("_", " "))
+
+
+def _hora(instante, fuso) -> str | None:
+    return _utc(instante).astimezone(fuso).strftime("%H:%M") if instante else None
+
+
+def resumo_execucao(descricao, r, previsto, fuso) -> str:
+    """'Almoço: feito, 50%, previsto às 12:00' / 'Banho: recusado, motivo: febre, previsto às 08:00'."""
+    partes = [f"{descricao or 'Cuidado'}: {RESULTADO_CUIDADO.get(r.resultado, r.resultado)}"]
+    if r.percentual_consumido is not None:
+        partes.append(f"{r.percentual_consumido}%")
+    if r.justificativa:
+        partes.append(f"motivo: {r.justificativa}")
+    if previsto is not None:
+        partes.append(f"previsto às {_hora(previsto, fuso)}")
+    return ", ".join(partes)
+
+
+def resumo_administracao(prescricao, r, previsto, fuso) -> str:
+    """'Paracetamol 500 mg (1 cp): administrada, dose das 08:00'."""
+    snap = (getattr(prescricao, "medicamento_snapshot", None) or {}) if prescricao is not None else {}
+    nome = " ".join(x for x in (snap.get("nome"), snap.get("concentracao")) if x) or "Medicamento"
+    dose = " ".join(str(x) for x in (getattr(prescricao, "dose", None), getattr(prescricao, "unidade", None)) if x)
+    partes = [f"{nome}{f' ({dose})' if dose else ''}: {RESULTADO_DOSE.get(r.resultado, r.resultado)}"]
+    if r.justificativa:
+        partes.append(f"motivo: {r.justificativa}")
+    if previsto is not None:
+        partes.append(f"dose das {_hora(previsto, fuso)}")
+    return ", ".join(partes)
 
 prontuario_router = APIRouter(prefix="/residentes", tags=["prontuario"], dependencies=[Depends(require_ilpi_context)])
 
@@ -349,7 +390,7 @@ async def get_prontuario(
                 residente_id=residente_id,
                 autor_id=r.autor_id,
                 autor_texto=r.profissional,
-                resumo=f"Avaliacao {r.tipo}" + (f" - {r.classificacao}" if r.classificacao else ""),
+                resumo=f"Avaliação {r.tipo}" + (f": {r.classificacao}" if r.classificacao else ""),
                 situacao=r.classificacao or r.tipo,
                 **_marcas_estorno(r, substituido_por_map),
             ))
@@ -375,7 +416,7 @@ async def get_prontuario(
                 registro_id=r.id,
                 residente_id=residente_id,
                 autor_id=r.confirmado_por,
-                resumo=f"Grau {r.classificacao} ({r.situacao})",
+                resumo=f"Grau de dependência: {r.classificacao} ({_rotulo(r.situacao)})",
                 situacao=r.situacao,
                 link=None,
                 estornado=r.situacao == "revogado",
@@ -448,7 +489,7 @@ async def get_prontuario(
                 residente_id=residente_id,
                 autor_id=r.autor_id,
                 autor_texto=r.responsavel,
-                resumo=f"Intercorrencia {r.tipo} ({r.situacao})",
+                resumo=f"Intercorrência: {r.tipo} ({_rotulo(r.situacao)})",
                 situacao=r.situacao,
                 **_marcas_estorno(r, substituido_por_map),
             ))
@@ -486,7 +527,7 @@ async def get_prontuario(
                     registro_id=r.id,
                     residente_id=residente_id,
                     autor_id=r.autor_id,
-                    resumo=f"Prescrição {situ} - {med_nomes.get(r.medicamento_id) or (r.medicamento_snapshot or {}).get('nome') or 'medicamento'}",
+                    resumo=f"Prescrição {_rotulo(situ)}: {med_nomes.get(r.medicamento_id) or (r.medicamento_snapshot or {}).get('nome') or 'medicamento'}",
                     situacao=situ,
                     substituido=situ == "substituida",
                 ))
@@ -513,7 +554,13 @@ async def get_prontuario(
                 )
             )).all()
             substituido_por_map = {s.substitui_id: s.id for s in succ}
+        fuso = await fuso_da_ilpi(db, tenant)
+        doses = {d.id: d for d in (await db.scalars(select(m.DosePrevista).where(
+            m.DosePrevista.ilpi_id == tenant, m.DosePrevista.id.in_({r.dose_prevista_id for r in rows})))).all()} if rows else {}
+        prescricoes = {p.id: p for p in (await db.scalars(select(m.Prescricao).where(
+            m.Prescricao.ilpi_id == tenant, m.Prescricao.id.in_({r.prescricao_id for r in rows})))).all()} if rows else {}
         for r in rows:
+            dose = doses.get(r.dose_prevista_id)
             events.append(_event(
                 ocorrido_em=_utc(r.ocorrido_em),
                 registrado_em=_utc(r.registrado_em),
@@ -523,7 +570,7 @@ async def get_prontuario(
                 registro_id=r.id,
                 residente_id=residente_id,
                 autor_id=r.executor_id,
-                resumo=f"Administracao {r.resultado}",
+                resumo=resumo_administracao(prescricoes.get(r.prescricao_id), r, dose.previsto_em if dose else None, fuso),
                 situacao=r.resultado,
                 estornado=r.estornado_em is not None,
                 motivo_estorno=r.motivo_estorno,
@@ -572,7 +619,7 @@ async def get_prontuario(
                 registro_id=r.id,
                 residente_id=residente_id,
                 autor_id=r.autor_id,
-                resumo=f"PAIS {r.situacao} v{r.versao}",
+                resumo=f"PAIS versão {r.versao}: {_rotulo(r.situacao)}",
                 situacao=r.situacao,
                 link=f"/plano/{r.id}",
                 substituido=r.situacao == "substituido",
@@ -601,7 +648,14 @@ async def get_prontuario(
                 )
             )).all()
             substituido_por_map = {s.substitui_id: s.id for s in succ}
+        fuso = await fuso_da_ilpi(db, tenant)
+        ocorrencias = {o.id: o for o in (await db.scalars(select(m.OcorrenciaCuidado).where(
+            m.OcorrenciaCuidado.ilpi_id == tenant, m.OcorrenciaCuidado.id.in_({r.ocorrencia_id for r in rows})))).all()} if rows else {}
+        intervencoes = dict((await db.execute(select(m.PaisIntervencao.id, m.PaisIntervencao.descricao).where(
+            m.PaisIntervencao.ilpi_id == tenant,
+            m.PaisIntervencao.id.in_({o.intervencao_id for o in ocorrencias.values()})))).all()) if ocorrencias else {}
         for r in rows:
+            oc = ocorrencias.get(r.ocorrencia_id)
             events.append(_event(
                 ocorrido_em=_utc(r.ocorrido_em),
                 registrado_em=_utc(r.registrado_em),
@@ -611,7 +665,8 @@ async def get_prontuario(
                 registro_id=r.id,
                 residente_id=residente_id,
                 autor_id=r.executor_id,
-                resumo=f"Execucao {r.resultado}",
+                resumo=resumo_execucao(intervencoes.get(oc.intervencao_id) if oc else None, r,
+                                       oc.previsto_em if oc else None, fuso),
                 situacao=r.resultado,
                 estornado=r.estornado_em is not None,
                 motivo_estorno=r.motivo_estorno,
@@ -642,7 +697,7 @@ async def get_prontuario(
                 registro_id=r.id,
                 residente_id=residente_id,
                 autor_id=r.usuario_id,
-                resumo=f"Ocupacao {r.tipo_movimentacao}",
+                resumo=f"Leito: {_rotulo(r.tipo_movimentacao)}",
                 situacao=r.tipo_movimentacao,
             ))
 
@@ -674,7 +729,7 @@ async def get_prontuario(
                 registro_id=r.id,
                 residente_id=residente_id,
                 autor_id=r.usuario_id,
-                resumo=f"Ausencia {r.tipo}",
+                resumo=f"Ausência: {_rotulo(r.tipo)}",
                 situacao=r.tipo,
             ))
 
@@ -699,7 +754,7 @@ async def get_prontuario(
                 registro_id=r.id,
                 residente_id=residente_id,
                 autor_id=r.registrado_por,
-                resumo=f"Saida do residente: {r.tipo}",
+                resumo=f"Saída do residente: {_rotulo(r.tipo)}",
                 situacao=r.tipo,
                 estornado=r.estornado_em is not None,
                 motivo_estorno=r.motivo_estorno,

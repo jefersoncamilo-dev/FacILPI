@@ -78,6 +78,12 @@ export interface ExecucaoCuidadoPayload {
 export type PercentualConsumido = 0 | 25 | 50 | 75 | 100
 export const PERCENTUAIS_CONSUMO: PercentualConsumido[] = [0, 25, 50, 75, 100]
 
+/** E3.7 (D53): "quanto comeu" só em cuidado de refeição (pelo nome da intervenção). */
+const PARECE_REFEICAO = /refei|alimenta|almo[cç]|jantar|caf[eé] da manh|lanche|ceia|dieta/i
+export function pareceRefeicao(texto: string | null | undefined): boolean {
+  return PARECE_REFEICAO.test(texto || '')
+}
+
 export async function registrarExecucaoCuidado(payload: ExecucaoCuidadoPayload) {
   const { data } = await api.post('/execucoes-cuidado/', payload)
   return data
@@ -138,6 +144,7 @@ export interface ExecucaoRegistrada {
   substitui_id?: string | null
   descricao?: string | null
   executor_nome?: string | null
+  percentual_consumido?: PercentualConsumido | null
 }
 
 export async function listarRegistrosRecentes(aPartirDe: string): Promise<ExecucaoRegistrada[]> {
@@ -164,6 +171,9 @@ export async function corrigirRegistro(registro: ExecucaoRegistrada, correcao: C
             // Corrige o resultado, não o horário: o fato continua no mesmo instante.
             ocorrido_em: registro.ocorrido_em,
             ...(correcao.novo.resultado !== 'executada' && justificativa ? { justificativa } : {}),
+            // E3.7 (D53): a correção também corrige quanto comeu.
+            ...(correcao.novo.resultado === 'executada' && correcao.novo.percentual_consumido != null
+              ? { percentual_consumido: correcao.novo.percentual_consumido } : {}),
             ...(observacao ? { observacao } : {}),
           },
         }

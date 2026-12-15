@@ -277,6 +277,8 @@ def test_admissao_bloqueada_antes_e_avanca_apos_validacao(h03_db):
         assert r.status_code == 200, r.text
         pendentes = [p for p in r.json()["pendencias"] if p["codigo"] == "documentacao_pendente"]
         assert pendentes, "documento obrigatorio nao validado deveria bloquear"
+        # E3.7: a pendência nomeia o documento.
+        assert pendentes[0]["tipo"] == doc["tipo"]
         r = await client.post(f"/api/documentos/{doc['id']}/validar", headers=h, json={})
         assert r.status_code == 200, r.text
         r = await client.get(f"{ADMISSOES_URL}{admissao['id']}/pendencias", headers=h)

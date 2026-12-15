@@ -118,6 +118,26 @@ describe('UX-01F — corrigir registros (decisão A)', () => {
     expect(await screen.findByText('Registro corrigido.')).toBeTruthy()
   })
 
+  it('E3.7 (D53): almoço mostra quanto comeu e a correção corrige o consumo', async () => {
+    const user = userEvent.setup()
+    responde([{ ...REALIZADO, id: 'e5', ocorrencia_id: 'o5', descricao: 'Almoço', percentual_consumido: 50 }])
+    renderCom(ENFERMAGEM)
+    await user.click(await screen.findByRole('button', { name: 'Mais ações' }))
+    await user.click(await screen.findByRole('menuitem', { name: 'Corrigir registros' }))
+    expect(await dialogo().findByText(/Realizado, comeu 50%/)).toBeTruthy()
+    await user.click(dialogo().getByRole('button', { name: /^Corrigir — Maria Souza, Almoço/ }))
+    await user.click(dialogo().getByRole('button', { name: 'Realizado' }))
+    const grupo = within(dialogo().getByRole('group', { name: /Quanto comeu/ }))
+    expect(grupo.getByRole('button', { name: '50%' }).getAttribute('aria-pressed')).toBe('true')
+    await user.click(grupo.getByRole('button', { name: '25%' }))
+    await user.type(dialogo().getByLabelText(/Motivo da correção/), 'Comeu só um quarto')
+    await user.click(dialogo().getByRole('button', { name: 'Salvar correção' }))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/execucoes-cuidado/e5/estornar', {
+      motivo: 'Comeu só um quarto',
+      substituto: { ocorrencia_id: 'o5', resultado: 'executada', ocorrido_em: HA_10_MIN, percentual_consumido: 25 },
+    }))
+  })
+
   it('anular estorna sem substituto e recarrega a fila', async () => {
     const user = userEvent.setup()
     responde([REALIZADO])
