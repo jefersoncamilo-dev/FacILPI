@@ -1,3 +1,4 @@
+import { deCampoDataHora } from '../../lib/tempo'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { Modal } from '../Modal'
@@ -69,7 +70,7 @@ export function RegistrarSaidaModal({ open, onClose, onRegistrado, residente, po
     if (!confirmado) return setErro('Confirme que os dados da saída estão corretos.')
     const payload: SaidaPayload = {
       tipo,
-      ocorrido_em: new Date(ocorridoEm).toISOString(),
+      ocorrido_em: (deCampoDataHora(ocorridoEm) ?? new Date(ocorridoEm)).toISOString(),
       liberar_leito: podeLiberarLeito && !!leito && liberarLeito,
       ...(observacao.trim() ? { observacao: observacao.trim() } : {}),
       ...(tipo === 'obito' ? { local_obito: localObito } : {}),

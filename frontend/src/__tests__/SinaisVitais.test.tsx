@@ -192,7 +192,8 @@ describe('SinaisVitais — contrato da API', () => {
 
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
     const payload = mockPost.mock.calls[0][1] as { data?: string }
-    expect(payload.data).toBe(new Date('2026-09-10T08:30').toISOString())
+    // E1.1 (#371): o campo é hora local da ILPI (America/Sao_Paulo, UTC-3), não do aparelho.
+    expect(payload.data).toBe('2026-09-10T11:30:00.000Z')
   })
 
   it('10. sucesso recarrega a listagem e confirma sem alert() nativo', async () => {

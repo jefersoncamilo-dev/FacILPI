@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { deCampoDataHora, paraCampoDataHora } from '../lib/tempo'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
@@ -136,10 +137,8 @@ describe('G7 — registrar em outro horário', () => {
     const dialogo = await abrirRegistro(user)
     await user.click(dialogo.getByRole('button', { name: 'Registrar em outro horário' }))
     const campo = dialogo.getByLabelText(/Horário do cuidado/) as HTMLInputElement
-    const local = (ms: number) => {
-      const d = new Date(ms); const p = (n: number) => String(n).padStart(2, '0')
-      return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
-    }
+    // E1.1 (#371): o campo é hora local da ILPI (America/Sao_Paulo, UTC-3), não do aparelho.
+    const local = (ms: number) => paraCampoDataHora(new Date(ms))
 
     fireEvent.change(campo, { target: { value: local(Date.now() + 2 * 60 * 60 * 1000) } })
     await user.click(dialogo.getByRole('button', { name: 'Realizado' }))
@@ -150,7 +149,7 @@ describe('G7 — registrar em outro horário', () => {
     fireEvent.change(campo, { target: { value: duasHorasAtras } })
     await user.click(dialogo.getByRole('button', { name: 'Realizado' }))
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
-    expect((mockPost.mock.calls[0][1] as any).ocorrido_em).toBe(new Date(duasHorasAtras).toISOString())
+    expect((mockPost.mock.calls[0][1] as any).ocorrido_em).toBe(deCampoDataHora(duasHorasAtras)!.toISOString())
   })
 })
 

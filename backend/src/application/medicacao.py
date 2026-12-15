@@ -16,6 +16,7 @@ from ..infrastructure.database import get_db
 from . import schemas as s
 from .alergias import normalizar_substancia
 from .audit import add_audit
+from .tempo import fuso_da_ilpi
 from .security import (RESOURCE_NOT_FOUND, SecurityContext, allowed_permission_keys, require_ilpi_context,
                        require_permission)
 
@@ -358,7 +359,8 @@ async def _activate(db, obj, payload, context, request, now):
     if medicamento.situacao != "ativo":
         _fail("Medicamento inativo nao permite ativar prescricao")
     await _confirmar_alertas(db, obj, medicamento, payload, context, request, now)
-    zone = ZoneInfo(payload.timezone)
+    # E1.1 (#371): horario fixo e hora local da ILPI; o fuso do payload (navegador) e ignorado.
+    zone = await fuso_da_ilpi(db, context.ilpi_id)
     start, end = _utc(payload.vigencia_inicio), _utc(payload.vigencia_fim)
     if start.astimezone(zone).date() < obj.inicio:
         _fail("Vigencia anterior ao inicio da prescricao", 422)
@@ -372,7 +374,7 @@ async def _activate(db, obj, payload, context, request, now):
     before = _data(obj)
     obj.situacao, obj.ativado_em, obj.ativado_por = "ativa", now, context.user.id
     programacao = m.ProgramacaoMedicacao(ilpi_id=context.ilpi_id, residente_id=obj.residente_id,
-        prescricao_id=obj.id, horarios=sorted(payload.horarios), timezone=payload.timezone,
+        prescricao_id=obj.id, horarios=sorted(payload.horarios), timezone=zone.key,
         vigencia_inicio=start, vigencia_fim=end, situacao="ativa", autor_id=context.user.id)
     db.add(programacao)
     await _audit(db, programacao, context, request, "criar")

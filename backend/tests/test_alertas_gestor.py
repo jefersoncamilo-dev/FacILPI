@@ -226,7 +226,7 @@ def test_plantao_cuidados_doses_e_intercorrencias(alertas_db):
         pre = await client.post("/api/prescricoes/", headers=h, json={
             "residente_id": res.id, "medicamento_id": med.json()["id"], "prescritor_nome": "Dra Externa",
             "prescritor_categoria": "medico", "dose": "1", "unidade": "comprimido", "via": "oral",
-            "inicio": inicio.date().isoformat()})
+            "inicio": inicio.astimezone(ZoneInfo("America/Sao_Paulo")).date().isoformat()})  # E1.1: dia local da ILPI
         assert pre.status_code == 201, pre.text
         ativa = await client.post(f"/api/prescricoes/{pre.json()['id']}/ativar", headers=h, json={
             "horarios": ["12:01"], "timezone": "UTC", "vigencia_inicio": inicio.isoformat()})

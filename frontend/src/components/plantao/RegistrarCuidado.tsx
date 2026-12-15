@@ -1,3 +1,4 @@
+import { deCampoDataHora, paraCampoDataHora } from '../../lib/tempo'
 import { useState } from 'react'
 import { Ban, CircleCheck, CircleX, Clock, MessageSquarePlus, Utensils } from 'lucide-react'
 import { formatDateTime, mensagemDeErro } from '../../services/api'
@@ -19,16 +20,14 @@ const FALHA = 'Não foi possível salvar. Tentar novamente.'
 // G7: até 24 h para trás; futuro nunca (o backend também recusa).
 const JANELA_OUTRO_HORARIO_MS = 24 * 60 * 60 * 1000
 
-// `datetime-local` trabalha no fuso do aparelho, sem segundos.
+// `datetime-local` sem segundos, na hora local da ILPI (E1.1), não do aparelho.
 function paraCampoLocal(ms: number): string {
-  const d = new Date(ms)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+  return paraCampoDataHora(new Date(ms))
 }
 
 /** ISO do horário escolhido, ou mensagem de erro se fora da janela. */
 export function validarOutroHorario(valor: string, agora = Date.now()): { iso: string } | { erro: string } {
-  const t = Date.parse(valor)
+  const t = valor ? deCampoDataHora(valor)?.getTime() ?? Number.NaN : Number.NaN
   if (!valor || !Number.isFinite(t)) return { erro: 'Informe o horário do cuidado.' }
   // Mesmo minuto de agora conta como agora (o campo não tem segundos).
   if (t > agora) return { erro: 'O horário não pode ser no futuro.' }

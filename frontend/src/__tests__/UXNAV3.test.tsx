@@ -171,9 +171,10 @@ describe('UX-NAV-3 — achados da validação', () => {
   })
 
   it('item de outro dia mostra a data junto da hora', () => {
-    const agora = new Date('2026-11-07T15:00:00')
-    expect(horaDoItem('2026-11-07T08:00:00', agora)).toBe('08:00')
-    expect(horaDoItem('2026-11-06T23:30:00', agora)).toBe('06/11 23:30')
+    // E1.1 (#371): hora e dia no fuso da ILPI (America/Sao_Paulo), qualquer que seja o do aparelho.
+    const agora = new Date('2026-11-07T15:00:00-03:00')
+    expect(horaDoItem('2026-11-07T08:00:00-03:00', agora)).toBe('08:00')
+    expect(horaDoItem('2026-11-06T23:30:00-03:00', agora)).toBe('06/11 23:30')
   })
 })
 

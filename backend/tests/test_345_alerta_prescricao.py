@@ -14,6 +14,7 @@
 
 import asyncio
 import os
+from zoneinfo import ZoneInfo
 from datetime import datetime, timezone
 
 import pytest
@@ -68,7 +69,8 @@ async def _medicamento(client, h, nome, principio=None):
 
 
 def _hoje():
-    return datetime.now(timezone.utc).date().isoformat()
+    # E1.1 (#371): a data da prescricao e o dia local da ILPI (fuso padrao).
+    return datetime.now(ZoneInfo("America/Sao_Paulo")).date().isoformat()
 
 
 def _agenda(**extra):

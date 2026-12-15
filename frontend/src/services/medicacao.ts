@@ -1,4 +1,5 @@
 import { api } from './api'
+import { fusoIlpi } from '../lib/tempo'
 
 // Espelha os schemas C5 de backend/src/application/schemas.py e as rotas de
 // backend/src/application/medicacao.py. Sem PRN, estoque ou lote (DOMAIN_RULES,
@@ -125,11 +126,8 @@ export function lerHorarios(texto: string): string[] {
 }
 
 export function fusoLocal(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo'
-  } catch {
-    return 'America/Sao_Paulo'
-  }
+  // E1.1 (#371): fuso da ILPI, nunca o do navegador. O backend ignora este campo e usa o da ILPI.
+  return fusoIlpi()
 }
 
 export async function getMedicamentos(): Promise<Medicamento[]> {

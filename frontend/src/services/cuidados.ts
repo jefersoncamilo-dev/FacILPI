@@ -1,4 +1,5 @@
 import { api } from './api'
+import { fusoIlpi } from '../lib/tempo'
 
 /**
  * Cuidados programados (M12 / #185) sobre o backend de rotina já existente
@@ -48,11 +49,8 @@ export interface ProgramacaoNova {
 export const ROTULO_PRIORIDADE: Record<Prioridade, string> = { baixa: 'Baixa', media: 'Média', alta: 'Alta' }
 
 export function timezoneLocal() {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo'
-  } catch {
-    return 'America/Sao_Paulo'
-  }
+  // E1.1 (#371): fuso da ILPI, nunca o do navegador. O backend ignora este campo e usa o da ILPI.
+  return fusoIlpi()
 }
 
 export const cuidadosApi = {
