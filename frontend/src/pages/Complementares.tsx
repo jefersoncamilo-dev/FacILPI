@@ -9,6 +9,7 @@ import { Alert, Badge, Skeleton } from '../components/ui/feedback'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { EmptyState, AcessoNegado } from '../components/ui/states'
 import { deCampoDataHora, paraCampoDataHora } from '../lib/tempo'
+import { AnamneseSocial } from '../components/prontuario/AnamneseSocial'
 
 const SELECT = 'flex h-12 w-full rounded-lg border border-input bg-card px-3 text-[16px] text-foreground'
 const AREA_TEXTO = 'min-h-24 w-full rounded-lg border border-input bg-card p-3 text-[16px] text-foreground'
@@ -252,15 +253,19 @@ export function Pia() {
       <EscolheResidente residentes={residentes} valor={residente} onChange={setResidente} />
       {aviso && <Alert variant="success">Nova versão salva.</Alert>}
       {residente && (
-        <form onSubmit={salvar} className="space-y-4">
-          {vigente && <p className="text-apoio text-muted-foreground">Versão {vigente.versao} · {vigente.autor_nome} · {formatDateTime(vigente.created_at)}</p>}
-          {SECOES_PIA.map(([c, rotulo]) => (
-            <Campo key={c} id={c} rotulo={rotulo}>
-              <textarea id={c} className={AREA_TEXTO} disabled={!pode('pia:registrar')} value={form[c] ?? ''} onChange={e => setForm({ ...form, [c]: e.target.value })} />
-            </Campo>
-          ))}
-          {pode('pia:registrar') && <Button type="submit">Salvar nova versão</Button>}
-        </form>
+        // E4.4: a anamnese social fica ao lado, só para consulta (sem copiar texto para o PIA).
+        <div className={pode('anamnese_social:ler') ? 'grid gap-4 lg:grid-cols-2 lg:items-start' : undefined}>
+          <form onSubmit={salvar} className="space-y-4">
+            {vigente && <p className="text-apoio text-muted-foreground">Versão {vigente.versao} · {vigente.autor_nome} · {formatDateTime(vigente.created_at)}</p>}
+            {SECOES_PIA.map(([c, rotulo]) => (
+              <Campo key={c} id={c} rotulo={rotulo}>
+                <textarea id={c} className={AREA_TEXTO} disabled={!pode('pia:registrar')} value={form[c] ?? ''} onChange={e => setForm({ ...form, [c]: e.target.value })} />
+              </Campo>
+            ))}
+            {pode('pia:registrar') && <Button type="submit">Salvar nova versão</Button>}
+          </form>
+          <AnamneseSocial residenteId={residente} somenteLeitura comResumo={false} />
+        </div>
       )}
     </Tela>
   )

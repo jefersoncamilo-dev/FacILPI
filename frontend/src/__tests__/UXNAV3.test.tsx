@@ -71,9 +71,10 @@ beforeEach(() => {
 
 describe('UX-NAV-3 — abas da ficha', () => {
   // UX-NAV-4 (#298) acrescenta Monitoramento depois de Saúde.
-  it('8 abas na ordem da rotina quando tudo é permitido', () => {
+  it('9 abas na ordem da rotina quando tudo é permitido', () => {
+    // Pós-QA E4.4: "Social e família" depois de Cuidados e PAIS.
     expect(abasPermitidas(() => true).map(a => a.rotulo)).toEqual([
-      'Hoje', 'Resumo', 'Medicação', 'Saúde', 'Monitoramento', 'Cuidados e PAIS', 'Linha do tempo', 'Documentos',
+      'Hoje', 'Resumo', 'Medicação', 'Saúde', 'Monitoramento', 'Cuidados e PAIS', 'Social e família', 'Linha do tempo', 'Documentos',
     ])
   })
 

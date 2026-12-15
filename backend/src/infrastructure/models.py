@@ -262,6 +262,32 @@ class RepresentacaoLegal(Base):
     encerrado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
 
 
+class AnamneseSocial(Base):
+    """E4.4 (057): anamnese social versionada, no padrão de ``pia_versoes``."""
+    __tablename__ = "anamneses_sociais"
+    __table_args__ = (
+        ForeignKeyConstraint(["residente_id", "ilpi_id"], ["residentes.id", "residentes.instituicao_id"],
+                             name="fk_anamnese_residente", ondelete="RESTRICT"),
+        UniqueConstraint("residente_id", "versao", name="uq_anamnese_residente_versao"),
+        CheckConstraint("versao >= 1", name="ck_anamnese_versao"),
+        Index("ix_anamnese_residente", "ilpi_id", "residente_id"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
+    ilpi_id: Mapped[str] = mapped_column(String(36), ForeignKey("instituicoes.id", ondelete="RESTRICT"), nullable=False)
+    residente_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    versao: Mapped[int] = mapped_column(Integer, nullable=False)
+    com_quem_residia: Mapped[str] = mapped_column(Text, nullable=True)
+    motivo_acolhimento: Mapped[str] = mapped_column(Text, nullable=True)
+    habitos: Mapped[str] = mapped_column(Text, nullable=True)
+    observacao_cognitiva: Mapped[str] = mapped_column(Text, nullable=True)
+    acompanhamento_medico: Mapped[str] = mapped_column(Text, nullable=True)
+    consideracoes: Mapped[str] = mapped_column(Text, nullable=True)
+    autor_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    autor_nome: Mapped[str] = mapped_column(String(255), nullable=False)
+    autor_registro: Mapped[str] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), nullable=False)
+
+
 class QuartoLeito(Base):
     __tablename__ = "quartos_leitos"
     __table_args__ = (

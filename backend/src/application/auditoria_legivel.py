@@ -25,7 +25,7 @@ ENTIDADES = {
     "medicamentos": "Medicamento", "passagens_plantao": "Passagem de plantão", "perfil": "Perfil",
     "planos_cuidados": "PAIS", "portal_familia": "Portal da família", "prescricoes": "Prescrição",
     "programacoes_medicacao": "Horários da prescrição", "prontuario": "Prontuário", "quartos_leitos": "Quarto e leito",
-    "representacao_legal": "Representação legal",
+    "representacao_legal": "Representação legal", "anamnese_social": "Anamnese social",
     "residente": "Residente", "residentes": "Residente", "sinais_vitais": "Sinais vitais", "usuario": "Usuário",
     "usuario_ilpi_perfil": "Perfil do usuário", "vinculo_medico": "Vínculo médico",
 }
@@ -43,7 +43,7 @@ VERBOS = {
     "revisar": "revisão", "revogado": "revogação", "revogar": "revogação", "acesso_revogado": "acesso revogado",
     "senha_alterada": "senha alterada", "senha_redefinida": "senha redefinida", "substituir": "substituição",
     "suspender": "suspensão", "transferencia": "transferência", "usuario_desvinculado": "usuário desvinculado",
-    "usuario_vinculado": "usuário vinculado", "validar": "validação",
+    "usuario_vinculado": "usuário vinculado", "validar": "validação", "versao_criada": "nova versão",
 }
 
 CAMPOS = {

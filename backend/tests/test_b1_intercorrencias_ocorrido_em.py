@@ -256,7 +256,8 @@ def test_019_concede_ao_template_cuidador_sem_atualizar(c4_db):
         # + 1 da 043 (#345, prescricoes:confirmar_alerta).
         # + 2 da 046 (#362, dimensionamento:ler/gerenciar).
         # + 3 da 056 (#409, representacao_legal:ler/ler_detalhes/registrar).
-        assert (await db.execute(select(func.count()).select_from(m.Permissao))).scalar_one() == 135
+        # + 2 da 057 (E4.4, anamnese_social:ler/registrar).
+        assert (await db.execute(select(func.count()).select_from(m.Permissao))).scalar_one() == 137
     asyncio.run(_with_client(c4_db, scenario))
 
 
