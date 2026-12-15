@@ -21,6 +21,28 @@ describe('Configuracoes', () => {
     expect(vi.mocked(configuracoesApi.salvar).mock.calls[0][0]).not.toHaveProperty('razao_social')
   })
 
+  it('E1.6: salva as faixas de sinais vitais só com os campos preenchidos', async () => {
+    const salvo = { ...BASE, limites_sinais_vitais: { temperatura: { alerta_acima_de: 37.8 }, pa_invertida: 'bloquear' } }
+    vi.mocked(configuracoesApi.ler).mockResolvedValue({ ...BASE, limites_sinais_vitais: null })
+    vi.mocked(configuracoesApi.salvar).mockResolvedValue(salvo)
+    render(<MemoryRouter><Configuracoes /></MemoryRouter>)
+    await userEvent.type(await screen.findByLabelText('Alertar acima de', { selector: '#faixa-temperatura-alerta_acima_de' }), '37,8')
+    await userEvent.selectOptions(screen.getByLabelText(/sistólica menor ou igual/), 'bloquear')
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar faixas' }))
+    await waitFor(() => expect(configuracoesApi.salvar).toHaveBeenCalledWith({
+      limites_sinais_vitais: { temperatura: { alerta_acima_de: 37.8 }, pa_invertida: 'bloquear' } }))
+    expect(await screen.findByText('Faixas de sinais vitais salvas.')).toBeTruthy()
+  })
+
+  it('E1.6: número inválido na faixa não é enviado', async () => {
+    vi.mocked(configuracoesApi.ler).mockResolvedValue({ ...BASE, limites_sinais_vitais: null })
+    render(<MemoryRouter><Configuracoes /></MemoryRouter>)
+    await userEvent.type(await screen.findByLabelText('Mínimo possível', { selector: '#faixa-saturacao-minimo_possivel' }), 'abc')
+    await userEvent.click(screen.getByRole('button', { name: 'Salvar faixas' }))
+    expect(await screen.findByText('Saturação: "Mínimo possível" deve ser um número.')).toBeTruthy()
+    expect(configuracoesApi.salvar).not.toHaveBeenCalled()
+  })
+
   it('403 mostra sem acesso', async () => {
     vi.mocked(configuracoesApi.ler).mockRejectedValue({ response: { status: 403 } })
     render(<MemoryRouter><Configuracoes /></MemoryRouter>)

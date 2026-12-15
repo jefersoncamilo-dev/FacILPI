@@ -137,7 +137,9 @@ function CardSinais({ residenteId }: { residenteId: string }) {
               <p className="text-muted-foreground">{s.data ? formatDateTime(s.data) : 'Data não informada'}{s.profissional && <> · {s.profissional}</>}</p>
               {medidos.length > 0 && (
                 <ul className="flex flex-wrap gap-x-4 gap-y-1">
-                  {medidos.map(m => <li key={m.label}><span className="text-muted-foreground">{m.label}:</span> <span className="font-medium text-foreground">{m.texto}</span></li>)}
+                  {medidos.map(m => m.alterado
+                    ? <li key={m.label} data-alterado className="font-semibold text-critico-texto">{m.label}: {m.texto}<span className="sr-only"> (fora da faixa)</span></li>
+                    : <li key={m.label}><span className="text-muted-foreground">{m.label}:</span> <span className="font-medium text-foreground">{m.texto}</span></li>)}
                 </ul>
               )}
             </div>

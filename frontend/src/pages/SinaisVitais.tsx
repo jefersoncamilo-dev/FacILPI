@@ -19,6 +19,7 @@ import { CamposSubstitutoSinal } from '../components/registro/CamposSubstituto'
 import { AvisoEstornado, EstornarRegistro } from '../components/registro/EstornarRegistro'
 import { Badge } from '../components/ui/feedback'
 import { Button } from '../components/ui/button'
+import { cn } from '../lib/utils'
 import { PaginaModulo, type LinkVerTambem } from '../components/modulo/PaginaModulo'
 import { AbasModulo, idAba, idPainel } from '../components/modulo/AbasModulo'
 import { BarraFiltros } from '../components/modulo/BarraFiltros'
@@ -229,8 +230,10 @@ export function SinaisVitais() {
               />
               <ul className="mt-3 flex flex-wrap gap-2">
                 {sinaisMedidos(registro).map(medido => (
-                  <li key={medido.label} className="px-2.5 py-1 bg-muted rounded-full text-xs">
-                    <span className="text-textMuted">{medido.label}:</span> <span className="font-semibold">{medido.texto}</span>
+                  <li key={medido.label} data-alterado={medido.alterado || undefined}
+                    className={cn('px-2.5 py-1 rounded-full text-xs', medido.alterado ? 'border border-critico/30 bg-critico-soft text-critico-texto' : 'bg-muted')}>
+                    <span className={medido.alterado ? undefined : 'text-textMuted'}>{medido.label}:</span> <span className="font-semibold">{medido.texto}</span>
+                    {medido.alterado && <span className="sr-only"> (fora da faixa)</span>}
                   </li>
                 ))}
               </ul>

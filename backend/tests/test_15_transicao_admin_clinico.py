@@ -24,9 +24,25 @@ LEITURAS = {"residentes:ler", "sinais_vitais:ler", "alertas:ler", "avaliacoes:le
 REVISAO_DO_RECORTE = "046_dimensionamento"
 
 
+async def _criar_parametros_ilpi(url: str) -> None:
+    from sqlalchemy.ext.asyncio import create_async_engine
+    from sqlalchemy.pool import NullPool
+
+    engine = create_async_engine(url, poolclass=NullPool)
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(m.ParametrosIlpi.__table__.create)
+    finally:
+        await engine.dispose()
+
+
 @pytest.fixture
 def head_db(c5_migration_db):
     migrar_de_modelo(_url(c5_migration_db), REVISAO_DO_RECORTE)
+    # A API le parametros_ilpi (048/049: janela de tolerancia e faixas de sinais
+    # vitais). O catalogo fica na 046 de proposito; so essa tabela nova (vazia =
+    # nada configurado) e acrescentada, sem tocar em perfis nem permissoes.
+    asyncio.run(_criar_parametros_ilpi(_url(c5_migration_db)))
     return c5_migration_db
 
 

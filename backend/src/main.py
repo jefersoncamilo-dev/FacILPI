@@ -18,7 +18,7 @@ from contextlib import asynccontextmanager
 
 from .infrastructure.database import get_db, Base, engine, DATABASE_URL
 from .infrastructure import models as m
-from .application import escalas, schemas as s
+from .application import escalas, schemas as s, sinais_limites
 from .application.portal_familia import familiar_portal_router, portal_router
 from .application.complementares import agenda_router, estoque_router, financeiro_router, multidisciplinar_router, pia_router
 from .application.relatorios import relatorios_router
@@ -1497,6 +1497,20 @@ async def _ensure_sinal_parent(db: AsyncSession, residente_id: str, context: Sec
     return parent
 
 
+def _com_faixa(registros, limites):
+    """E1.6 (#373): marca na resposta os valores na faixa de alerta da ILPI (nada gravado)."""
+    for r in registros:
+        if r is not None:
+            r.fora_da_faixa = sinais_limites.fora_da_faixa(r, limites)
+    return registros
+
+
+async def _substituto_de_sinal(db, data: dict, original, context, agora) -> dict:
+    # E1.6 (#373): o substituto passa pela mesma faixa possivel do POST.
+    sinais_limites.validar_possivel(data, await sinais_limites.da_ilpi(db, context.ilpi_id))
+    return await _substituto_com_data_do_fato(db, data, original, context, agora)
+
+
 @sinais_router.get("/", response_model=list[s.SinalVitalResponse])
 async def list_sinais_vitais(
     residente_id: str | None = None,
@@ -1515,7 +1529,7 @@ async def list_sinais_vitais(
         query = query.where(m.SinalVital.residente_id == residente_id)
     query = query.order_by(m.SinalVital.data.desc()).offset(skip).limit(limit)
     result = await db.execute(query)
-    return result.scalars().all()
+    return _com_faixa(result.scalars().all(), await sinais_limites.da_ilpi(db, context.ilpi_id))
 
 
 @sinais_router.post("/", response_model=s.SinalVitalResponse, status_code=201)
@@ -1537,6 +1551,8 @@ async def create_sinal_vital(
     data["profissional"] = await _resolve_profissional(db, context)
     data["autor_id"] = context.user.id
     await _ensure_sinal_parent(db, data.get("residente_id"), context)
+    limites = await sinais_limites.da_ilpi(db, context.ilpi_id)
+    sinais_limites.validar_possivel(data, limites)
     if data.get("data") is None:
         data["data"] = datetime.now(timezone.utc)
     for k, v in list(data.items()):
@@ -1557,7 +1573,7 @@ async def create_sinal_vital(
     )
     await db.commit()
     await db.refresh(obj)
-    return obj
+    return _com_faixa([obj], limites)[0]
 
 
 @sinais_router.get("/{sinal_id}", response_model=s.SinalVitalResponse)
@@ -1575,7 +1591,7 @@ async def get_sinal_vital(
     obj = result.scalar_one_or_none()
     if not obj:
         raise HTTPException(status_code=404, detail={"code": RESOURCE_NOT_FOUND, "message": "Recurso não encontrado"})
-    return obj
+    return _com_faixa([obj], await sinais_limites.da_ilpi(db, context.ilpi_id))[0]
 
 
 @sinais_router.post("/{sinal_id}/estornar", response_model=s.SinalVitalEstornoResponse)
@@ -1586,7 +1602,10 @@ async def estornar_sinal_vital(
     db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("sinais_vitais:corrigir")),
 ):
-    return await _estornar_registro_clinico(db, m.SinalVital, sinal_id, payload, request, context)
+    resultado = await _estornar_registro_clinico(db, m.SinalVital, sinal_id, payload, request, context,
+                                                 preparar=_substituto_de_sinal)
+    _com_faixa([resultado["estornado"], resultado["substituto"]], await sinais_limites.da_ilpi(db, context.ilpi_id))
+    return resultado
 
 
 intercorrencias_router = APIRouter(prefix="/intercorrencias", tags=["intercorrencias"])

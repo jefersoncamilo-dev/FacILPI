@@ -27,6 +27,7 @@ describe('destinoDoAlerta', () => {
     ['doses_sem_registro', '/plantao', 'Registrar doses'],
     ['intercorrencia_grave_aberta', '/intercorrencias?residente=res-1&id=ref-1', 'Ver intercorrência'],
     ['intercorrencia_aberta_prolongada', '/intercorrencias?residente=res-1&id=ref-1', 'Ver intercorrência'],
+    ['sinal_vital_alterado', '/sinais?residente=res-1', 'Ver aferição'],
     ['residente_sem_leito', '/quartos', 'Alocar leito'],
     ['ausencia_prolongada', '/quartos', 'Ver ausência'],
     ['leitos_acima_capacidade', '/quartos', 'Conferir leitos'],

@@ -131,6 +131,19 @@ describe('SinaisVitais — estados de tela', () => {
   })
 })
 
+describe('SinaisVitais — faixa de alerta (E1.6, #373)', () => {
+  it('5b. valor fora da faixa da ILPI fica destacado no cartão', async () => {
+    respondeCom({ registros: [{ ...REGISTRO, temperatura: 38.5,
+      fora_da_faixa: [{ campo: 'temperatura', texto: 'Temperatura 38,5 °C (acima de 37,8)' }] }] })
+    renderPagina()
+    const cartao = await screen.findByRole('article')
+    const temperatura = within(cartao).getByText('38,5 °C').closest('li')!
+    expect(temperatura.getAttribute('data-alterado')).toBe('true')
+    expect(temperatura.textContent).toContain('(fora da faixa)')
+    expect(within(cartao).getByText('97 %').closest('li')!.getAttribute('data-alterado')).toBeNull()
+  })
+})
+
 describe('SinaisVitais — contrato da API', () => {
   it('6. consulta GET /sinais-vitais/ e a lista de residentes', async () => {
     respondeCom({ registros: [REGISTRO] })
