@@ -24,6 +24,6 @@ describe('Relatorios', () => {
   it('403 mostra sem acesso', async () => {
     mockGet.mockRejectedValue({ response: { status: 403 } })
     render(<MemoryRouter><Relatorios /></MemoryRouter>)
-    expect(await screen.findByText('Sem acesso a relatórios')).toBeTruthy()
+    expect(await screen.findByText('Seu perfil não acessa os relatórios. Fale com a coordenação.')).toBeTruthy()
   })
 })

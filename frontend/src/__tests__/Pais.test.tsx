@@ -122,7 +122,7 @@ describe('PAIS — lista', () => {
 
     responde({ response: { status: 403, data: { detail: 'x' } } })
     const sem = renderEm('/plano')
-    expect(await screen.findByText('Sem acesso aos planos de cuidados')).toBeTruthy()
+    expect(await screen.findByText('Seu perfil não acessa o Plano de Cuidados (PAIS). Fale com a coordenação.')).toBeTruthy()
     sem.unmount()
     responde(new Error('rede'))
     renderEm('/plano')

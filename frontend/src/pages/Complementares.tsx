@@ -7,7 +7,7 @@ import { Button } from '../components/ui/button'
 import { Input, Label } from '../components/ui/input'
 import { Alert, Badge, Skeleton } from '../components/ui/feedback'
 import { Dialog, DialogContent } from '../components/ui/dialog'
-import { EmptyState } from '../components/ui/states'
+import { EmptyState, AcessoNegado } from '../components/ui/states'
 import { deCampoDataHora, paraCampoDataHora } from '../lib/tempo'
 
 const SELECT = 'flex h-12 w-full rounded-lg border border-input bg-card px-3 text-[16px] text-foreground'
@@ -45,7 +45,7 @@ function useLista<T>(url: string | null) {
 }
 
 function Tela({ titulo, apoio, proibido, erro, children }: { titulo: string; apoio: string; proibido?: boolean; erro?: string | null; children: ReactNode }) {
-  if (proibido) return <EmptyState icon={Lock} title="Sem acesso" description="Peça acesso ao administrador da instituição." />
+  if (proibido) return <AcessoNegado oque={`a tela ${titulo}`} />
   return (
     <div className="space-y-6">
       <header>

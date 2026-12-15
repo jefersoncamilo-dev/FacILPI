@@ -6,7 +6,7 @@ import { LIMIARES, type Alerta } from '../services/alertas'
 import { ESTILO_GRAVIDADE, ItemAlerta } from '../components/alertas/ItemAlerta'
 import { Button } from '../components/ui/button'
 import { Skeleton } from '../components/ui/feedback'
-import { EmptyState, ErrorState } from '../components/ui/states'
+import { EmptyState, ErrorState, AcessoNegado } from '../components/ui/states'
 import { cn } from '../lib/utils'
 
 type Aba = 'todos' | 'criticos' | 'atencao' | 'pendencias'
@@ -82,10 +82,7 @@ export function Alertas() {
         </div>
       )}
       {carga.status === 'proibido' && (
-        <ErrorState
-          title="Sem acesso aos alertas"
-          description="Seu perfil não inclui a Central de Alertas. Se precisar, procure a administração da ILPI."
-        />
+        <AcessoNegado oque="a Central de Alertas" />
       )}
       {carga.status === 'erro' && (
         <ErrorState title="Não foi possível carregar os alertas" description={`${carga.mensagem} Isso não significa que não há pendências.`} onRetry={atualizar} />

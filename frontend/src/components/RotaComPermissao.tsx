@@ -1,21 +1,13 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { Lock } from 'lucide-react'
 import { api } from '../services/api'
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
-import { EmptyState } from './ui/states'
+import { AcessoNegado } from './ui/states'
 import { Skeleton } from './ui/feedback'
 
 /** Telas bloqueadas na entrada (E2.8) e a permissão que o backend exige delas. */
 export const TELAS_PROTEGIDAS = { '/medicacao': 'prescricoes:ler', '/pia': 'pia:ler' } as const
 export type TelaProtegida = keyof typeof TELAS_PROTEGIDAS
 
-/** Negativa única de tela: mesma mensagem em toda rota bloqueada. */
-export function AcessoNegado({ tela }: { tela?: string }) {
-  return (
-    <EmptyState icon={Lock} title="Sem acesso a esta tela"
-                description={`Seu perfil não permite abrir ${tela ?? 'esta tela'}. Se precisar, peça ao gestor da instituição.`} />
-  )
-}
 
 /**
  * #389 (E2.8): confere a permissão ANTES de montar a tela (nada é carregado) e,
@@ -35,6 +27,6 @@ export function RotaComPermissao({ tela, nome, children }: { tela: TelaProtegida
   }, [negado, tela])
 
   if (status === 'carregando') return <Skeleton className="h-64 w-full rounded-card" />
-  if (negado) return <AcessoNegado tela={nome} />
+  if (negado) return <AcessoNegado oque={nome} />
   return <>{children}</>
 }

@@ -29,8 +29,9 @@ describe('#389 E2.8: bloqueio na entrada da rota', () => {
 
   it('sem a permissão: negativa ao abrir, nada da tela é montado, negativa registrada uma vez', async () => {
     const Tela = montar(['residentes:ler'])
-    expect(await screen.findByText('Sem acesso a esta tela')).toBeInTheDocument()
-    expect(screen.getByText(/não permite abrir a Medicação/)).toBeInTheDocument()
+    expect(await screen.findByText('Sem acesso')).toBeInTheDocument()
+    expect(screen.getByText('Seu perfil não acessa a Medicação. Fale com a coordenação.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Tentar/ })).toBeNull()
     expect(Tela).not.toHaveBeenCalled()
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
     expect(mockPost).toHaveBeenCalledWith('/auditoria/negativa', { tela: '/medicacao' })

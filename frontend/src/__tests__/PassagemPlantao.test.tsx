@@ -181,7 +181,7 @@ describe('Passagem de plantão — leitura do período', () => {
 
     responde({ plantao: { response: { status: 403, data: { detail: 'x' } } } })
     const sem = renderTela()
-    expect(await screen.findByText('Sem acesso à passagem de plantão')).toBeTruthy()
+    expect(await screen.findByText('Seu perfil não acessa a passagem de plantão. Fale com a coordenação.')).toBeTruthy()
     sem.unmount()
     responde({ plantao: new Error('rede') })
     renderTela()

@@ -86,12 +86,12 @@ describe('ResidenteProntuario', () => {
     await waitFor(() => expect(screen.queryByText('Carregando prontuário…')).toBeNull())
   })
 
-  it('4. 403 integral (sem eventos prévios) mostra erro de tela inteira', async () => {
+  it('4. 403 integral (sem eventos prévios) mostra a negativa única, sem "Tentar novamente" (E3.3)', async () => {
     mockGet.mockResolvedValueOnce({ data: RESIDENTE } as any)
     mockGet.mockRejectedValueOnce({ response: { status: 403 } })
     renderTela()
-    expect(await screen.findByText('Você não tem permissão para ver estes registros.')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Tentar novamente' })).toBeTruthy()
+    expect(await screen.findByText('Seu perfil não acessa estes registros do prontuário. Fale com a coordenação.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Tentar novamente' })).toBeNull()
   })
 
   it('5. 404 do residente mostra mensagem genérica, sem revelar cross-tenant', async () => {

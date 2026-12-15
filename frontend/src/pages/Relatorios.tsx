@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Lock } from 'lucide-react'
 import { api, mensagemDeErro } from '../services/api'
 import { Button } from '../components/ui/button'
 import { Input, Label } from '../components/ui/input'
 import { Alert, Skeleton } from '../components/ui/feedback'
-import { EmptyState } from '../components/ui/states'
+import { AcessoNegado } from '../components/ui/states'
 
 interface Contagem { chave: string; total: number }
 export interface Resumo {
@@ -51,7 +50,7 @@ export function Relatorios() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { buscar() }, [])
 
-  if (proibido) return <EmptyState icon={Lock} title="Sem acesso a relatórios" description="Peça acesso ao administrador da instituição." />
+  if (proibido) return <AcessoNegado oque="os relatórios" />
 
   return (
     <div className="space-y-6">

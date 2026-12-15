@@ -9,7 +9,7 @@ import { Button } from '../components/ui/button'
 import { Input, Label } from '../components/ui/input'
 import { Alert, Badge, Skeleton } from '../components/ui/feedback'
 import { Dialog, DialogContent } from '../components/ui/dialog'
-import { EmptyState, ErrorState } from '../components/ui/states'
+import { EmptyState, ErrorState, AcessoNegado } from '../components/ui/states'
 import { cn } from '../lib/utils'
 
 type ResidenteRef = { id: string; nome: string }
@@ -70,7 +70,7 @@ export function Pais() {
       .sort((a, b) => (nomes.get(a.residenteId) || '').localeCompare(nomes.get(b.residenteId) || ''))
   }, [planos, nomes, residenteFiltro])
 
-  if (erro === 'proibido') return <ErrorState title="Sem acesso aos planos de cuidados" description="Seu perfil não permite consultar o PAIS nesta ILPI." />
+  if (erro === 'proibido') return <AcessoNegado oque="o Plano de Cuidados (PAIS)" />
   if (erro) return <ErrorState title="Não foi possível carregar os planos" description={`${erro} Isso não significa que não há planos.`} onRetry={carregar} />
 
   const passa = (p: Plano) =>

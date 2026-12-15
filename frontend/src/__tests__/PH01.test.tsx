@@ -116,7 +116,7 @@ describe('PH-01/2 — Residentes distingue os quatro estados', () => {
     mockGet.mockRejectedValue(erroHttp(403))
     renderResidentes()
 
-    expect(await screen.findByText('Você não tem permissão para ver os residentes')).toBeTruthy()
+    expect(await screen.findByText('Seu perfil não acessa a lista de residentes. Fale com a coordenação.')).toBeTruthy()
     expect(screen.queryByText('0 residentes')).toBeNull()
     expect(screen.queryByText('Nenhum residente cadastrado')).toBeNull()
   })

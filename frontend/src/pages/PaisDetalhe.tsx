@@ -13,7 +13,7 @@ import { Button } from '../components/ui/button'
 import { Input, Label } from '../components/ui/input'
 import { Alert, Badge, Skeleton } from '../components/ui/feedback'
 import { Dialog, DialogContent } from '../components/ui/dialog'
-import { ErrorState } from '../components/ui/states'
+import { AcessoNegado, ErrorState } from '../components/ui/states'
 import { cn } from '../lib/utils'
 import { hojeLocal, instanteLocal } from '../lib/tempo'
 import { AvisoHorariosPassados } from '../components/plantao/AvisoHorariosPassados'
@@ -34,7 +34,7 @@ export function PaisDetalhe() {
   const navigate = useNavigate()
   const { pode } = usePermissoesOuPadrao()
   const [plano, setPlano] = useState<Plano | null>(null)
-  const [falha, setFalha] = useState<'nao_encontrado' | 'erro' | null>(null)
+  const [falha, setFalha] = useState<'nao_encontrado' | 'negado' | 'erro' | null>(null)
   const [nome, setNome] = useState<string | null>(null)
   const [equipe, setEquipe] = useState<Funcionario[] | null>(null)
   const [aviso, setAviso] = useState<{ tipo: 'success' | 'error'; texto: string } | null>(null)
@@ -58,7 +58,8 @@ export function PaisDetalhe() {
       else setAnterior(null)
     } catch (e: any) {
       if (meu !== seq.current) return
-      setFalha(e?.response?.status === 404 ? 'nao_encontrado' : 'erro')
+      const st = e?.response?.status
+      setFalha(st === 404 ? 'nao_encontrado' : st === 403 ? 'negado' : 'erro')
     }
   }, [id])
 
@@ -89,6 +90,8 @@ export function PaisDetalhe() {
   }
 
   if (falha === 'nao_encontrado') return <ErrorState title="Plano não encontrado" description={<>Ele pode pertencer a outra instituição. <Link to="/plano" className="font-semibold text-primary underline">Voltar aos planos</Link></>} />
+  // E3.3: 403 é negativa, não "avise o administrador".
+  if (falha === 'negado') return <AcessoNegado oque="o Plano de Cuidados (PAIS)" />
   if (falha === 'erro') return <ErrorState title="Não foi possível carregar o plano" onRetry={carregar} />
   if (!plano) return <div className="space-y-4" aria-label="Carregando plano"><Skeleton className="h-10 w-72" /><Skeleton className="h-24 w-full" /><Skeleton className="h-64 w-full" /></div>
 

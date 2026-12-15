@@ -146,6 +146,16 @@ describe('UX-01A.2 — tela', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Meu Plantão' })).toBeTruthy()
   })
 
+  it('E3.2 (D62): até o resumo responder o título é um esqueleto (não troca de "Meu Plantão" para o nome)', async () => {
+    responde(TELA)
+    const padrao = mockGet.getMockImplementation()!
+    mockGet.mockImplementation((url: string, ...resto: any[]) =>
+      url === '/meu-plantao/' ? new Promise(() => {}) : (padrao as any)(url, ...resto))
+    renderTela()
+    expect(await screen.findByLabelText('Carregando título')).toBeTruthy()
+    expect(screen.queryByRole('heading', { level: 1 })).toBeNull()
+  })
+
   it('sem ?desde=, a fila começa 24 h atrás para mostrar o que está atrasado', async () => {
     responde(TELA)
     renderTela()

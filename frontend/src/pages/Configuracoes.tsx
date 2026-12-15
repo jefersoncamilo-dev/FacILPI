@@ -1,12 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Lock } from 'lucide-react'
 import { mensagemDeErro } from '../services/api'
 import { configuracoesApi, type Configuracoes as Dados } from '../services/configuracoes'
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
 import { Button } from '../components/ui/button'
 import { Input, Label } from '../components/ui/input'
 import { Alert, Skeleton } from '../components/ui/feedback'
-import { EmptyState } from '../components/ui/states'
+import { AcessoNegado } from '../components/ui/states'
 import { PortalFamiliaConfig } from '../components/portal/PortalFamiliaConfig'
 import { FaixasSinaisConfig } from '../components/configuracoes/FaixasSinaisConfig'
 
@@ -70,7 +69,7 @@ export function Configuracoes() {
     }
   }
 
-  if (proibido) return <EmptyState icon={Lock} title="Sem acesso às configurações" description="Peça acesso ao administrador da instituição." />
+  if (proibido) return <AcessoNegado oque="as configurações" />
   if (erro) return <Alert variant="error">{erro}</Alert>
   if (!dados) return <Skeleton className="h-64 w-full rounded-card" />
   const editavel = pode('configuracoes:atualizar')

@@ -16,6 +16,9 @@ export function useEquipe() {
   const [perfis, setPerfis] = useState<Perfil[]>([])
   const [permissoes, setPermissoes] = useState<Permissao[]>([])
   const [loading, setLoading] = useState(false)
+  // E3.2 (D48): "nenhum funcionário" só depois da consulta de funcionários (o
+  // `loading` é dividido com perfis e usuários, que podem terminar antes).
+  const [funcionariosProntos, setFuncionariosProntos] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<Tab>('funcionarios')
   const [situacaoFilter, setSituacaoFilter] = useState<string | null>(null)
@@ -29,6 +32,7 @@ export function useEquipe() {
     try {
       const { data } = await equipeApi.listFuncionarios(situacao ?? undefined)
       setFuncionarios(data)
+      setFuncionariosProntos(true)
     } catch (e: any) {
       setError(mensagemDeErro(e, 'Erro ao carregar funcionários'))
     } finally {
@@ -179,7 +183,7 @@ export function useEquipe() {
 
   return {
     funcionarios, usuarios, perfis, permissoes,
-    loading, error, tab, situacaoFilter, searchQuery,
+    loading, funcionariosProntos, error, tab, situacaoFilter, searchQuery,
     filteredFuncionarios, filteredUsuarios,
     setTab, setSituacaoFilter, setSearchQuery, clearError,
     loadFuncionarios, loadUsuarios, recarregarUsuarios, loadPerfis, loadPermissoes,

@@ -105,7 +105,7 @@ export function SinoAlertas({ permitido, central }: EstadoSino) {
         ) : (
           <p className="px-4 py-4 text-sm text-muted-foreground">
             {central.status === 'erro' ? 'Não foi possível carregar os alertas.'
-              : central.status === 'proibido' ? 'Sem acesso aos alertas.' : 'Carregando…'}
+              : central.status === 'proibido' ? 'Seu perfil não acessa os alertas. Fale com a coordenação.' : 'Carregando…'}
           </p>
         )}
         <DropdownMenuSeparator className="mx-0 my-0" />

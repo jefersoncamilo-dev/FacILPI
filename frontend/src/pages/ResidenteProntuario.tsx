@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ChevronDown, ChevronRight, FileText, Info, Pill, X, type LucideIcon } from 'lucide-react'
+import { AcessoNegado } from '../components/ui/states'
 import { api } from '../services/api'
 import {
   fimDoDiaISO,
@@ -121,6 +122,8 @@ export function ResidenteProntuario() {
 
   const [residente, setResidente] = useState<ResidenteResumo | null>(null)
   const [residenteErro, setResidenteErro] = useState<string | null>(null)
+  // E3.3: 403 na ficha é negativa única (com o motivo do vínculo médico, quando for o caso).
+  const [residenteNegado, setResidenteNegado] = useState<{ motivo?: string } | null>(null)
 
   const [filtros, setFiltros] = useState<FiltrosValue>(FILTROS_INICIAIS)
   const [eventos, setEventos] = useState<ProntuarioEvento[]>([])
@@ -131,6 +134,8 @@ export function ResidenteProntuario() {
 
   const [carregandoInicial, setCarregandoInicial] = useState(true)
   const [erroCarga, setErroCarga] = useState<string | null>(null)
+  // E3.3: 403 no prontuário (sem nada na tela) é a negativa única, sem "Tentar novamente".
+  const [prontuarioNegado, setProntuarioNegado] = useState(false)
   // Erro de filtro não substitui os eventos já carregados (decisão explícita
   // do BUILD: 403 ao trocar filtro preserva a lista anterior).
   const [erroFiltro, setErroFiltro] = useState<string | null>(null)
@@ -165,10 +170,16 @@ export function ResidenteProntuario() {
     if (!id) return
     setResidente(null)
     setResidenteErro(null)
+    setResidenteNegado(null)
     api
       .get(`/residentes/${id}`)
       .then(({ data }) => setResidente(data))
-      .catch((e: any) => setResidenteErro(mensagemErro(e.response?.status, e.response?.data?.detail?.code)))
+      .catch((e: any) => {
+        const status = e.response?.status
+        const code = e.response?.data?.detail?.code
+        if (status === 403) setResidenteNegado(code === SEM_VINCULO_MEDICO ? { motivo: mensagemErro(status, code) } : {})
+        else setResidenteErro(mensagemErro(status, code))
+      })
   }, [id, versaoResidente])
 
   const carregar = useCallback(
@@ -184,6 +195,7 @@ export function ResidenteProntuario() {
       if (!jaTinhaEventos) {
         setCarregandoInicial(true)
         setErroCarga(null)
+        setProntuarioNegado(false)
       }
       try {
         const resposta = await getProntuario(id, paramsDeFiltros(filtrosAtuais))
@@ -197,6 +209,8 @@ export function ResidenteProntuario() {
         const msg = mensagemErro(e.response?.status)
         if (jaTinhaEventos) {
           setErroFiltro(msg)
+        } else if (e.response?.status === 403) {
+          setProntuarioNegado(true)
         } else {
           setErroCarga(msg)
         }
@@ -298,7 +312,9 @@ export function ResidenteProntuario() {
       {/* min-h-[44px]: alvo de toque, mesma convenção de ContextPicker e FuncionarioCard. */}
       <Link to="/residentes" className="text-sm text-primary hover:underline inline-flex items-center min-h-[44px]">← Residentes</Link>
 
-      {residenteErro ? (
+      {residenteNegado ? (
+        <AcessoNegado oque="a ficha deste residente" motivo={residenteNegado.motivo} />
+      ) : residenteErro ? (
         <ProntuarioErro mensagem={residenteErro} onRetry={() => window.location.reload()} />
       ) : (
         <div className="space-y-4">
@@ -399,6 +415,8 @@ export function ResidenteProntuario() {
 
               {carregandoInicial ? (
                 <ProntuarioCarregando />
+              ) : prontuarioNegado ? (
+                <AcessoNegado oque="estes registros do prontuário" />
               ) : erroCarga ? (
                 <ProntuarioErro mensagem={erroCarga} onRetry={() => carregar(filtros)} />
               ) : eventos.length === 0 ? (

@@ -51,8 +51,13 @@ describe('Auditoria', () => {
   })
 
   it('403 mostra sem acesso', async () => {
-    mockGet.mockRejectedValue({ response: { status: 403 } })
+    let negar: (e: unknown) => void = () => {}
+    mockGet.mockImplementation(((url: string) => url === '/auditoria/'
+      ? new Promise((_, rej) => { negar = rej }) : Promise.reject({ response: { status: 403 } })) as any)
     render(<MemoryRouter><Auditoria /></MemoryRouter>)
-    expect(await screen.findByText('Sem acesso à auditoria')).toBeTruthy()
+    // E3.2 (D62): nada da tela (nem os filtros) antes de saber se há acesso.
+    expect(screen.queryByLabelText('Ação')).toBeNull()
+    negar({ response: { status: 403 } })
+    expect(await screen.findByText('Seu perfil não acessa a auditoria. Fale com a coordenação.')).toBeTruthy()
   })
 })

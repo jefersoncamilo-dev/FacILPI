@@ -4,7 +4,7 @@ import { ShieldCheck, UsersRound } from 'lucide-react'
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
 import { Alert, Badge } from '../components/ui/feedback'
 import { PERFIL_SISTEMA, descricaoDoPerfil, ehPerfilPadrao, nomeDoPerfil } from '../lib/catalogoPermissoes'
-import { EmptyState, ErrorState } from '../components/ui/states'
+import { EmptyState, AcessoNegado } from '../components/ui/states'
 import { useEquipe } from '../hooks/useEquipe'
 import type { Tab } from '../hooks/useEquipe'
 import type { Funcionario, User, Perfil } from '../types/equipe'
@@ -50,7 +50,7 @@ const tabConfig: { key: Tab; label: string; permissao: string }[] = [
 
 export function Equipe() {
   const {
-    loading, error, tab, situacaoFilter, searchQuery,
+    loading, funcionariosProntos, error, tab, situacaoFilter, searchQuery,
     filteredFuncionarios, perfis, permissoes, funcionarios, usuarios,
     setTab, setSituacaoFilter, setSearchQuery, clearError,
     loadFuncionarios, loadUsuarios, recarregarUsuarios, loadPerfis, loadPermissoes,
@@ -110,7 +110,7 @@ export function Equipe() {
     inativarModal.open(f)
   }
 
-  if (semAcesso) return <ErrorState title="Sem acesso à equipe" description="Seu perfil não permite consultar a equipe nesta ILPI." />
+  if (semAcesso) return <AcessoNegado oque="a equipe" />
 
   return (
     <div className="space-y-6">
@@ -184,7 +184,7 @@ export function Equipe() {
         </Alert>
       )}
 
-      {loading && tab !== 'perfis' && (
+      {(loading || (tab === 'funcionarios' && !funcionariosProntos && !error)) && tab !== 'perfis' && (
         <div className="space-y-3">
           {[1, 2, 3].map(i => (
             <div key={i} className="card animate-pulse">
@@ -200,7 +200,7 @@ export function Equipe() {
         </div>
       )}
 
-      {tab === 'funcionarios' && !loading && (
+      {tab === 'funcionarios' && !loading && funcionariosProntos && (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {filteredFuncionarios.map(f => (
             <FuncionarioCard

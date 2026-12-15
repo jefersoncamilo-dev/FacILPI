@@ -13,7 +13,7 @@ import { Button } from '../components/ui/button'
 import { Input, Label } from '../components/ui/input'
 import { Alert, Badge, Skeleton } from '../components/ui/feedback'
 import { Dialog, DialogContent } from '../components/ui/dialog'
-import { EmptyState, ErrorState } from '../components/ui/states'
+import { EmptyState, ErrorState, AcessoNegado } from '../components/ui/states'
 import { CamposSubstitutoAvaliacao } from '../components/registro/CamposSubstituto'
 import { AvisoEstornado, EstornarRegistro } from '../components/registro/EstornarRegistro'
 import { FormularioEscala } from '../components/avaliacoes/FormularioEscala'
@@ -74,7 +74,7 @@ export function Avaliacoes() {
       && (!termo || [a.tipo, a.instrumento, a.classificacao, nomes.get(a.residente_id)].some(t => t?.toLowerCase().includes(termo))))
   }, [avaliacoes, residenteFiltro, busca, nomes])
 
-  if (erro === 'proibido') return <ErrorState title="Sem acesso às avaliações" description="Seu perfil não permite consultar avaliações nesta ILPI." />
+  if (erro === 'proibido') return <AcessoNegado oque="as avaliações" />
   if (erro) return <ErrorState title="Não foi possível carregar as avaliações" description={`${erro} Isso não significa que não há avaliações.`} onRetry={carregar} />
 
   function filtrarResidente(id: string) {

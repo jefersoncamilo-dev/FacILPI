@@ -40,7 +40,8 @@ export function AdmissaoDetalhe() {
   const { pode } = usePermissoes()
   const [admissao, setAdmissao] = useState<Admissao | null>(null)
   const [verificacao, setVerificacao] = useState<VerificacaoPendencias | null>(null)
-  const [nome, setNome] = useState<string | null>(null)
+  // E3.2 (D48): undefined = carregando (sem "Residente" no título antes do nome).
+  const [nome, setNome] = useState<string | null | undefined>(undefined)
   const [falha, setFalha] = useState<'nao_encontrada' | 'erro' | null>(null)
   const [aviso, setAviso] = useState<{ tipo: 'error' | 'success' | 'warning'; texto: string; pendencias?: Pendencia[] } | null>(null)
   const [executando, setExecutando] = useState(false)
@@ -110,7 +111,9 @@ export function AdmissaoDetalhe() {
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
-            <h1 className="font-display text-titulo-tela text-brand-ink">{nomeResidente}</h1>
+            {nome === undefined
+              ? <Skeleton className="h-8 w-56" aria-label="Carregando nome" />
+              : <h1 className="font-display text-titulo-tela text-brand-ink">{nomeResidente}</h1>}
             <p className="text-sm text-muted-foreground">Admissão iniciada em {formatDate(a.iniciada_em)}</p>
           </div>
           <Badge variant={a.situacao === 'concluida' ? 'success' : andamento ? 'brand' : 'neutral'} className="text-sm">

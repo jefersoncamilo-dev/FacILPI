@@ -8,7 +8,7 @@ import { ausenciasApi, ROTULO_AUSENCIA, type Ausencia } from '../services/leitos
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
 import { Button } from '../components/ui/button'
 import { Alert, Badge, Skeleton } from '../components/ui/feedback'
-import { EmptyState, ErrorState } from '../components/ui/states'
+import { EmptyState, ErrorState, AcessoNegado } from '../components/ui/states'
 import { cn } from '../lib/utils'
 import { PassagensAReceber, PassarPlantao } from '../components/plantao/PassagemPersistida'
 import { AvatarResidente } from '../components/residente/AvatarResidente'
@@ -135,7 +135,7 @@ export function PassagemPlantao() {
     }
   }, [plantao, intercorrencias, ausencias, instante, janela, nomes])
 
-  if (plantao?.falhou === 'proibido') return <ErrorState title="Sem acesso à passagem de plantão" description="Seu perfil não permite consultar o plantão nesta ILPI." />
+  if (plantao?.falhou === 'proibido') return <AcessoNegado oque="a passagem de plantão" />
   if (plantao?.falhou === 'erro') return <ErrorState title="Não foi possível montar a passagem de plantão" description="A consulta ao plantão falhou. Isso não significa que não há pendências." onRetry={carregar} />
 
   return (
