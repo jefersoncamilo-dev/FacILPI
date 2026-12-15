@@ -154,7 +154,8 @@ describe('G7 — registrar em outro horário', () => {
 })
 
 describe('G4 — percentual de refeição (D6)', () => {
-  const ALMOCO = cuidado('oc-3', 'Almoço assistido', '12:00')
+  // #417: a refeição vem marcada na intervenção; o nome não decide mais.
+  const ALMOCO = { ...cuidado('oc-3', 'Almoço assistido', '12:00'), refeicao: 'ALMOCO' }
 
   it('em refeição, cinco botões opcionais; o escolhido vai junto com "Realizado"', async () => {
     const user = userEvent.setup()
@@ -180,6 +181,14 @@ describe('G4 — percentual de refeição (D6)', () => {
     await user.click(dialogo.getByRole('button', { name: 'Realizado' }))
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
     expect('percentual_consumido' in (mockPost.mock.calls[0][1] as any)).toBe(false)
+  })
+
+  it('#417: nome que parece refeição, sem refeição marcada, não pergunta quanto comeu', async () => {
+    const user = userEvent.setup()
+    responde([cuidado('oc-5', 'Almoço assistido', '12:00')])
+    render(<MemoryRouter><MeuPlantao /></MemoryRouter>)
+    const dialogo = await abrirRegistro(user)
+    expect(dialogo.queryByRole('group', { name: /Quanto comeu/ })).toBeNull()
   })
 
   it('E3.7 (D53): fora de refeição (banho, caminhada) não há "quanto comeu"', async () => {

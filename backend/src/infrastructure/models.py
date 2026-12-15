@@ -731,6 +731,8 @@ class PaisIntervencao(Base):
     profissional_designado_id: Mapped[str] = mapped_column(String(36), ForeignKey("funcionarios.id"), nullable=True)
     prioridade: Mapped[str] = mapped_column(String(20), nullable=True)
     instrucoes: Mapped[str] = mapped_column(Text, nullable=True)
+    # #417 (059): qual refeição é, para o "Quanto comeu"; lista fixa validada na API.
+    refeicao: Mapped[str] = mapped_column(String(20), nullable=True)
     situacao: Mapped[str] = mapped_column(String(20), nullable=False, default="ativa")
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now())
 

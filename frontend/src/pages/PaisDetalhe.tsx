@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { ArrowLeft, Check, CheckCircle2, CircleDot, Clock, Copy, Loader2, Plus, Trash2, XCircle } from 'lucide-react'
 import { api, formatDate, formatDateTime, mensagemDeErro } from '../services/api'
 import {
-  CICLO, EDITAVEL, NIVEIS_PAIS, paisApi, PROXIMA_ACAO, rotuloNivel, ROTULO_PAIS, TERMINAIS_PAIS,
+  CICLO, EDITAVEL, FREQUENCIAS_PAIS, NIVEIS_PAIS, paisApi, PERFIS_RESPONSAVEIS_PAIS, PROXIMA_ACAO, REFEICOES_PAIS,
+  rotuloFrequencia, rotuloNivel, rotuloPerfilResponsavel, rotuloRefeicao, ROTULO_PAIS, TERMINAIS_PAIS,
   type Intervencao, type Plano, type TipoItem,
 } from '../services/pais'
 import { cuidadosApi, horariosDoTexto, prioridadeDoTexto, timezoneLocal, type Prioridade, type Programacao, type ProgramacaoNova } from '../services/cuidados'
@@ -312,7 +313,7 @@ function DetalheItem({ tipo, item, plano, nomeFuncionario }: { tipo: TipoItem; i
   if (tipo === 'necessidades') partes.push(...[item.categoria, item.gravidade && `gravidade ${rotuloNivel(item.gravidade)}`, item.origem !== 'manual' && `origem: ${item.origem}`].filter(Boolean))
   if (tipo === 'metas') partes.push(...[item.indicador && `indicador: ${item.indicador}`, item.valor_esperado && `esperado: ${item.valor_esperado}`, item.prazo && `prazo ${formatDate(item.prazo)}`, item.responsavel_nome ?? nomeFuncionario(item.responsavel_funcionario_id), necessidade && `para: ${necessidade.descricao}`].filter(Boolean))
   if (tipo === 'intervencoes') {
-    partes.push(...[item.frequencia, item.horario, item.perfil_responsavel, item.prioridade && `prioridade ${rotuloNivel(item.prioridade)}`, necessidade && `para: ${necessidade.descricao}`].filter(Boolean))
+    partes.push(...[rotuloFrequencia(item.frequencia), item.horario, rotuloPerfilResponsavel(item.perfil_responsavel), item.refeicao && `refeição: ${rotuloRefeicao(item.refeicao)}`, item.prioridade && `prioridade ${rotuloNivel(item.prioridade)}`, necessidade && `para: ${necessidade.descricao}`].filter(Boolean))
   }
   return partes.length ? <p className="text-xs text-muted-foreground">{partes.join(' · ')}</p> : null
 }
@@ -323,6 +324,18 @@ function SelectNivel({ id, value, onChange }: { id: string; value: string; onCha
     <select id={id} className={SELECT} value={value} onChange={onChange}>
       <option value="">Não informada</option>
       {NIVEIS_PAIS.map(n => <option key={n.valor} value={n.valor}>{n.rotulo}</option>)}
+    </select>
+  )
+}
+
+/** #417 (P18): frequência, perfil responsável e refeição escolhidos da lista. */
+function SelectLista({ id, vazio, opcoes, value, onChange }: {
+  id: string; vazio: string; opcoes: readonly { valor: string; rotulo: string }[]; value: string; onChange: (e: { target: { value: string } }) => void
+}) {
+  return (
+    <select id={id} className={SELECT} value={value} onChange={onChange}>
+      <option value="">{vazio}</option>
+      {opcoes.map(o => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
     </select>
   )
 }
@@ -379,11 +392,17 @@ function DialogoItem({ tipo, plano, equipe, aoFechar, aoSalvar }: {
           {tipo === 'intervencoes' && (
             <>
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-2"><Label htmlFor="item-frequencia">Frequência</Label><Input id="item-frequencia" {...campo('frequencia')} /></div>
+                <div className="space-y-2">
+                  <Label htmlFor="item-frequencia">Frequência</Label>
+                  <SelectLista id="item-frequencia" vazio="Não informada" opcoes={FREQUENCIAS_PAIS} {...campo('frequencia')} />
+                </div>
                 <div className="space-y-2"><Label htmlFor="item-horario">Horário</Label><Input id="item-horario" maxLength={20} {...campo('horario')} /></div>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-2"><Label htmlFor="item-perfil">Perfil responsável</Label><Input id="item-perfil" {...campo('perfil_responsavel')} /></div>
+                <div className="space-y-2">
+                  <Label htmlFor="item-perfil">Perfil responsável</Label>
+                  <SelectLista id="item-perfil" vazio="Não informado" opcoes={PERFIS_RESPONSAVEIS_PAIS} {...campo('perfil_responsavel')} />
+                </div>
                 <div className="space-y-2"><Label htmlFor="item-prioridade">Prioridade</Label><SelectNivel id="item-prioridade" {...campo('prioridade')} /></div>
               </div>
               {plano.necessidades.some(n => n.situacao === 'ativa') && (
@@ -395,6 +414,11 @@ function DialogoItem({ tipo, plano, equipe, aoFechar, aoSalvar }: {
                   </select>
                 </div>
               )}
+              <div className="space-y-2">
+                <Label htmlFor="item-refeicao">É refeição?</Label>
+                <SelectLista id="item-refeicao" vazio="Não é refeição" opcoes={REFEICOES_PAIS} {...campo('refeicao')} />
+                <p className="text-xs text-muted-foreground">Na refeição, quem registra o cuidado informa quanto o residente comeu.</p>
+              </div>
               <div className="space-y-2"><Label htmlFor="item-instrucoes">Instruções (opcional)</Label><textarea id="item-instrucoes" rows={2} className={AREA} {...campo('instrucoes')} /></div>
             </>
           )}
@@ -454,7 +478,8 @@ function DialogoProgramar({ plano, intervencao, jaProgramados, aoFechar, aoSalva
   const inicioMinimo = plano.data_inicial > hojeISO() ? plano.data_inicial : hojeISO()
   const [inicio, setInicio] = useState(inicioMinimo)
   const [fim, setFim] = useState('')
-  const [perfil, setPerfil] = useState(intervencao.perfil_responsavel || '')
+  // #417: área responsável só da equipe técnica; texto antigo da intervenção não vem preenchido.
+  const [perfil, setPerfil] = useState(() => PERFIS_RESPONSAVEIS_PAIS.some(p => p.valor === intervencao.perfil_responsavel) ? intervencao.perfil_responsavel! : '')
   const [prioridade, setPrioridade] = useState<Prioridade>(() => prioridadeDoTexto(intervencao.prioridade) ?? 'media')
   const validos = horarios.filter(h => h)
   const repetido = new Set(validos).size !== validos.length
@@ -464,7 +489,7 @@ function DialogoProgramar({ plano, intervencao, jaProgramados, aoFechar, aoSalva
     aoSalvar({
       plano_id: plano.id, intervencao_id: intervencao.id, horarios: [...validos].sort(), timezone: timezoneLocal(),
       vigencia_inicio: inicioDe(inicio), ...(fim ? { vigencia_fim: (instanteLocal(fim, '23:59:59') ?? new Date(`${fim}T23:59:59`)).toISOString() } : {}),
-      ...(perfil.trim() ? { perfil_responsavel: perfil.trim() } : {}), prioridade,
+      ...(perfil ? { perfil_responsavel: perfil } : {}), prioridade,
     })
   }
   return (
@@ -475,7 +500,7 @@ function DialogoProgramar({ plano, intervencao, jaProgramados, aoFechar, aoSalva
             <legend className="text-sm font-medium text-foreground">Horários do dia</legend>
             {(intervencao.frequencia || jaProgramados.length > 0) && (
               <p className="text-xs text-muted-foreground">
-                {intervencao.frequencia ? `No plano: ${intervencao.frequencia}. ` : ''}
+                {intervencao.frequencia ? `No plano: ${rotuloFrequencia(intervencao.frequencia)}. ` : ''}
                 {jaProgramados.length > 0 ? `Já programado: ${jaProgramados.join(', ')}.` : ''}
               </p>
             )}
@@ -505,7 +530,10 @@ function DialogoProgramar({ plano, intervencao, jaProgramados, aoFechar, aoSalva
             <div className="space-y-2"><Label htmlFor="prog-fim">Até (opcional)</Label><Input id="prog-fim" type="date" min={inicio} max={plano.data_final || undefined} value={fim} onChange={e => setFim(e.target.value)} /></div>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2"><Label htmlFor="prog-perfil">Área responsável</Label><Input id="prog-perfil" maxLength={100} placeholder="Ex.: Enfermagem" value={perfil} onChange={e => setPerfil(e.target.value)} /></div>
+            <div className="space-y-2">
+              <Label htmlFor="prog-perfil">Área responsável</Label>
+              <SelectLista id="prog-perfil" vazio="Não informada" opcoes={PERFIS_RESPONSAVEIS_PAIS} value={perfil} onChange={e => setPerfil(e.target.value)} />
+            </div>
             <div className="space-y-2">
               <Label htmlFor="prog-prioridade">Prioridade</Label>
               <select id="prog-prioridade" className={SELECT} value={prioridade} onChange={e => setPrioridade(e.target.value as Prioridade)}>

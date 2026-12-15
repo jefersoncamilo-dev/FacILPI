@@ -1659,6 +1659,38 @@ def _nivel_pais(valor):
 NivelPais = Annotated[Optional[str], BeforeValidator(_nivel_pais)]
 
 
+# #417 (P18, decisão do PO): frequência da intervenção e perfil responsável
+# (intervenção e programação) também saem de lista fixa. O perfil responsável
+# é só a equipe técnica, pelas chaves dos perfis padrão. Texto antigo segue
+# legível; só o que é criado ou alterado agora passa pela lista.
+FREQUENCIAS_PAIS = ("diaria", "semanal", "quinzenal", "mensal", "trimestral", "sob_demanda")
+PERFIS_RESPONSAVEIS_PAIS = ("enfermagem", "medico", "responsavel_tecnico", "fisioterapeuta", "nutricionista",
+                            "psicologo", "assistente_social")
+# #417: refeição da intervenção; com ela, o registro pergunta "Quanto comeu".
+REFEICOES_PAIS = ("DESJEJUM", "COLACAO", "ALMOCO", "LANCHE_TARDE", "JANTAR", "CEIA")
+
+
+def _da_lista(opcoes: tuple[str, ...], codigo: str, mensagem: str, maiusculo: bool = False):
+    def validar(valor):
+        if valor is None:
+            return None
+        chave = "_".join(normalize("NFKD", str(valor)).encode("ascii", "ignore").decode().split())
+        chave = chave.upper() if maiusculo else chave.lower()
+        if chave not in opcoes:
+            raise PydanticCustomError(codigo, mensagem)
+        return chave
+    return validar
+
+
+FrequenciaPais = Annotated[Optional[str], BeforeValidator(_da_lista(
+    FREQUENCIAS_PAIS, "frequencia_pais", "Escolha a frequência da lista: diária, semanal, quinzenal, mensal, trimestral ou sob demanda."))]
+PerfilResponsavelPais = Annotated[Optional[str], BeforeValidator(_da_lista(
+    PERFIS_RESPONSAVEIS_PAIS, "perfil_responsavel_pais",
+    "Escolha o perfil responsável da equipe técnica: Enfermagem, Médico, RT, Fisioterapia, Nutrição, Psicologia ou Serviço Social."))]
+RefeicaoPais = Annotated[Optional[str], BeforeValidator(_da_lista(
+    REFEICOES_PAIS, "refeicao_pais", "Escolha a refeição da lista.", maiusculo=True))]
+
+
 class NecessidadeCreate(D1Input):
     descricao: Annotated[str, Field(min_length=1)]
     categoria: Optional[Annotated[str, Field(max_length=100)]] = None
@@ -1706,23 +1738,25 @@ class MetaPatch(D1Input):
 class IntervencaoCreate(D1Input):
     descricao: Annotated[str, Field(min_length=1)]
     necessidade_id: Optional[str] = None
-    frequencia: Optional[Annotated[str, Field(max_length=100)]] = None
+    frequencia: FrequenciaPais = None
     horario: Optional[Annotated[str, Field(max_length=20)]] = None
-    perfil_responsavel: Optional[Annotated[str, Field(max_length=100)]] = None
+    perfil_responsavel: PerfilResponsavelPais = None
     profissional_designado_id: Optional[str] = None
     prioridade: NivelPais = None
     instrucoes: Optional[str] = None
+    refeicao: RefeicaoPais = None
 
 
 class IntervencaoPatch(D1Input):
     descricao: Optional[Annotated[str, Field(min_length=1)]] = None
     necessidade_id: Optional[str] = None
-    frequencia: Optional[Annotated[str, Field(max_length=100)]] = None
+    frequencia: FrequenciaPais = None
     horario: Optional[Annotated[str, Field(max_length=20)]] = None
-    perfil_responsavel: Optional[Annotated[str, Field(max_length=100)]] = None
+    perfil_responsavel: PerfilResponsavelPais = None
     profissional_designado_id: Optional[str] = None
     prioridade: NivelPais = None
     instrucoes: Optional[str] = None
+    refeicao: RefeicaoPais = None
     situacao: Optional[Literal["ativa", "inativa"]] = None
 
 
@@ -1769,6 +1803,7 @@ class IntervencaoResponse(BaseModel):
     profissional_designado_id: Optional[str] = None
     prioridade: Optional[str] = None
     instrucoes: Optional[str] = None
+    refeicao: Optional[str] = None
     situacao: str
     created_at: Optional[datetime] = None
 
@@ -1818,7 +1853,7 @@ class ProgramacaoCreate(D2Input):
     timezone: Optional[Annotated[str, Field(min_length=1, max_length=100)]] = None
     vigencia_inicio: AwareDatetime
     vigencia_fim: Optional[AwareDatetime] = None
-    perfil_responsavel: Optional[Annotated[str, Field(max_length=100)]] = None
+    perfil_responsavel: PerfilResponsavelPais = None
     funcionario_designado_id: Optional[str] = None
     prioridade: Literal["baixa", "media", "alta"] = "media"
 
@@ -1846,7 +1881,7 @@ class ProgramacaoPatch(D2Input):
     # Edição controlada da programacao ativa. horarios/timezone são
     # imutáveis após a criação (nova programação em vez de reescrita).
     vigencia_fim: Optional[AwareDatetime] = None
-    perfil_responsavel: Optional[Annotated[str, Field(max_length=100)]] = None
+    perfil_responsavel: PerfilResponsavelPais = None
     funcionario_designado_id: Optional[str] = None
     prioridade: Optional[Literal["baixa", "media", "alta"]] = None
 
@@ -1946,6 +1981,8 @@ class ExecucaoResponse(BaseModel):
     substituto: Optional["ExecucaoResponse"] = None
     # UX-01F: só na listagem — descrição da intervenção e nome de quem registrou.
     descricao: Optional[str] = None
+    # #417: refeição da intervenção; a correção pergunta "Quanto comeu" com ela.
+    refeicao: Optional[str] = None
     executor_nome: Optional[str] = None
     created_at: Optional[datetime] = None
 
@@ -1957,6 +1994,8 @@ class PlantaoItem(BaseModel):
     descricao: str
     previsto_em: Optional[datetime] = None
     prioridade: Optional[str] = None
+    # #417: refeição da intervenção (cuidado); com ela o registro pergunta "Quanto comeu".
+    refeicao: Optional[str] = None
     # G3: "Ala B · Quarto 12 · Leito A" do leito ocupado; None sem leito.
     local: Optional[str] = None
     # UX-01E: grau de dependência ATIVO ("Grau I" | "Grau II" | "Grau III"); None sem grau.

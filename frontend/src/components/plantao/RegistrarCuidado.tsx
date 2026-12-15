@@ -9,7 +9,7 @@ import {
   divergenciasPendentes,
   type Divergencia,
   PERCENTUAIS_CONSUMO,
-  pareceRefeicao,
+  ehRefeicao,
   ROTULO_RESULTADO_CUIDADO,
   registrarCuidado,
   type PercentualConsumido,
@@ -104,8 +104,8 @@ function Formulario({
   const [observacao, setObservacao] = useState('')
   const [comObservacao, setComObservacao] = useState(false)
   const [outroHorario, setOutroHorario] = useState<string | null>(null)
-  // E3.7 (D53): "quanto comeu" só em refeição; no banho ou na caminhada não aparece.
-  const comPercentual = pareceRefeicao(rotuloDoItem(item))
+  // E3.7 (D53), #417: "quanto comeu" só em refeição marcada na intervenção.
+  const comPercentual = ehRefeicao(item)
   const [percentual, setPercentual] = useState<PercentualConsumido | null>(null)
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')

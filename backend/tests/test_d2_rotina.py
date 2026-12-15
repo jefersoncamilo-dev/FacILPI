@@ -261,7 +261,7 @@ async def _setup_pais_vigente(client, headers, residente_id, revisor_id, *, head
     assert (await client.patch(f"/api/planos-cuidados/{pid}", json={"situacao": "em_elaboracao"}, headers=headers)).status_code == 200
     assert (await client.post(f"/api/planos-cuidados/{pid}/necessidades", json={"descricao": "N", "origem": "manual"}, headers=headers)).status_code == 201
     assert (await client.post(f"/api/planos-cuidados/{pid}/metas", json={"descricao": "M"}, headers=headers)).status_code == 201
-    r = await client.post(f"/api/planos-cuidados/{pid}/intervencoes", json={"descricao": "Banho assistido", "frequencia": "texto livre nao interpretado"}, headers=headers)
+    r = await client.post(f"/api/planos-cuidados/{pid}/intervencoes", json={"descricao": "Banho assistido", "frequencia": "diaria"}, headers=headers)
     assert r.status_code == 201, r.text
     iid = r.json()["id"]
     assert (await client.post(f"/api/planos-cuidados/{pid}/revisar", json={"funcionario_id": revisor_id}, headers=headers)).status_code == 200

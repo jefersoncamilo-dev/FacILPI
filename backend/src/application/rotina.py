@@ -571,13 +571,17 @@ async def listar_execucoes(residente_id: str | None = None, programacao_id: str 
     # UX-01F: o que foi feito e por quem, para a tela de correção conferir sem
     # novas consultas. Contexto do próprio registro (mesma ILPI), não acesso novo.
     ocorrencia_ids = {obj.ocorrencia_id for obj in objects}
-    descricoes = dict((await db.execute(select(m.OcorrenciaCuidado.id, m.PaisIntervencao.descricao).join(
+    intervencao_de = {row.id: row for row in (await db.execute(select(
+        m.OcorrenciaCuidado.id, m.PaisIntervencao.descricao, m.PaisIntervencao.refeicao).join(
         m.PaisIntervencao, (m.PaisIntervencao.id == m.OcorrenciaCuidado.intervencao_id)
         & (m.PaisIntervencao.ilpi_id == m.OcorrenciaCuidado.ilpi_id)).where(
-        m.OcorrenciaCuidado.ilpi_id == context.ilpi_id, m.OcorrenciaCuidado.id.in_(ocorrencia_ids)))).all()) if ocorrencia_ids else {}
+        m.OcorrenciaCuidado.ilpi_id == context.ilpi_id, m.OcorrenciaCuidado.id.in_(ocorrencia_ids)))).all()} if ocorrencia_ids else {}
     executor_ids = {obj.executor_id for obj in objects}
     nomes = dict((await db.execute(select(m.User.id, m.User.nome).where(m.User.id.in_(executor_ids)))).all()) if executor_ids else {}
-    return [{**_data(obj), "descricao": descricoes.get(obj.ocorrencia_id), "executor_nome": nomes.get(obj.executor_id)}
+    # #417: a refeição da intervenção diz se a correção pergunta "Quanto comeu".
+    return [{**_data(obj), "descricao": getattr(intervencao_de.get(obj.ocorrencia_id), "descricao", None),
+             "refeicao": getattr(intervencao_de.get(obj.ocorrencia_id), "refeicao", None),
+             "executor_nome": nomes.get(obj.executor_id)}
             for obj in objects]
 
 
@@ -681,6 +685,8 @@ async def meu_plantao(a_partir_de: AwareDatetime | None = None, ate: AwareDateti
             "registro_id": ocorrencia.id,
             "residente_id": ocorrencia.residente_id,
             "descricao": (intervencao.descricao if intervencao else "Cuidado programado"),
+            # #417: com refeição marcada, o registro pergunta "Quanto comeu".
+            "refeicao": intervencao.refeicao if intervencao else None,
             "previsto_em": _utc(ocorrencia.previsto_em),
             "prioridade": programacao.prioridade if programacao else None,
         })

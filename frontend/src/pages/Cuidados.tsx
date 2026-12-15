@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { HandHeart, Loader2, XCircle } from 'lucide-react'
 import { api, formatDate, formatDateTime, mensagemDeErro } from '../services/api'
-import { paisApi } from '../services/pais'
+import { paisApi, rotuloPerfilResponsavel } from '../services/pais'
 import { cuidadosApi, ROTULO_PRIORIDADE, type Ocorrencia, type Programacao } from '../services/cuidados'
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
 import { Button } from '../components/ui/button'
@@ -105,7 +105,7 @@ export function Cuidados() {
             <Label htmlFor="cuidados-area">Área</Label>
             <select id="cuidados-area" className={SELECT} value={area} onChange={e => setArea(e.target.value)}>
               <option value="">Todas as áreas</option>
-              {areas.map(a => <option key={a} value={a}>{a}</option>)}
+              {areas.map(a => <option key={a} value={a}>{rotuloPerfilResponsavel(a)}</option>)}
             </select>
           </div>
           {grupos.map(([residenteId, progs]) => (
@@ -123,7 +123,7 @@ export function Cuidados() {
                         <Badge variant={p.prioridade === 'alta' ? 'warning' : 'neutral'}>Prioridade {ROTULO_PRIORIDADE[p.prioridade] || p.prioridade}</Badge>
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        {p.horarios.join(', ')} · {p.perfil_responsavel || SEM_AREA} · desde {formatDate(p.vigencia_inicio)}{p.vigencia_fim ? ` até ${formatDate(p.vigencia_fim)}` : ''}
+                        {p.horarios.join(', ')} · {rotuloPerfilResponsavel(p.perfil_responsavel) || SEM_AREA} · desde {formatDate(p.vigencia_inicio)}{p.vigencia_fim ? ` até ${formatDate(p.vigencia_fim)}` : ''}
                       </p>
                       {proximas.length > 0 && (
                         <ul aria-label="Próximas ocorrências" className="space-y-1">

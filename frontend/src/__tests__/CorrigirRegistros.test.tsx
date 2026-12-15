@@ -120,7 +120,7 @@ describe('UX-01F — corrigir registros (decisão A)', () => {
 
   it('E3.7 (D53): almoço mostra quanto comeu e a correção corrige o consumo', async () => {
     const user = userEvent.setup()
-    responde([{ ...REALIZADO, id: 'e5', ocorrencia_id: 'o5', descricao: 'Almoço', percentual_consumido: 50 }])
+    responde([{ ...REALIZADO, id: 'e5', ocorrencia_id: 'o5', descricao: 'Almoço', refeicao: 'ALMOCO', percentual_consumido: 50 }])
     renderCom(ENFERMAGEM)
     await user.click(await screen.findByRole('button', { name: 'Mais ações' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Corrigir registros' }))
