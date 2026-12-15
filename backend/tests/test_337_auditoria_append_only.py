@@ -18,6 +18,7 @@ from .banco_modelo import migrar_de_modelo
 from .test_d3_admissao import ALL, DOMAIN, _client, _setup
 from .test_d3_admissao_migration import _connection, _migrate, _ref, _url
 from src.infrastructure import models as m
+from .revisoes import ESQUEMA_DOS_MODELOS
 
 ANTES = "038_alerta_encerramento_saida"
 HEAD = "039_auditoria_append_only"
@@ -26,10 +27,10 @@ CADASTRO = ALL | DOMAIN | {"residentes:atualizar", "familiares:ler", "familiares
 
 @pytest.fixture(params=["sqlite"] + (["postgresql"] if os.getenv("D3_TEST_POSTGRES_URL") else []))
 def api_db(request, tmp_path):
-    # Na 039 (e nao em ESQUEMA_DOS_MODELOS = 032): `familiares` so ganha as
-    # colunas do portal na 036, e a API precisa gravar com o gatilho ativo.
+    # A API precisa do schema que os modelos mapeiam (tests/revisoes.py), que ja
+    # inclui as colunas do portal em `familiares` (036) e o gatilho da 039.
     ref = _ref(request, tmp_path)
-    migrar_de_modelo(_url(ref), HEAD)
+    migrar_de_modelo(_url(ref), ESQUEMA_DOS_MODELOS)
     return ref
 
 

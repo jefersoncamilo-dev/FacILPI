@@ -25,6 +25,7 @@ import { useContextoResidente } from '../hooks/useContextoResidente'
 import { useAlergiasResidente } from '../hooks/useAlergias'
 import { AlergiasResidente } from '../components/prontuario/AlergiasResidente'
 import { MedicosResidente } from '../components/prontuario/MedicosResidente'
+import { EditarCadastroModal } from '../components/residente/EditarCadastroModal'
 import { PRONTUARIO_ORIGENS, type ProntuarioOrigem } from '../services/prontuario'
 import { SEM_VINCULO_MEDICO } from '../services/vinculoMedico'
 import { cn } from '../lib/utils'
@@ -165,6 +166,8 @@ export function ResidenteProntuario() {
   const [sucessoSaida, setSucessoSaida] = useState('')
   const [estornandoSaida, setEstornandoSaida] = useState(false)
   const [versaoResidente, setVersaoResidente] = useState(0)
+  // E4.1: completar o cadastro (RG, foto, restrição alimentar, identificação civil).
+  const [editandoCadastro, setEditandoCadastro] = useState(false)
 
   useEffect(() => {
     if (!id) return
@@ -286,6 +289,11 @@ export function ResidenteProntuario() {
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      {residente && pode('residentes:atualizar') && (
+        <button type="button" onClick={() => setEditandoCadastro(true)} className="btn-secondary w-full sm:w-auto">
+          Editar cadastro
+        </button>
+      )}
       {residente?.situacao === 'Ativo' && pode('residentes:registrar_saida') && (
         <button
           type="button"
@@ -319,6 +327,10 @@ export function ResidenteProntuario() {
       ) : (
         <div className="space-y-4">
           <ResidenteCabecalho residente={residente} contexto={contexto} alergias={alergias.ativas} alergiasCarregando={alergias.carregando} acoes={acoesFicha} />
+          {editandoCadastro && residente && (
+            <EditarCadastroModal residente={residente} aberto aoFechar={() => setEditandoCadastro(false)}
+              aoSalvar={() => { setEditandoCadastro(false); setVersaoResidente(v => v + 1) }} />
+          )}
 
           <div className="space-y-4 min-w-0">
 

@@ -563,6 +563,24 @@ class AdmissaoResponse(BaseModel):
     updated_at: datetime
 
 
+# Pós-QA E4.1/E4.4 (054): estado civil em escolha única; demais campos civis em texto curto.
+ESTADOS_CIVIS = ("solteiro", "casado", "uniao_estavel", "separado", "divorciado", "viuvo", "nao_informado")
+EstadoCivil = Literal["solteiro", "casado", "uniao_estavel", "separado", "divorciado", "viuvo", "nao_informado"]
+# E4.1: a foto chega como imagem embutida (data URL), já reduzida pela tela.
+FOTO_MAX_CARACTERES = 400_000
+_FOTO_DATA_URL = re.compile(r"^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$")
+
+
+def _validar_foto(v):
+    if v is None or (isinstance(v, str) and v.strip() == ""):
+        return None
+    if len(v) > FOTO_MAX_CARACTERES:
+        raise ValueError("A foto é grande demais. Use uma imagem menor.")
+    if not _FOTO_DATA_URL.match(v):
+        raise ValueError("A foto deve ser uma imagem JPG, PNG ou WebP.")
+    return v
+
+
 class ResidenteCreate(BaseModel):
     instituicao_id: Optional[str] = None
     nome: str = Field(..., min_length=2)
@@ -584,6 +602,18 @@ class ResidenteCreate(BaseModel):
     restricoes: Optional[str] = None
     necessidades_especiais: Optional[str] = None
     observacoes: Optional[str] = None
+    # 054 (E4.1): dieta à parte das alergias; (E4.4) identificação civil.
+    restricao_alimentar: Optional[str] = Field(None, max_length=2000)
+    apelido: Optional[str] = Field(None, max_length=100)
+    estado_civil: Optional[EstadoCivil] = None
+    naturalidade: Optional[str] = Field(None, max_length=120)
+    profissao: Optional[str] = Field(None, max_length=120)
+    cidade_origem: Optional[str] = Field(None, max_length=120)
+
+    @field_validator("foto")
+    @classmethod
+    def foto_valida(cls, v):
+        return _validar_foto(v)
 
     @field_validator("cpf")
     @classmethod
@@ -625,9 +655,26 @@ class ResidenteUpdate(BaseModel):
     restricoes: Optional[str] = None
     necessidades_especiais: Optional[str] = None
     observacoes: Optional[str] = None
+    restricao_alimentar: Optional[str] = Field(None, max_length=2000)
+    apelido: Optional[str] = Field(None, max_length=100)
+    estado_civil: Optional[EstadoCivil] = None
+    naturalidade: Optional[str] = Field(None, max_length=120)
+    profissao: Optional[str] = Field(None, max_length=120)
+    cidade_origem: Optional[str] = Field(None, max_length=120)
+
+    @field_validator("foto")
+    @classmethod
+    def foto_valida(cls, v):
+        return _validar_foto(v)
 
 class ResidenteResponse(ResidenteCreate):
     id: str
+
+    # E4.1: a regra da foto vale na escrita; a leitura devolve o que já está gravado.
+    @field_validator("foto")
+    @classmethod
+    def foto_valida(cls, v):
+        return v
     # M14 (#172): continuam na leitura, fora da escrita.
     data_admissao: Optional[date] = None
     situacao: Optional[str] = None

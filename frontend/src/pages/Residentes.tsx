@@ -18,8 +18,8 @@ import { useGrausAtivos } from '../hooks/useGrausAtivos'
 import { useAlergiasAtivas } from '../hooks/useAlergias'
 import { resumoAlergias } from '../services/alergias'
 import { SELO_GRAU, compararPorGrau, ehGrau, type GrauNaTela } from '../lib/grau'
+import { CADASTRO_VAZIO, CamposCadastro, payloadCadastro, type CadastroResidente } from '../components/residente/CamposCadastro'
 
-const FORM_VAZIO = { nome: '', data_nascimento: '', cpf: '', cns: '', sexo: 'M' }
 // UX-NAV-3b: o grau de dependência entra logo no cadastro, como grau OFICIAL
 // (POST /graus-dependencia/, origem "manual", confirmação humana e histórico).
 // Nunca o campo legado do residente. "Definir depois" não registra nada.
@@ -32,7 +32,7 @@ export function Residentes() {
   const leitos = useLeitosPorResidente()
   const [items, setItems] = useState<any[]>([])
   const [open, setOpen] = useAberturaPorParametro('novo', pode('residentes:criar'))
-  const [form, setForm] = useState<any>(FORM_VAZIO)
+  const [form, setForm] = useState<CadastroResidente>(CADASTRO_VAZIO)
   const [msg, setMsg] = useState('')
   const [grau, setGrau] = useState(GRAU_VAZIO)
   const [aviso, setAviso] = useState('')
@@ -86,12 +86,8 @@ export function Residentes() {
     }
     setSalvando(true)
     try {
-      const payload: any = { ...form }
-      // clean cpf/cns to digits
-      if (payload.cpf) payload.cpf = payload.cpf.replace(/\D/g, '')
-      if (payload.cns) payload.cns = payload.cns.replace(/\D/g, '')
-      if (!payload.cpf) delete payload.cpf
-      if (!payload.cns) delete payload.cns
+      // E4.1: CPF/CNS só com dígitos; campo opcional vazio não vai.
+      const payload = payloadCadastro(form)
       const { data: criado } = await api.post('/residentes/', payload)
       if (podeGrau && grau.classificacao && criado?.id) {
         try {
@@ -108,7 +104,7 @@ export function Residentes() {
         }
       }
       setOpen(false)
-      setForm(FORM_VAZIO)
+      setForm(CADASTRO_VAZIO)
       setGrau(GRAU_VAZIO)
       load()
     } catch (e: any) {
@@ -308,11 +304,7 @@ export function Residentes() {
       <Dialog open={open} onOpenChange={aberto => { setOpen(aberto); if (!aberto) { setMsg(''); setGrau(GRAU_VAZIO) } }}>
         <DialogContent title="Novo residente" description="Os dados completos e a admissão seguem depois, no próprio processo.">
           <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="res-nome">Nome completo</Label>
-              <Input id="res-nome" placeholder="Nome completo *" value={form.nome} onChange={e => setForm({ ...form, nome: e.target.value })} required />
-            </div>
-            {podeGrau && (
+            <CamposCadastro form={form} onChange={setForm} depoisDoNome={podeGrau ? (
               <fieldset className="space-y-2">
                 <legend className="text-sm font-medium text-foreground">Grau de dependência</legend>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="radiogroup">
@@ -350,34 +342,7 @@ export function Residentes() {
                 )}
                 <p className="text-xs text-muted-foreground">Fica registrado como grau oficial, com você como responsável pela confirmação.</p>
               </fieldset>
-            )}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-2">
-                <Label htmlFor="res-nascimento">Nascimento</Label>
-                <Input id="res-nascimento" type="date" value={form.data_nascimento} onChange={e => setForm({ ...form, data_nascimento: e.target.value })} required />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="res-sexo">Sexo</Label>
-                <select
-                  id="res-sexo"
-                  className="flex h-12 w-full rounded-lg border border-input bg-card px-3 text-[16px] text-foreground focus-visible:border-brand-strong focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring/40"
-                  value={form.sexo}
-                  onChange={e => setForm({ ...form, sexo: e.target.value })}
-                >
-                  <option value="M">Masculino</option>
-                  <option value="F">Feminino</option>
-                  <option value="Outro">Outro</option>
-                </select>
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="res-cpf">CPF (opcional)</Label>
-              <Input id="res-cpf" inputMode="numeric" placeholder="CPF (000.000.000-00) — opcional validado" value={form.cpf} onChange={e => setForm({ ...form, cpf: e.target.value })} />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="res-cns">CNS (opcional)</Label>
-              <Input id="res-cns" inputMode="numeric" placeholder="CNS 15 dígitos — opcional" value={form.cns} onChange={e => setForm({ ...form, cns: e.target.value })} />
-            </div>
+            ) : null} />
             {/* UX-03 (#76): a situação não é escolhida no cadastro. Todo residente
                 entra "Em admissao" e só passa a "Ativo" ao concluir a admissão;
                 hospitalização é governada por Ausências. */}
