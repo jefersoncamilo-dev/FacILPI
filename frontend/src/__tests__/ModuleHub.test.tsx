@@ -94,10 +94,10 @@ beforeEach(() => {
 
 describe('UX-00C — hub do módulo', () => {
   it('acesso parcial: lista só as telas permitidas, cada card inteiro é o link', async () => {
-    comPermissoes(['residentes:ler', 'documentos:ler'])
-    renderEm('/modulos/residentes')
+    comPermissoes(['admissoes:ler', 'documentos:ler'])
+    renderEm('/modulos/admissoes')
 
-    expect(await cardsDoHub('Residentes')).toEqual(['/residentes', '/documentos'])
+    expect(await cardsDoHub('Admissões')).toEqual(['/admissoes', '/documentos'])
     expect(principal().queryByRole('button', { name: /Abrir/ })).toBeNull()
     expect(principal().getByRole('link', { name: /Documentos/ }).textContent).toContain('Documentos dos residentes e validação.')
   })
@@ -105,14 +105,17 @@ describe('UX-00C — hub do módulo', () => {
   it('item futuro nunca aparece, nem com permissões indisponíveis', async () => {
     mockPermissoes.mockRejectedValue({ response: { status: 404, data: { detail: 'Not Found' } } })
     renderEm('/modulos/residentes')
-    expect(await cardsDoHub('Residentes')).toEqual(['/residentes', '/admissoes', '/quartos', '/documentos'])
+    expect(await cardsDoHub('Residentes e prontuário')).toEqual([
+      '/residentes', '/multidisciplinar/fisioterapia', '/multidisciplinar/nutricao', '/multidisciplinar/psicologia',
+      '/multidisciplinar/servico_social', '/multidisciplinar/enfermagem',
+    ])
     expect(principal().queryByText('Estoque do Residente')).toBeNull()
   })
 
-  it('hub antigo de Multidisciplinar abre Cuidado, sem áreas sem permissão', async () => {
+  it('E5.1: hub antigo de Multidisciplinar abre Residentes e prontuário, sem áreas sem permissão', async () => {
     comPermissoes(TODAS)
     renderEm('/modulos/multidisciplinar')
-    expect(await cardsDoHub('Cuidado')).toEqual(['/sinais', '/intercorrencias', '/rotina', '/passagem', '/avaliacoes', '/plano'])
+    expect(await cardsDoHub('Residentes e prontuário')).toEqual(['/residentes'])
     for (const area of ['Fisioterapia', 'Nutrição', 'Psicologia', 'Serviço Social', 'Enfermagem']) {
       expect(screen.queryByText(area)).toBeNull()
     }
@@ -120,11 +123,17 @@ describe('UX-00C — hub do módulo', () => {
 
   it('módulo válido sem item permitido mostra "Sem acesso a este módulo"', async () => {
     comPermissoes(['residentes:ler'])
-    renderEm('/modulos/equipe')
+    renderEm('/modulos/gestao')
     expect(await principal().findByText('Sem acesso a este módulo')).toBeTruthy()
     expect(principal().getByRole('link', { name: 'Voltar ao início' }).getAttribute('href')).toBe('/')
     expect(principal().queryByRole('list')).toBeNull()
-    expect(menu().queryByRole('button', { name: 'Submenu de Equipe' })).toBeNull()
+    expect(menu().queryByRole('button', { name: 'Submenu de Gestão e configuração' })).toBeNull()
+  })
+
+  it('E5.1: hub antigo (Cuidado) leva ao grupo novo do plantão', async () => {
+    comPermissoes(TODAS)
+    renderEm('/modulos/cuidado')
+    expect(await cardsDoHub('Plantão agora')).toEqual(['/plantao', '/intercorrencias', '/sinais', '/rotina', '/passagem'])
   })
 
   it.each(['/modulos/nao-existe', '/modulos/plantao'])(
@@ -143,10 +152,10 @@ describe('UX-00C — sidebar híbrida', () => {
     comPermissoes(TODAS)
     renderEm('/')
 
-    await user.click(await menu().findByRole('link', { name: 'Cuidado' }))
-    expect(await cardsDoHub('Cuidado')).toEqual(['/sinais', '/intercorrencias', '/rotina', '/passagem', '/avaliacoes', '/plano'])
-    expect(menu().getByRole('button', { name: 'Submenu de Cuidado' }).getAttribute('aria-expanded')).toBe('true')
-    expect(menu().getByRole('link', { name: 'Cuidado' }).getAttribute('aria-current')).toBe('page')
+    await user.click(await menu().findByRole('link', { name: 'Plantão agora' }))
+    expect(await cardsDoHub('Plantão agora')).toEqual(['/plantao', '/intercorrencias', '/sinais', '/rotina', '/passagem'])
+    expect(menu().getByRole('button', { name: 'Submenu de Plantão agora' }).getAttribute('aria-expanded')).toBe('true')
+    expect(menu().getByRole('link', { name: 'Plantão agora' }).getAttribute('aria-current')).toBe('page')
   })
 
   it('chevron só expande/recolhe, sem navegar', async () => {
@@ -154,7 +163,7 @@ describe('UX-00C — sidebar híbrida', () => {
     comPermissoes(TODAS)
     renderEm('/')
 
-    const chevron = await menu().findByRole('button', { name: 'Submenu de Residentes' })
+    const chevron = await menu().findByRole('button', { name: 'Submenu de Residentes e prontuário' })
     await user.click(chevron)
     expect(chevron.getAttribute('aria-expanded')).toBe('true')
     expect(principal().getByText('tela início')).toBeTruthy()
@@ -168,16 +177,16 @@ describe('UX-00C — sidebar híbrida', () => {
     renderEm('/residentes/abc')
 
     expect(await principal().findByText('tela prontuário')).toBeTruthy()
-    expect((await menu().findByRole('button', { name: 'Submenu de Residentes' })).getAttribute('aria-expanded')).toBe('true')
+    expect((await menu().findByRole('button', { name: 'Submenu de Residentes e prontuário' })).getAttribute('aria-expanded')).toBe('true')
     const item = menu().getAllByRole('link', { name: 'Residentes' }).find(l => l.getAttribute('href') === '/residentes')
     expect(item?.getAttribute('aria-current')).toBe('page')
   })
 
-  it('deep link de item relocado (/sinais) abre o grupo Cuidado', async () => {
+  it('deep link de item relocado (/sinais) abre o grupo Plantão agora', async () => {
     comPermissoes(TODAS)
     renderEm('/sinais')
     expect(await principal().findByText('tela sinais')).toBeTruthy()
-    expect((await menu().findByRole('button', { name: 'Submenu de Cuidado' })).getAttribute('aria-expanded')).toBe('true')
+    expect((await menu().findByRole('button', { name: 'Submenu de Plantão agora' })).getAttribute('aria-expanded')).toBe('true')
   })
 })
 
@@ -195,7 +204,7 @@ describe('UX-00D — navegação inferior e sessão restrita', () => {
 
   it('"Mais" abre o Sheet só com os módulos permitidos e fecha ao navegar', async () => {
     const user = userEvent.setup()
-    comPermissoes(['sinais_vitais:ler'])
+    comPermissoes(['plantao:ler', 'sinais_vitais:ler'])
     renderEm('/')
 
     const mais = await rapida().findByRole('button', { name: 'Mais' })
@@ -203,22 +212,30 @@ describe('UX-00D — navegação inferior e sessão restrita', () => {
     await user.click(mais)
     const sheet = within(await screen.findByRole('dialog', { name: 'Menu de navegação' }))
     expect(mais.getAttribute('aria-expanded')).toBe('true')
-    expect(sheet.getAllByRole('link').map(l => l.getAttribute('href')).filter(h => h?.startsWith('/modulos/'))).toEqual(['/modulos/cuidado'])
+    expect(sheet.getAllByRole('link').map(l => l.getAttribute('href')).filter(h => h?.startsWith('/modulos/'))).toEqual(['/modulos/plantao-agora'])
 
-    await user.click(sheet.getByRole('link', { name: 'Cuidado' }))
-    expect(await cardsDoHub('Cuidado')).toEqual(['/sinais'])
+    await user.click(sheet.getByRole('link', { name: 'Plantão agora' }))
+    expect(await cardsDoHub('Plantão agora')).toEqual(['/plantao', '/sinais', '/rotina'])
     expect(screen.queryByRole('dialog', { name: 'Menu de navegação' })).toBeNull()
   })
 
-  it('só sinais_vitais:ler: Cuidado com Sinais Vitais e nada mais', async () => {
-    comPermissoes(['sinais_vitais:ler'])
-    renderEm('/modulos/cuidado')
+  it('só plantao:ler e sinais_vitais:ler: Plantão agora com o que essas chaves abrem e nada mais', async () => {
+    comPermissoes(['plantao:ler', 'sinais_vitais:ler'])
+    renderEm('/modulos/plantao-agora')
 
-    expect(await cardsDoHub('Cuidado')).toEqual(['/sinais'])
+    expect(await cardsDoHub('Plantão agora')).toEqual(['/plantao', '/sinais', '/rotina'])
     const hrefs = menu().getAllByRole('link', { hidden: true }).map(l => l.getAttribute('href'))
-    expect(hrefs).toEqual(['/', '/modulos/cuidado', '/sinais'])
-    expect(menu().getAllByRole('button', { name: /^Submenu de/ }).map(b => b.getAttribute('aria-label'))).toEqual(['Submenu de Cuidado'])
-    expect(rapida().queryByRole('link', { name: /Plantão|Residentes|Alertas/ })).toBeNull()
+    expect(hrefs).toEqual(['/', '/modulos/plantao-agora', '/plantao', '/sinais', '/rotina'])
+    expect(menu().getAllByRole('button', { name: /^Submenu de/ }).map(b => b.getAttribute('aria-label'))).toEqual(['Submenu de Plantão agora'])
+    expect(rapida().queryByRole('link', { name: /Residentes|Alertas/ })).toBeNull()
+  })
+
+  it('E5.1: só sinais_vitais:ler, sem o grupo do plantão: nenhum grupo no menu', async () => {
+    comPermissoes(['sinais_vitais:ler'])
+    renderEm('/')
+    await principal().findByText('tela início')
+    expect(menu().getAllByRole('link', { hidden: true }).map(l => l.getAttribute('href'))).toEqual(['/'])
+    expect(menu().queryAllByRole('button', { name: /^Submenu de/ })).toEqual([])
   })
 
   it('só sinais_vitais:ler: hub de outro módulo mostra "Sem acesso"', async () => {

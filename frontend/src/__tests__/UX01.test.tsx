@@ -112,15 +112,17 @@ describe('UX-01 — navegação reflete as permissões do contexto', () => {
     renderShell()
 
     // UX-00B: grupos recolhidos; `hidden: true` alcança itens de grupo fechado.
-    expect(await menu().findByRole('button', { name: 'Submenu de Residentes' })).toBeTruthy()
+    expect(await menu().findByRole('button', { name: 'Submenu de Residentes e prontuário' })).toBeTruthy()
     expect(menu().getByRole('link', { name: /Início/ })).toBeTruthy()
-    expect(menu().getByRole('button', { name: 'Submenu de Cuidado' })).toBeTruthy()
-    // UX-00C: "Residentes" é o hub do módulo e também a lista.
-    expect(menu().getAllByRole('link', { name: 'Residentes', hidden: true }).map(l => l.getAttribute('href'))).toEqual(['/modulos/residentes', '/residentes'])
-    expect(menu().getByRole('link', { name: /Sinais Vitais/, hidden: true })).toBeTruthy()
+    // UX-00C: o nome do grupo abre o hub; "Residentes" é a lista.
+    expect(menu().getByRole('link', { name: 'Residentes e prontuário' }).getAttribute('href')).toBe('/modulos/residentes')
+    expect(menu().getAllByRole('link', { name: 'Residentes', hidden: true }).map(l => l.getAttribute('href'))).toEqual(['/residentes'])
+    // E5.1: sem plantao:ler, o grupo do plantão não é desta sessão (nem com sinais_vitais:ler).
+    expect(menu().queryByRole('button', { name: 'Submenu de Plantão agora' })).toBeNull()
+    expect(menu().queryByRole('link', { name: /Sinais Vitais/, hidden: true })).toBeNull()
     expect(menu().queryByRole('link', { name: /Meu Plantão/, hidden: true })).toBeNull()
-    expect(menu().queryByRole('button', { name: 'Submenu de Equipe' })).toBeNull()
-    expect(menu().queryByRole('link', { name: /Funcionários/, hidden: true })).toBeNull()
+    expect(menu().queryByRole('button', { name: 'Submenu de Gestão e configuração' })).toBeNull()
+    expect(menu().queryByRole('link', { name: 'Equipe', hidden: true })).toBeNull()
     expect(menu().queryByRole('link', { name: /Admissões/, hidden: true })).toBeNull()
   })
 
@@ -128,10 +130,10 @@ describe('UX-01 — navegação reflete as permissões do contexto', () => {
     // O marcador "Em breve" continua suportado pela navegação; desde a UX-09
     // nenhuma tela do menu está pendente, então o teste afirma o inverso.
     seedSessao()
-    mockPermissoes.mockResolvedValue({ data: { scope: 'ilpi', permissoes: ['plantao:ler', 'passagem_plantao:ler', 'avaliacoes:ler', 'planos_cuidados:ler', 'quartos_leitos:ler'] } } as any)
+    mockPermissoes.mockResolvedValue({ data: { scope: 'ilpi', permissoes: ['plantao:ler', 'passagem_plantao:ler', 'avaliacoes:ler', 'planos_cuidados:ler', 'planos_cuidados:aprovar', 'quartos_leitos:ler', 'configuracoes:ler'] } } as any)
     renderShell()
 
-    for (const nome of [/Passagem de Plantão/, /Avaliações/, /Plano de Cuidados/, /Quartos/]) {
+    for (const nome of [/Passagem de Plantão/, /Avaliações e grau/, /Planos de cuidados/, /Quartos/]) {
       const link = await menu().findByRole('link', { name: nome, hidden: true })
       expect(within(link).queryByText('Em breve')).toBeNull()
     }
@@ -142,8 +144,8 @@ describe('UX-01 — navegação reflete as permissões do contexto', () => {
     mockPermissoes.mockRejectedValue({ response: { status: 404, data: { detail: 'Not Found' } } })
     renderShell()
 
-    expect(await menu().findByRole('link', { name: /Meu Plantão/ })).toBeTruthy()
-    expect(menu().getByRole('link', { name: /Funcionários/, hidden: true })).toBeTruthy()
+    expect(await menu().findByRole('link', { name: /Meu Plantão/, hidden: true })).toBeTruthy()
+    expect(menu().getByRole('link', { name: 'Equipe', hidden: true })).toBeTruthy()
   })
 
   it('módulos sem tela nem jornada nesta fase não aparecem no menu', async () => {
@@ -168,17 +170,17 @@ describe('UX-00B — sidebar em accordion', () => {
     mockPermissoes.mockResolvedValue({ data: { scope: 'ilpi', permissoes: todas } } as any)
     renderShell()
 
-    const residentes = await menu().findByRole('button', { name: 'Submenu de Residentes' })
+    const residentes = await menu().findByRole('button', { name: 'Submenu de Residentes e prontuário' })
     expect(residentes.getAttribute('aria-expanded')).toBe('false')
-    expect(menu().queryByRole('link', { name: 'Admissões' })).toBeNull()
+    expect(menu().queryByRole('link', { name: 'Residentes' })).toBeNull()
 
     await user.click(residentes)
     expect(residentes.getAttribute('aria-expanded')).toBe('true')
-    expect(menu().getByRole('link', { name: 'Admissões' })).toBeTruthy()
+    expect(menu().getByRole('link', { name: 'Residentes' })).toBeTruthy()
 
     await user.click(residentes)
     expect(residentes.getAttribute('aria-expanded')).toBe('false')
-    expect(menu().queryByRole('link', { name: 'Admissões' })).toBeNull()
+    expect(menu().queryByRole('link', { name: 'Residentes' })).toBeNull()
   })
 
   it('só um grupo aberto por vez e a escolha fica na aba', async () => {
@@ -187,11 +189,11 @@ describe('UX-00B — sidebar em accordion', () => {
     mockPermissoes.mockResolvedValue({ data: { scope: 'ilpi', permissoes: todas } } as any)
     renderShell()
 
-    await user.click(await menu().findByRole('button', { name: 'Submenu de Residentes' }))
-    await user.click(menu().getByRole('button', { name: 'Submenu de Cuidado' }))
-    expect(menu().getByRole('button', { name: 'Submenu de Residentes' }).getAttribute('aria-expanded')).toBe('false')
-    expect(menu().getByRole('button', { name: 'Submenu de Cuidado' }).getAttribute('aria-expanded')).toBe('true')
-    expect(sessionStorage.getItem('facilpi:nav:grupo')).toBe('cuidado')
+    await user.click(await menu().findByRole('button', { name: 'Submenu de Residentes e prontuário' }))
+    await user.click(menu().getByRole('button', { name: 'Submenu de Plantão agora' }))
+    expect(menu().getByRole('button', { name: 'Submenu de Residentes e prontuário' }).getAttribute('aria-expanded')).toBe('false')
+    expect(menu().getByRole('button', { name: 'Submenu de Plantão agora' }).getAttribute('aria-expanded')).toBe('true')
+    expect(sessionStorage.getItem('facilpi:nav:grupo')).toBe('plantao-agora')
   })
 
   it('o grupo da rota ativa abre sozinho e destaca módulo e item', async () => {
@@ -200,9 +202,9 @@ describe('UX-00B — sidebar em accordion', () => {
     mockPermissoes.mockResolvedValue({ data: { scope: 'ilpi', permissoes: todas } } as any)
     renderShell(<div>conteúdo</div>, '/sinais')
 
-    const cuidado = await menu().findByRole('button', { name: 'Submenu de Cuidado' })
-    expect(cuidado.getAttribute('aria-expanded')).toBe('true')
-    expect(menu().getByRole('button', { name: 'Submenu de Residentes' }).getAttribute('aria-expanded')).toBe('false')
+    const plantao = await menu().findByRole('button', { name: 'Submenu de Plantão agora' })
+    expect(plantao.getAttribute('aria-expanded')).toBe('true')
+    expect(menu().getByRole('button', { name: 'Submenu de Residentes e prontuário' }).getAttribute('aria-expanded')).toBe('false')
     expect(menu().getByRole('link', { name: 'Sinais Vitais' }).getAttribute('aria-current')).toBe('page')
   })
 
@@ -211,12 +213,12 @@ describe('UX-00B — sidebar em accordion', () => {
     sessionStorage.setItem('facilpi:nav:grupo', 'residentes')
     mockPermissoes.mockResolvedValue({ data: { scope: 'ilpi', permissoes: todas } } as any)
     const primeira = renderShell()
-    expect((await menu().findByRole('button', { name: 'Submenu de Residentes' })).getAttribute('aria-expanded')).toBe('true')
+    expect((await menu().findByRole('button', { name: 'Submenu de Residentes e prontuário' })).getAttribute('aria-expanded')).toBe('true')
     primeira.unmount()
 
     sessionStorage.setItem('facilpi:nav:grupo', 'multidisciplinar')
     renderShell()
-    await menu().findByRole('button', { name: 'Submenu de Residentes' })
+    await menu().findByRole('button', { name: 'Submenu de Residentes e prontuário' })
     expect(menu().queryByRole('button', { name: 'Submenu de Multidisciplinar' })).toBeNull()
     for (const botao of menu().getAllByRole('button', { expanded: false })) expect(botao).toBeTruthy()
     expect(menu().queryAllByRole('button', { expanded: true })).toHaveLength(0)

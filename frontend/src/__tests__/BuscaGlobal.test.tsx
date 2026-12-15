@@ -35,7 +35,8 @@ function renderBusca(onOpenChange = vi.fn()) {
 const campo = () => screen.getByRole('combobox', { name: 'Buscar residente ou tela' })
 
 beforeEach(() => {
-  permissoes = ['residentes:ler', 'sinais_vitais:ler']
+  // E5.1: Sinais Vitais fica no grupo do plantão, que é de quem tem plantao:ler.
+  permissoes = ['residentes:ler', 'sinais_vitais:ler', 'plantao:ler']
   mockResidentes.mockReset()
   mockResidentes.mockResolvedValue([
     { id: 'r1', nome: 'João Teste Sintético' },
@@ -81,7 +82,7 @@ describe('UX-NAV-1 — busca global', () => {
     renderBusca()
     await user.type(campo(), 'intercorr')
     expect(await screen.findByText('Nenhum residente ou tela encontrado')).toBeTruthy()
-    expect(telasDaBusca(c => !c || permissoes.includes(c)).map(t => t.to)).toEqual(['/', '/residentes', '/sinais', '/relatorios'])
+    expect(telasDaBusca(c => !c || permissoes.includes(c)).map(t => t.to)).toEqual(['/', '/plantao', '/sinais', '/rotina', '/residentes'])
   })
 
   it('sem residentes:ler não consulta residentes', async () => {

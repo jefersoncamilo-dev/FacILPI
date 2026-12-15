@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
-import { ChevronDown, ChevronRight, FileText, Info, Pill, X, type LucideIcon } from 'lucide-react'
+import { Link, useParams, useSearchParams } from 'react-router'
+import { CalendarClock, ChevronDown, ChevronRight, ClipboardCheck, FileText, Info, NotebookPen, Pill, Stethoscope, X, type LucideIcon } from 'lucide-react'
 import { AcessoNegado } from '../components/ui/states'
 import { api } from '../services/api'
 import {
@@ -40,21 +40,37 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 // UX-NAV-3: as 7 abas da ficha, na ordem da rotina. Cada uma aparece só com
 // uma das chaves que a alimentam; a primeira permitida é a padrão. O backend
 // continua decidindo cada consulta.
-type AbaFicha = 'hoje' | 'resumo' | 'medicacao' | 'saude' | 'monitoramento' | 'cuidados' | 'social' | 'linha-do-tempo' | 'documentos'
+type AbaFicha = 'hoje' | 'resumo' | 'saude' | 'monitoramento' | 'medicacao' | 'avaliacoes' | 'planos' | 'atendimentos'
+  | 'social' | 'documentos' | 'linha-do-tempo' | 'agenda'
+// Pós-QA E5.1: áreas da equipe que têm atendimentos por residente.
+const AREAS_ATENDIMENTO = [
+  { area: 'enfermagem', rotulo: 'Enfermagem' },
+  { area: 'fisioterapia', rotulo: 'Fisioterapia' },
+  { area: 'nutricao', rotulo: 'Nutrição' },
+  { area: 'psicologia', rotulo: 'Psicologia' },
+  { area: 'servico_social', rotulo: 'Serviço Social' },
+] as const
 const ABAS_FICHA: { id: AbaFicha; rotulo: string; chaves: string[] | null }[] = [
   { id: 'hoje', rotulo: 'Hoje', chaves: ['plantao:ler', 'sinais_vitais:ler'] },
   { id: 'resumo', rotulo: 'Resumo', chaves: null },
-  { id: 'medicacao', rotulo: 'Medicação', chaves: ['prescricoes:ler', 'administracoes:ler'] },
   // #344: alergias estruturadas ficam na aba Saúde.
   { id: 'saude', rotulo: 'Saúde', chaves: ['sinais_vitais:ler', 'intercorrencias:ler', 'avaliacoes:ler', 'alergias:ler'] },
   // UX-NAV-4 (#298): evolução dos sinais vitais por medida.
   { id: 'monitoramento', rotulo: 'Monitoramento', chaves: ['sinais_vitais:ler'] },
-  { id: 'cuidados', rotulo: 'Cuidados e PAIS', chaves: ['planos_cuidados:ler', 'programacoes:ler', 'execucoes:ler', 'grau_dependencia:ler', 'avaliacoes:ler'] },
+  { id: 'medicacao', rotulo: 'Medicação', chaves: ['prescricoes:ler', 'administracoes:ler'] },
+  // Pós-QA E5.1: a antiga "Cuidados e PAIS" vira Avaliações e Planos (PAIS e PIA juntos).
+  { id: 'avaliacoes', rotulo: 'Avaliações', chaves: ['avaliacoes:ler', 'grau_dependencia:ler'] },
+  { id: 'planos', rotulo: 'Planos', chaves: ['planos_cuidados:ler', 'pia:ler', 'programacoes:ler', 'execucoes:ler'] },
+  { id: 'atendimentos', rotulo: 'Atendimentos da equipe', chaves: AREAS_ATENDIMENTO.map(a => `multidisciplinar.${a.area}:ler`) },
   // Pós-QA E4.4: familiares, representação legal, anamnese e Serviço Social.
   { id: 'social', rotulo: 'Social e família', chaves: ['familiares:ler', 'representacao_legal:ler', 'anamnese_social:ler', 'multidisciplinar.servico_social:ler', 'registro_violencia:ler'] },
-  { id: 'linha-do-tempo', rotulo: 'Linha do tempo', chaves: null },
   { id: 'documentos', rotulo: 'Documentos', chaves: ['documentos:ler'] },
+  { id: 'linha-do-tempo', rotulo: 'Linha do tempo', chaves: null },
+  { id: 'agenda', rotulo: 'Agenda', chaves: ['agenda:ler'] },
 ]
+
+/** E5.1: abas antigas (links salvos) que agora têm outro nome. */
+export const ABAS_ANTIGAS: Record<string, AbaFicha> = { cuidados: 'planos' }
 
 export function abasPermitidas(pode: (chave?: string) => boolean) {
   return ABAS_FICHA.filter(a => !a.chaves || a.chaves.some(c => pode(c)))
@@ -102,10 +118,22 @@ export function ResidenteProntuario() {
   // UX-NAV-3: aba na URL (`?aba=`). Inválida ou sem permissão cai na primeira
   // permitida, sem entrada no histórico, com aviso dispensável.
   const abas = abasPermitidas(pode)
+  // E5.1: `?aba=` antiga é trocada pela nova, sem entrada no histórico.
+  const [params, setParams] = useSearchParams()
+  const abaAntiga = ABAS_ANTIGAS[params.get('aba') ?? '']
+  useEffect(() => {
+    if (!abaAntiga) return
+    setParams(atual => {
+      const p = new URLSearchParams(atual)
+      p.set('aba', abaAntiga)
+      return p
+    }, { replace: true })
+  }, [abaAntiga, setParams])
   const { ativa: aba, trocar: trocarAba, invalida, pedida } = useAbaUrl(
     abas.map(a => a.id),
     'aba',
-    statusPermissoes !== 'carregando',
+    // Enquanto a aba antiga é trocada, nada é corrigido nem avisado.
+    statusPermissoes !== 'carregando' && !abaAntiga,
   )
   const [aviso, setAviso] = useState('')
   useEffect(() => {
@@ -404,14 +432,26 @@ export function ResidenteProntuario() {
               </>
             ) : aba === 'monitoramento' ? (
               <MonitoramentoSinais residenteId={id} versao={versaoDados} />
-            ) : aba === 'cuidados' ? (
+            ) : aba === 'avaliacoes' ? (
+              <AtalhoFicha to={`/avaliacoes?residente=${id}`} icone={ClipboardCheck} titulo="Avaliações e grau de dependência" texto="Aplicar e consultar as avaliações deste residente." />
+            ) : aba === 'planos' ? (
               <>
+                {/* E5.1: PAIS e PIA lado a lado. */}
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {pode('planos_cuidados:ler') && <AtalhoFicha to={`/plano?residente=${id}`} icone={FileText} titulo="Plano de cuidados (PAIS)" texto="Objetivos, ações e revisões." />}
-                  {pode('avaliacoes:ler') && <AtalhoFicha to={`/avaliacoes?residente=${id}`} icone={FileText} titulo="Avaliações" texto="Avaliações e grau de dependência." />}
+                  {pode('planos_cuidados:ler') && <AtalhoFicha to={`/plano?residente=${id}`} icone={NotebookPen} titulo="Plano de cuidados (PAIS)" texto="Necessidades, metas, intervenções e versões." />}
+                  {pode('pia:ler') && <AtalhoFicha to={`/pia?residente=${id}`} icone={FileText} titulo="Plano Individual de Atendimento (PIA)" texto="A vida do residente na instituição e as versões." />}
                 </div>
                 <LinhaDoTempoCategoria residenteId={id} categoria="assistencia" titulo="Histórico de cuidados" vazio="Nenhum cuidado, plano ou grau registrado." versao={versaoDados} />
               </>
+            ) : aba === 'atendimentos' ? (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {AREAS_ATENDIMENTO.filter(a => pode(`multidisciplinar.${a.area}:ler`)).map(a => (
+                  <AtalhoFicha key={a.area} to={`/multidisciplinar/${a.area}?residente=${id}`} icone={Stethoscope}
+                               titulo={a.rotulo} texto={`Atendimentos e evoluções de ${a.rotulo.toLowerCase()} deste residente.`} />
+                ))}
+              </div>
+            ) : aba === 'agenda' ? (
+              <AtalhoFicha to={`/agenda?residente=${id}`} icone={CalendarClock} titulo="Agenda do residente" texto="Consultas e compromissos deste residente." />
             ) : aba === 'social' ? (
               <SocialFamilia residenteId={id} />
             ) : aba === 'documentos' ? (
