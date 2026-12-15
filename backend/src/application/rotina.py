@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import AwareDatetime
-from sqlalchemy import exists, select, update
+from sqlalchemy import exists, or_, select, update
 from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -308,11 +308,39 @@ async def _validate_programacao_base(db, payload, context):
     return plano, intervencao
 
 
+HORARIO_JA_PROGRAMADO = "HORARIO_JA_PROGRAMADO"
+
+
+async def _bloquear_horario_ja_programado(db, payload, context) -> None:
+    """E3.5: a mesma intervencao nao recebe o mesmo horario duas vezes em
+    vigencias que se sobrepoem (o QA programou de novo sem saber; viravam dois
+    cuidados iguais no Meu Plantao). Outro horario, ou vigencia sem sobreposicao,
+    continua permitido."""
+    inicio = _utc(payload.vigencia_inicio)
+    fim = _utc(payload.vigencia_fim) if payload.vigencia_fim else None
+    query = select(m.ProgramacaoCuidado).where(
+        m.ProgramacaoCuidado.ilpi_id == context.ilpi_id,
+        m.ProgramacaoCuidado.plano_id == payload.plano_id,
+        m.ProgramacaoCuidado.intervencao_id == payload.intervencao_id,
+        m.ProgramacaoCuidado.situacao == "ativa",
+        or_(m.ProgramacaoCuidado.vigencia_fim.is_(None), m.ProgramacaoCuidado.vigencia_fim >= inicio),
+    )
+    if fim is not None:
+        query = query.where(m.ProgramacaoCuidado.vigencia_inicio <= fim)
+    novos = set(payload.horarios)
+    repetidos = sorted({h for prog in (await db.scalars(query)).all() for h in (prog.horarios or []) if h in novos})
+    if repetidos:
+        raise HTTPException(status_code=409, detail={"code": HORARIO_JA_PROGRAMADO, "message": (
+            f"Esta intervenção já tem cuidado programado às {', '.join(repetidos)}. "
+            "Escolha outro horário ou encerre a programação existente antes.")})
+
+
 @programacoes_router.post("/", response_model=s.ProgramacaoResponse, status_code=201)
 async def criar_programacao(payload: s.ProgramacaoCreate, request: Request, db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("programacoes:criar"))):
     async with _write(db):
         plano, _ = await _validate_programacao_base(db, payload, context)
+        await _bloquear_horario_ja_programado(db, payload, context)
         values = payload.model_dump()
         # E1.1 (#371): a programacao grava o fuso da ILPI, nunca o do navegador.
         values["timezone"] = (await fuso_da_ilpi(db, context.ilpi_id)).key
