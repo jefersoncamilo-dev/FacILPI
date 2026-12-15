@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronDown, ClipboardList, Loader2 } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { ChevronDown, ClipboardList, Loader2, Printer } from 'lucide-react'
 import { formatDate, formatDateTime, mensagemDeErro } from '../../services/api'
 import { usePermissoesOuPadrao } from '../../context/PermissoesContext'
 import {
@@ -44,6 +45,7 @@ export function AnamneseSocial({ residenteId, somenteLeitura = false, comResumo 
   const [editando, setEditando] = useState(false)
   const [historicoAberto, setHistoricoAberto] = useState(false)
   const [aviso, setAviso] = useState('')
+  const [imprimindo, setImprimindo] = useState<VersaoAnamnese | null>(null)
 
   const carregar = useCallback(() => {
     setErro('')
@@ -73,7 +75,7 @@ export function AnamneseSocial({ residenteId, somenteLeitura = false, comResumo 
       {erro ? <p role="alert" className="text-sm text-critico-texto">{erro}</p>
         : !versoes ? <p className="text-sm text-muted-foreground">Carregando…</p>
         : !vigente ? <p className="text-sm text-muted-foreground">Anamnese social ainda não registrada.</p>
-        : <ConteudoVersao v={vigente} />}
+        : <ConteudoVersao v={vigente} aoImprimir={() => setImprimindo(vigente)} />}
 
       {comResumo && <ResumoDeLeitura residenteId={residenteId} />}
 
@@ -86,11 +88,15 @@ export function AnamneseSocial({ residenteId, somenteLeitura = false, comResumo 
           </button>
           {historicoAberto && (
             <ol className="space-y-3">
-              {anteriores.map(v => <li key={v.id} className="rounded-lg bg-muted px-3 py-2"><ConteudoVersao v={v} /></li>)}
+              {anteriores.map(v => (
+                <li key={v.id} className="rounded-lg bg-muted px-3 py-2"><ConteudoVersao v={v} aoImprimir={() => setImprimindo(v)} /></li>
+              ))}
             </ol>
           )}
         </div>
       )}
+
+      {imprimindo && <FichaImpressa residenteId={residenteId} versao={imprimindo} aoTerminar={() => setImprimindo(null)} />}
 
       {editando && (
         <RegistrarAnamnese residenteId={residenteId} atual={vigente} aoFechar={() => setEditando(false)}
@@ -100,11 +106,18 @@ export function AnamneseSocial({ residenteId, somenteLeitura = false, comResumo 
   )
 }
 
-export function ConteudoVersao({ v }: { v: VersaoAnamnese }) {
+export function ConteudoVersao({ v, aoImprimir }: { v: VersaoAnamnese; aoImprimir?: () => void }) {
   const preenchidos = CAMPOS_ANAMNESE.filter(([c]) => v[c])
   return (
     <div className="space-y-2 text-sm">
-      <p className="text-xs text-muted-foreground">Versão {v.versao} · {autoriaDaVersao(v)}</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">Versão {v.versao} · {autoriaDaVersao(v)}</p>
+        {aoImprimir && (
+          <Button variant="ghost" size="sm" onClick={aoImprimir} aria-label={`Imprimir a versão ${v.versao} da anamnese`}>
+            <Printer aria-hidden="true" /> Imprimir
+          </Button>
+        )}
+      </div>
       <dl className="space-y-2">
         {preenchidos.map(([c, rotulo]) => (
           <div key={c}>
@@ -114,6 +127,58 @@ export function ConteudoVersao({ v }: { v: VersaoAnamnese }) {
         ))}
       </dl>
     </div>
+  )
+}
+
+/**
+ * E4.6: ficha impressa de uma versão da anamnese. Só existe durante a
+ * impressão; o rodapé traz autora, CRESS e data da versão (da sessão de quem
+ * registrou, nunca digitados), e se repete em cada folha.
+ */
+function FichaImpressa({ residenteId, versao: v, aoTerminar }: {
+  residenteId: string
+  versao: VersaoAnamnese
+  aoTerminar: () => void
+}) {
+  const [residente, setResidente] = useState<{ nome: string; data_nascimento?: string | null } | null | undefined>(undefined)
+
+  useEffect(() => {
+    let ativo = true
+    anamneseApi.residente(residenteId).then(r => { if (ativo) setResidente(r) }).catch(() => { if (ativo) setResidente(null) })
+    return () => { ativo = false }
+  }, [residenteId])
+
+  useEffect(() => {
+    if (residente === undefined) return
+    window.addEventListener('afterprint', aoTerminar, { once: true })
+    window.print()
+    return () => window.removeEventListener('afterprint', aoTerminar)
+  }, [residente, aoTerminar])
+
+  const preenchidos = CAMPOS_ANAMNESE.filter(([c]) => v[c])
+  return createPortal(
+    <article className="ficha-impressa" aria-label="Ficha social para impressão">
+      <h1 className="text-xl font-bold">Anamnese social</h1>
+      {residente && (
+        <p className="mt-1">
+          Residente: <strong>{residente.nome}</strong>
+          {residente.data_nascimento ? ` · nascido(a) em ${formatDate(residente.data_nascimento)}` : ''}
+        </p>
+      )}
+      <p className="mt-1">Versão {v.versao}</p>
+      <dl className="mt-4 space-y-3">
+        {preenchidos.map(([c, rotulo]) => (
+          <div key={c}>
+            <dt className="font-bold">{rotulo}</dt>
+            <dd className="whitespace-pre-wrap">{v[c]}</dd>
+          </div>
+        ))}
+      </dl>
+      <footer className="ficha-impressa-rodape">
+        Registrado por {v.autor_nome}{v.autor_registro ? ` · ${v.autor_registro}` : ''} · {formatDateTime(v.created_at)}
+      </footer>
+    </article>,
+    document.body,
   )
 }
 
