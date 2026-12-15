@@ -42,7 +42,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..infrastructure import models as m
 from ..infrastructure.database import get_db
-from . import escalas, schemas as s, sinais_limites
+from . import escalas, representacao_legal, schemas as s, sinais_limites
 from .audit import add_audit
 from .fase5a2d import capacidade_e_leitos_ativos
 from .rotina import _has_admin_vigente, _has_execucao_vigente, _utc, garantir_horizonte, local_do_leito
@@ -202,25 +202,28 @@ async def _admissoes(db, ilpi, agora, c: _Coletor):
                   detalhe=f"Sem avanço há {_plural(dias, 'dia', 'dias')}.", desde=desde)
 
 
-async def _documentos(db, ilpi, cal: _Calendario, c: _Coletor):
+async def _documentos(db, ilpi, cal: _Calendario, c: _Coletor, ve_restritos: bool):
     docs = (await db.scalars(select(m.Documento).where(m.Documento.instituicao_id == ilpi)
                              .order_by(m.Documento.created_at, m.Documento.id))).all()
     horizonte = cal.hoje + timedelta(days=DIAS_DOCUMENTO_VENCENDO)
     for doc in docs:
+        # E4.3 (revisão do PO): documento de representação legal (curatela, procuração...)
+        # só tem o tipo nomeado para quem vê os detalhes; os demais veem a pendência genérica.
+        nome = "" if not ve_restritos and representacao_legal.documento_restrito(doc.tipo) else f": {doc.tipo}"
         # Mesmo predicado da pendencia da admissao: so a validacao humana cumpre.
         if doc.obrigatorio and doc.situacao != "validado":
             c.add("documento_aguardando_validacao", "admissao_documentos", "atencao",
-                  f"Documento obrigatório aguardando validação: {doc.tipo}",
+                  f"Documento obrigatório aguardando validação{nome}",
                   referencia=doc.id, residente_id=doc.residente_id, desde=doc.created_at)
         if doc.validade is None:
             continue
         prazo = cal.fim_do_dia(doc.validade)
         if doc.validade < cal.hoje:
-            c.add("documento_vencido", "admissao_documentos", "atencao", f"Documento vencido: {doc.tipo}",
+            c.add("documento_vencido", "admissao_documentos", "atencao", f"Documento vencido{nome}",
                   referencia=doc.id, residente_id=doc.residente_id, detalhe=f"Venceu em {_data_br(doc.validade)}.",
                   desde=prazo, prazo=prazo)
         elif doc.validade <= horizonte:
-            c.add("documento_vencendo", "admissao_documentos", "aviso", f"Documento vence em breve: {doc.tipo}",
+            c.add("documento_vencendo", "admissao_documentos", "aviso", f"Documento vence em breve{nome}",
                   referencia=doc.id, residente_id=doc.residente_id, detalhe=f"Vence em {_data_br(doc.validade)}.",
                   prazo=prazo)
 
@@ -495,7 +498,7 @@ async def projetar(db: AsyncSession, context: SecurityContext) -> _Projecao:
         await _admissoes(db, ilpi, agora, c)
         c.avaliou("admissao_parada")
     if "documentos:ler" in chaves:
-        await _documentos(db, ilpi, cal, c)
+        await _documentos(db, ilpi, cal, c, "representacao_legal:ler_detalhes" in chaves)
         c.avaliou("documento_aguardando_validacao", "documento_vencido", "documento_vencendo")
     if "avaliacoes:ler" in chaves:
         await _avaliacoes(db, ilpi, cal, c)

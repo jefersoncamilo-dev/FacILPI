@@ -144,6 +144,44 @@ def test_cuidador_ve_quem_responde_mas_nao_o_processo_nem_pela_api(prontuario_db
     asyncio.run(_with_client(prontuario_db, op))
 
 
+def test_rt_registra_e_central_nao_nomeia_documento_restrito(prontuario_db):
+    """Revisão do PO (Etapa 4): o RT também registra a representação (o Administrativo
+    só lê) e a Central de alertas não nomeia o documento de representação para quem não
+    vê os detalhes: só a pendência genérica."""
+    async def op(client, db):
+        ilpi, res, h_ss, _, h_adm = await _cenario(db)
+        rt = await _create_ilpi_user(db, ilpi, profile_key="responsavel_tecnico", permissions={
+            "residentes:ler", "familiares:ler", "documentos:ler", "alertas:ler", "representacao_legal:ler",
+            "representacao_legal:ler_detalhes", "representacao_legal:registrar"})
+        # Lê a Central e documentos, sem os detalhes da representação (perfil da casa).
+        gestao = await _create_ilpi_user(db, ilpi, profile_key="recepcao_da_casa",
+                                         permissions=ADMINISTRATIVO | {"alertas:ler"})
+        await db.commit()
+        h_rt, h_gestao = _headers(rt, ilpi_id=ilpi.id), _headers(gestao, ilpi_id=ilpi.id)
+        filha = await _familiar(client, h_ss, res.id, "Maria Filha")
+
+        assert (await client.post(_url(res.id), headers=h_adm, json={"situacao": "nao_tem"})).status_code == 403
+        r = await client.post(_url(res.id), headers=h_rt, json={"situacao": "tem", "curador_familiar_id": filha,
+                                                                "responde_acompanhamento": True})
+        assert r.status_code == 201, r.text
+
+        for tipo in ("Termo ou certidão de curatela", "RG"):
+            r = await client.post("/api/documentos/", headers=h_ss, json={
+                "residente_id": res.id, "tipo": tipo, "validade": "2020-01-01"})
+            assert r.status_code == 201, r.text
+
+        def vencidos(payload):
+            return sorted(a["titulo"] for a in payload["alertas"] if a["regra"] == "documento_vencido")
+
+        sem_detalhes = await client.get("/api/central-alertas/", headers=h_gestao)
+        assert sem_detalhes.status_code == 200, sem_detalhes.text
+        assert vencidos(sem_detalhes.json()) == ["Documento vencido", "Documento vencido: RG"]
+        assert "curatela" not in sem_detalhes.text.lower()
+        com_detalhes = (await client.get("/api/central-alertas/", headers=h_rt)).json()
+        assert vencidos(com_detalhes) == ["Documento vencido: RG", "Documento vencido: Termo ou certidão de curatela"]
+    asyncio.run(_with_client(prontuario_db, op))
+
+
 def test_registro_coerente_e_do_mesmo_residente(prontuario_db):
     async def op(client, db):
         ilpi, res, h_ss, _, _ = await _cenario(db)
@@ -194,7 +232,9 @@ def test_056_concede_por_perfil_e_downgrade_preserva_historico(migration_db):
     assert rl("assistente_social") == {"representacao_legal:ler", "representacao_legal:ler_detalhes",
                                        "representacao_legal:registrar"}
     assert {"documentos:criar", "documentos:anexar"} <= chaves["assistente_social"]
-    assert rl("responsavel_tecnico") == {"representacao_legal:ler", "representacao_legal:ler_detalhes"}
+    # Revisão do PO (Etapa 4): o RT também registra; o Administrativo só lê.
+    assert rl("responsavel_tecnico") == {"representacao_legal:ler", "representacao_legal:ler_detalhes",
+                                         "representacao_legal:registrar"}
     assert rl("ilpi_admin") == {"representacao_legal:ler", "representacao_legal:ler_detalhes",
                                 "representacao_legal:registrar"}
     for perfil in ("cuidador", "administrativo", "enfermagem", "medico", "nutricionista", "psicologo"):
