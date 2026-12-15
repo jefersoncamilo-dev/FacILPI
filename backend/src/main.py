@@ -18,7 +18,7 @@ from contextlib import asynccontextmanager
 
 from .infrastructure.database import get_db, Base, engine, DATABASE_URL
 from .infrastructure import models as m
-from .application import escalas, schemas as s, sinais_limites
+from .application import escalas, representacao_legal, schemas as s, sinais_limites
 from .application.mensagens_validacao import em_portugues
 from .application.portal_familia import familiar_portal_router, portal_router
 from .application.complementares import agenda_router, estoque_router, financeiro_router, multidisciplinar_router, pia_router
@@ -350,6 +350,8 @@ def make_crud_router(
     parent_filter_param: str | None = None,
     get_check=None,
     enrich=None,
+    query_scope=None,
+    before_write=None,
 ):
     # D1: filtro por pai na listagem, opt-in por roteador. Declarar o parametro
     # numa assinatura unica o faria aparecer no OpenAPI de TODOS os roteadores da
@@ -392,7 +394,10 @@ def make_crud_router(
                 and context.scope == ILPI_SCOPE
                 and context.ilpi_id is not None
             ):
-                return query.where(getattr(model, tenant_column) == context.ilpi_id)
+                query = query.where(getattr(model, tenant_column) == context.ilpi_id)
+                # E4.3: recorte extra por permissão (ex.: documentos restritos),
+                # na mesma consulta de listar, abrir, editar e excluir.
+                return query_scope(query, context) if query_scope is not None else query
             # Fail-closed: sem contexto ILPI válido, nada é listado.
             return query.where(false())
         return query
@@ -513,6 +518,8 @@ def make_crud_router(
         for k, v in list(data.items()):
             if isinstance(v, str):
                 data[k] = v.strip()
+        if before_write is not None:
+            await before_write(db, context, data)
         obj = model(**data)
         db.add(obj)
         # flush para o id gerado pelo default existir antes da auditoria; o
@@ -578,6 +585,8 @@ def make_crud_router(
             # Vínculo pai é imutável via PUT genérico: ignora o valor do
             # cliente. Troca de vínculo exige fluxo próprio, auditável.
             data.pop(parent_check["id_field"], None)
+        if before_write is not None:
+            await before_write(db, context, data)
         update_values = {}
         for k, v in data.items():
             if isinstance(v, str):
@@ -717,7 +726,16 @@ documentos_router = make_crud_router(
     # D1: expoe ?residente_id= (tambem em familiares, M13). Sem o parametro a
     # resposta e identica a anterior.
     parent_filter_param="residente_id",
+    # E4.3: documentos de representação legal (curatela, procuração...) só para
+    # quem tem representacao_legal:ler_detalhes; sem ela, 404 e fora da lista.
+    query_scope=representacao_legal.ocultar_documentos_restritos,
+    before_write=representacao_legal.preparar_documento,
 )
+
+
+def _exigir_documento_visivel(context, obj) -> None:
+    if not representacao_legal.documento_visivel(context, obj):
+        raise HTTPException(status_code=404, detail={"code": RESOURCE_NOT_FOUND, "message": "Recurso não encontrado"})
 
 
 # Issue #25: ato dedicado de validação documental. Fecha o bypass do PUT
@@ -744,6 +762,7 @@ async def validar_documento(
     if not obj:
         # Inexistente e cross-tenant preservam o mesmo contrato 404.
         raise HTTPException(status_code=404, detail={"code": RESOURCE_NOT_FOUND, "message": "Recurso não encontrado"})
+    _exigir_documento_visivel(context, obj)
     if obj.situacao == "validado":
         raise HTTPException(status_code=409, detail={"code": DOCUMENTO_JA_VALIDADO, "message": "Documento já validado"})
     before = {"situacao": obj.situacao, "validado_por": obj.validado_por, "validado_em": None}
@@ -885,6 +904,7 @@ async def anexar_arquivo_documento(
     )).scalar_one_or_none()
     if not obj:
         raise HTTPException(status_code=404, detail={"code": RESOURCE_NOT_FOUND, "message": "Recurso não encontrado"})
+    _exigir_documento_visivel(context, obj)
     if obj.arquivo:
         raise HTTPException(
             status_code=409,
@@ -1001,6 +1021,7 @@ async def baixar_arquivo_documento(
     )).scalar_one_or_none()
     if not obj:
         raise HTTPException(status_code=404, detail={"code": RESOURCE_NOT_FOUND, "message": "Recurso não encontrado"})
+    _exigir_documento_visivel(context, obj)
     if not obj.arquivo:
         raise HTTPException(
             status_code=404,
@@ -1901,6 +1922,7 @@ app.include_router(permissoes_router, prefix="/api")
 app.include_router(residentes_router, prefix="/api")
 app.include_router(familiares_router, prefix="/api")
 app.include_router(documentos_router, prefix="/api")
+app.include_router(representacao_legal.router, prefix="/api")
 app.include_router(alergias_router, prefix="/api")
 app.include_router(medicamentos_router, prefix="/api")
 app.include_router(prescricoes_router, prefix="/api")

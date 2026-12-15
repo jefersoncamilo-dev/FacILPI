@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..infrastructure import models as m
 from ..infrastructure.database import get_db
-from . import escalas, schemas as s
+from . import escalas, representacao_legal, schemas as s
 from .audit import add_audit
 from .security import RESOURCE_NOT_FOUND, SecurityContext, require_ilpi_context, require_permission
 
@@ -181,9 +181,12 @@ async def _pendencias(db, obj, context, lock=False):
         # validado cumpre independente de validade/arquivo; validade e arquivo
         # nunca bloqueiam e "vencido" nao e derivado como motivo nesta fase.
         cumprido = doc.situacao == "validado"
-        documentos.append({"id": doc.id, "tipo": doc.tipo, "obrigatorio": doc.obrigatorio,
-                           "situacao": doc.situacao, "validade": doc.validade,
-                           "cumprido": cumprido, "origem": "documentos.obrigatorio"})
+        # E4.3: documento de representação legal só aparece para quem vê os
+        # detalhes; a pendência (se obrigatório) continua contando.
+        if representacao_legal.documento_visivel(context, doc):
+            documentos.append({"id": doc.id, "tipo": doc.tipo, "obrigatorio": doc.obrigatorio,
+                               "situacao": doc.situacao, "validade": doc.validade,
+                               "cumprido": cumprido, "origem": "documentos.obrigatorio"})
         if doc.obrigatorio and not cumprido:
             # E3.7 (D6/D7): a pendência diz qual documento falta.
             pendencias.append({"codigo": "documentacao_pendente", "origem": "documentos.obrigatorio",

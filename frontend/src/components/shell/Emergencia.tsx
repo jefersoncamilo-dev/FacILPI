@@ -12,6 +12,7 @@ import { useGrausAtivos } from '../../hooks/useGrausAtivos'
 import { compararPorGrau } from '../../lib/grau'
 import { useAlergiasResidente } from '../../hooks/useAlergias'
 import { FaixaSeguranca } from '../residente/FaixaSeguranca'
+import { QuemResponde } from '../prontuario/RepresentacaoLegal'
 
 const BOTTOM_SHEET =
   'max-sm:bottom-0 max-sm:left-0 max-sm:top-auto max-sm:max-h-[92vh] max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]'
@@ -96,6 +97,7 @@ function ConteudoEmergencia({ onFechar }: { onFechar: () => void }) {
         </div>
         <FaixaSeguranca alergias={alergias.podeLer ? alergias.ativas ?? [] : undefined}
           carregando={alergias.carregando} erro={alergias.erro} />
+        <QuemResponde residenteId={escolhido} />
         <Link
           to={`/residentes/${escolhido}`}
           onClick={onFechar}

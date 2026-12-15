@@ -372,6 +372,7 @@ def test_fase3b_perfis_list_backend(perfis_db, monkeypatch):
         # grau_dependencia:ler a psicologo (faixa de seguranca). Sem permissao nova.
         # -38 vinculos: a 051 (#379, E2.0/E2.1/E2.4) retira do ilpi_admin as 32 escritas clinicas
         # (ato clinico e estorno) e de enfermagem e RT prescricoes:criar/atualizar/confirmar_alerta (6).
-        assert counts == {"permissoes": 132, "template_perfis": 12, "template_permissoes": 378}
+        # +3 permissoes e +18 vinculos: a 056 (#409, E4.3) cria representacao_legal:ler (10 perfis), ler_detalhes (SS, RT, ilpi_admin) e registrar (SS, RT, ilpi_admin), e da documentos:criar/anexar ao assistente social.
+        assert counts == {"permissoes": 135, "template_perfis": 12, "template_permissoes": 396}
 
     asyncio.run(_with_client(perfis_db, monkeypatch, scenario))
