@@ -127,7 +127,7 @@ Com o merge direto na `main`, o D4 vale **por PR que publica**, conforme o que o
 Até 23/11/2026, o D4 (20/10/2026) valia para o PR de promoção `fase-3b` → `main`, e exigia: os jobs de CI verdes; homologação com contas sintéticas; migrations aplicadas em ordem na homologação, por decisão humana; e aprovação explícita do responsável no PR de promoção.
 
 ### Pendências registradas (03/11/2026)
-- ~~Neon: aplicar as migrations 029 a 034 em ordem~~ — feito. Em 04/12/2026 o Neon estava na 036 (não na 038 registrada antes) e recebeu 037–041; em 05/12/2026 recebeu 042 e 043, e em 09/12/2026 a 044; está na 044.
+- ~~Neon: aplicar as migrations 029 a 034 em ordem~~ — feito. Em 04/12/2026 o Neon estava na 036 (não na 038 registrada antes) e recebeu 037–041; em 05/12/2026 recebeu 042 e 043, e em 09/12/2026 a 044. Em 15/12/2026 estava na 047 e recebeu 048–058 (pós-QA, Etapas 1 a 4, PRs #375 a #416), com backup `backup-pre-048`; está na 058. A 059 (#417) vai antes do merge do PR dela.
 - ~~Render: configurar o rewrite de `/api/*` e o `VITE_API_BASE_URL`~~ — o rewrite está ativo: `GET https://facilpi-web.onrender.com/api/health` responde 200 (02/12/2026). O `VITE_API_BASE_URL` não foi conferido.
 - Follow-ups: #164, #165, #166, fuso horário da grade de doses (M9), UUID em `Documentos.tsx`, validação visual do M1 e do M5. Resolvidos em 12/2026: #163, #173 e a tela de estorno da saída (#308).
 - Ordem dos complementares (D5) em `docs/ROADMAP.md` §20.

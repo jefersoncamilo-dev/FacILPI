@@ -15,6 +15,8 @@ export interface PlantaoItem {
   previsto_em?: string | null
   // Só `cuidado` carrega prioridade (vem da ProgramacaoCuidado).
   prioridade?: string | null
+  // #417: refeição da intervenção (DESJEJUM, ALMOCO…); com ela o registro pergunta "Quanto comeu".
+  refeicao?: string | null
   // G3: "Ala B · Quarto 12 · Leito A" do leito atual; null sem leito.
   local?: string | null
   // UX-01E: grau de dependência ATIVO ('Grau I' | 'Grau II' | 'Grau III'); null sem grau.
@@ -78,10 +80,9 @@ export interface ExecucaoCuidadoPayload {
 export type PercentualConsumido = 0 | 25 | 50 | 75 | 100
 export const PERCENTUAIS_CONSUMO: PercentualConsumido[] = [0, 25, 50, 75, 100]
 
-/** E3.7 (D53): "quanto comeu" só em cuidado de refeição (pelo nome da intervenção). */
-const PARECE_REFEICAO = /refei|alimenta|almo[cç]|jantar|caf[eé] da manh|lanche|ceia|dieta/i
-export function pareceRefeicao(texto: string | null | undefined): boolean {
-  return PARECE_REFEICAO.test(texto || '')
+/** #417: "quanto comeu" só em cuidado de refeição, pela refeição marcada na intervenção (não pelo nome). */
+export function ehRefeicao(item: { refeicao?: string | null }): boolean {
+  return Boolean(item.refeicao)
 }
 
 export async function registrarExecucaoCuidado(payload: ExecucaoCuidadoPayload) {
@@ -143,6 +144,8 @@ export interface ExecucaoRegistrada {
   motivo_estorno?: string | null
   substitui_id?: string | null
   descricao?: string | null
+  // #417: refeição da intervenção; a correção pergunta "Quanto comeu" com ela.
+  refeicao?: string | null
   executor_nome?: string | null
   percentual_consumido?: PercentualConsumido | null
 }

@@ -35,11 +35,11 @@ const PLANO = {
   motivo_encerramento: null, encerrado_em: null, anterior_id: null, motivo_versao: null, superseded_by: null, created_at: null,
   necessidades: [{ id: 'n1', descricao: 'Risco de queda', situacao: 'ativa', origem: 'manual' }],
   metas: [{ id: 'm1', descricao: 'Zero quedas', situacao: 'ativa' }],
-  intervencoes: [{ id: 'i1', descricao: 'Mudança de decúbito', situacao: 'ativa', perfil_responsavel: 'Enfermagem' }],
+  intervencoes: [{ id: 'i1', descricao: 'Mudança de decúbito', situacao: 'ativa', perfil_responsavel: 'enfermagem' }],
 }
 const PROG = {
   id: 'g1', residente_id: 'r1', plano_id: 'p1', intervencao_id: 'i1', horarios: ['08:00', '14:00'], timezone: 'America/Sao_Paulo',
-  vigencia_inicio: '2026-01-01T00:00:00Z', vigencia_fim: null, perfil_responsavel: 'Enfermagem', prioridade: 'alta', situacao: 'ativa',
+  vigencia_inicio: '2026-01-01T00:00:00Z', vigencia_fim: null, perfil_responsavel: 'enfermagem', prioridade: 'alta', situacao: 'ativa',
 }
 const OC = { id: 'o1', residente_id: 'r1', programacao_id: 'g1', intervencao_id: 'i1', previsto_em: '2026-10-24T17:00:00Z', situacao: 'prevista', pendente: true, motivo_cancelamento: null }
 
@@ -96,7 +96,7 @@ describe('M12 — programar horários no PAIS vigente', () => {
     await user.click(screen.getByRole('button', { name: 'Programar' }))
 
     await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/programacoes-cuidado/', expect.objectContaining({
-      plano_id: 'p1', intervencao_id: 'i1', horarios: ['10:00', '16:00'], perfil_responsavel: 'Enfermagem', prioridade: 'alta',
+      plano_id: 'p1', intervencao_id: 'i1', horarios: ['10:00', '16:00'], perfil_responsavel: 'enfermagem', prioridade: 'alta',
       timezone: expect.any(String), vigencia_inicio: expect.any(String),
     })))
     const corpo = mockPost.mock.calls[0][1] as Record<string, unknown>

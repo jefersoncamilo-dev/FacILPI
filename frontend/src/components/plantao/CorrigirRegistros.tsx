@@ -8,7 +8,7 @@ import {
   ROTULO_RESULTADO_CUIDADO,
   corrigirRegistro,
   listarRegistrosRecentes,
-  pareceRefeicao,
+  ehRefeicao,
   type ExecucaoRegistrada,
   type PercentualConsumido,
   type ResultadoCuidado,
@@ -194,7 +194,7 @@ function FormCorrecao({
   const [escolha, setEscolha] = useState<Escolha | null>(null)
   const [justificativa, setJustificativa] = useState('')
   // E3.7 (D53): na refeição, a correção também corrige quanto comeu.
-  const refeicao = pareceRefeicao(registro.descricao) || registro.percentual_consumido != null
+  const refeicao = ehRefeicao(registro) || registro.percentual_consumido != null
   const [percentual, setPercentual] = useState<PercentualConsumido | null>(registro.percentual_consumido ?? null)
   const [motivo, setMotivo] = useState('')
   const [salvando, setSalvando] = useState(false)

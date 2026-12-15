@@ -208,6 +208,33 @@ describe('PAIS — ciclo no detalhe', () => {
     expect(mockPost).toHaveBeenCalledWith('/planos-cuidados/p1/metas', { descricao: 'Hidratar 2 L/dia', necessidade_id: 'n1' })
   })
 
+  it('#417 (P18): frequência, perfil responsável e refeição saem da lista', async () => {
+    const user = userEvent.setup()
+    responde([plano({ id: 'p1', situacao: 'em_elaboracao', necessidades: [], metas: [],
+      intervencoes: [item('i1', 'Oferecer almoço', { frequencia: 'diaria', perfil_responsavel: 'nutricionista', refeicao: 'ALMOCO' }),
+        item('i2', 'Banho', { frequencia: '2x ao dia', perfil_responsavel: 'Cuidadores' })] })])
+    mockPost.mockResolvedValue({ data: {} } as any)
+    renderEm('/plano/p1')
+    const regiao = within(await screen.findByRole('region', { name: 'Intervenções' }))
+    expect(regiao.getByText(/Diária · Nutrição · refeição: Almoço/)).toBeTruthy()
+    // Texto anterior à lista segue legível.
+    expect(regiao.getByText(/2x ao dia · Cuidadores/)).toBeTruthy()
+
+    await user.click(regiao.getByRole('button', { name: /Adicionar/ }))
+    const dialog = within(await screen.findByRole('dialog'))
+    const opcoes = (rotulo: string) => [...(dialog.getByLabelText(rotulo) as HTMLSelectElement).options].map(o => o.text)
+    expect(opcoes('Frequência')).toEqual(['Não informada', 'Diária', 'Semanal', 'Quinzenal', 'Mensal', 'Trimestral', 'Sob demanda'])
+    expect(opcoes('Perfil responsável')).toEqual(['Não informado', 'Enfermagem', 'Médico', 'RT', 'Fisioterapia', 'Nutrição', 'Psicologia', 'Serviço Social'])
+    expect(opcoes('É refeição?')).toEqual(['Não é refeição', 'Desjejum', 'Colação', 'Almoço', 'Lanche da tarde', 'Jantar', 'Ceia'])
+    await user.type(dialog.getByLabelText('Descrição'), 'Oferecer o jantar')
+    await user.selectOptions(dialog.getByLabelText('Frequência'), 'diaria')
+    await user.selectOptions(dialog.getByLabelText('Perfil responsável'), 'enfermagem')
+    await user.selectOptions(dialog.getByLabelText('É refeição?'), 'JANTAR')
+    await user.click(dialog.getByRole('button', { name: 'Adicionar' }))
+    expect(mockPost).toHaveBeenCalledWith('/planos-cuidados/p1/intervencoes',
+      { descricao: 'Oferecer o jantar', frequencia: 'diaria', perfil_responsavel: 'enfermagem', refeicao: 'JANTAR' })
+  })
+
   it('E2.3: revisão grava quem está logado, sem lista de nomes', async () => {
     const user = userEvent.setup()
     responde([plano({ id: 'p1', situacao: 'em_elaboracao', ...COMPLETO })])

@@ -45,9 +45,35 @@ export function rotuloNivel(valor: string | null | undefined): string | null {
   return NIVEIS_PAIS.find(n => n.valor === chave)?.rotulo ?? `"${valor}" (anotação anterior, não classificada)`
 }
 
+// #417 (P18, decisão do PO): frequência, perfil responsável (só equipe técnica)
+// e refeição saem de lista fixa. O valor gravado é a chave; a tela mostra o rótulo.
+export const FREQUENCIAS_PAIS = [
+  { valor: 'diaria', rotulo: 'Diária' }, { valor: 'semanal', rotulo: 'Semanal' }, { valor: 'quinzenal', rotulo: 'Quinzenal' },
+  { valor: 'mensal', rotulo: 'Mensal' }, { valor: 'trimestral', rotulo: 'Trimestral' }, { valor: 'sob_demanda', rotulo: 'Sob demanda' },
+] as const
+export const PERFIS_RESPONSAVEIS_PAIS = [
+  { valor: 'enfermagem', rotulo: 'Enfermagem' }, { valor: 'medico', rotulo: 'Médico' }, { valor: 'responsavel_tecnico', rotulo: 'RT' },
+  { valor: 'fisioterapeuta', rotulo: 'Fisioterapia' }, { valor: 'nutricionista', rotulo: 'Nutrição' },
+  { valor: 'psicologo', rotulo: 'Psicologia' }, { valor: 'assistente_social', rotulo: 'Serviço Social' },
+] as const
+export const REFEICOES_PAIS = [
+  { valor: 'DESJEJUM', rotulo: 'Desjejum' }, { valor: 'COLACAO', rotulo: 'Colação' }, { valor: 'ALMOCO', rotulo: 'Almoço' },
+  { valor: 'LANCHE_TARDE', rotulo: 'Lanche da tarde' }, { valor: 'JANTAR', rotulo: 'Jantar' }, { valor: 'CEIA', rotulo: 'Ceia' },
+] as const
+
+/** Rótulo da lista; texto anterior à lista aparece como foi escrito. */
+function rotuloDaLista(lista: readonly { valor: string; rotulo: string }[], valor: string | null | undefined): string | null {
+  if (!valor) return null
+  return lista.find(o => o.valor === valor)?.rotulo ?? valor
+}
+export const rotuloFrequencia = (v: string | null | undefined) => rotuloDaLista(FREQUENCIAS_PAIS, v)
+export const rotuloPerfilResponsavel = (v: string | null | undefined) => rotuloDaLista(PERFIS_RESPONSAVEIS_PAIS, v)
+export const rotuloRefeicao = (v: string | null | undefined) => rotuloDaLista(REFEICOES_PAIS, v)
+
 export interface Intervencao {
   id: string; descricao: string; necessidade_id: string | null; frequencia: string | null; horario: string | null
   perfil_responsavel: string | null; profissional_designado_id: string | null; prioridade: string | null; instrucoes: string | null; situacao: 'ativa' | 'inativa'
+  refeicao?: string | null
 }
 
 export interface Plano {
