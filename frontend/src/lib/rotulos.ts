@@ -46,7 +46,7 @@ const MODULO: Record<string, string> = {
   medicamentos: 'Cadastro de medicamentos', ocorrencias: 'Cuidados previstos', passagem_plantao: 'Passagem de plantão',
   perfis: 'Perfis', permissoes: 'Permissões', pia: 'PIA', planos_cuidados: 'Plano de cuidados',
   plantao: 'Meu Plantão e rotina', portal_familia: 'Portal da família', prescricoes: 'Prescrições',
-  programacoes: 'Cuidados programados', quartos_leitos: 'Quartos e leitos', representacao_legal: 'Representação legal', anamnese_social: 'Anamnese social',
+  programacoes: 'Cuidados programados', quartos_leitos: 'Quartos e leitos', representacao_legal: 'Representação legal', anamnese_social: 'Anamnese social', registro_violencia: 'Registro restrito de violência',
   residentes: 'Residentes',
   sinais_vitais: 'Sinais vitais', tarefas: 'Tarefas', usuarios: 'Usuários',
   'multidisciplinar.enfermagem': 'Enfermagem (atendimentos)', 'multidisciplinar.fisioterapia': 'Fisioterapia',

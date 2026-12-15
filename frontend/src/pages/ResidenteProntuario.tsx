@@ -51,7 +51,7 @@ const ABAS_FICHA: { id: AbaFicha; rotulo: string; chaves: string[] | null }[] = 
   { id: 'monitoramento', rotulo: 'Monitoramento', chaves: ['sinais_vitais:ler'] },
   { id: 'cuidados', rotulo: 'Cuidados e PAIS', chaves: ['planos_cuidados:ler', 'programacoes:ler', 'execucoes:ler', 'grau_dependencia:ler', 'avaliacoes:ler'] },
   // Pós-QA E4.4: familiares, representação legal, anamnese e Serviço Social.
-  { id: 'social', rotulo: 'Social e família', chaves: ['familiares:ler', 'representacao_legal:ler', 'anamnese_social:ler', 'multidisciplinar.servico_social:ler'] },
+  { id: 'social', rotulo: 'Social e família', chaves: ['familiares:ler', 'representacao_legal:ler', 'anamnese_social:ler', 'multidisciplinar.servico_social:ler', 'registro_violencia:ler'] },
   { id: 'linha-do-tempo', rotulo: 'Linha do tempo', chaves: null },
   { id: 'documentos', rotulo: 'Documentos', chaves: ['documentos:ler'] },
 ]

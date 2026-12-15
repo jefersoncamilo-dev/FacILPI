@@ -288,6 +288,35 @@ class AnamneseSocial(Base):
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), nullable=False)
 
 
+class RegistroViolencia(Base):
+    """E4.5 (058): registro restrito de violência ou negligência. Correção é estorno."""
+    __tablename__ = "registros_violencia"
+    __table_args__ = (
+        ForeignKeyConstraint(["residente_id", "ilpi_id"], ["residentes.id", "residentes.instituicao_id"],
+                             name="fk_violencia_residente", ondelete="RESTRICT"),
+        CheckConstraint("tipo IN ('fisica','psicologica','financeira','institucional','outra')", name="ck_violencia_tipo"),
+        CheckConstraint("tipo != 'outra' OR tipo_outro IS NOT NULL", name="ck_violencia_outra"),
+        CheckConstraint("estornado_em IS NULL OR (estornado_por IS NOT NULL AND motivo_estorno IS NOT NULL)",
+                        name="ck_violencia_estorno"),
+        Index("ix_violencia_residente", "ilpi_id", "residente_id"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
+    ilpi_id: Mapped[str] = mapped_column(String(36), ForeignKey("instituicoes.id", ondelete="RESTRICT"), nullable=False)
+    residente_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    tipo: Mapped[str] = mapped_column(String(20), nullable=False)
+    tipo_outro: Mapped[str] = mapped_column(String(120), nullable=True)
+    ocorrido_em: Mapped[date] = mapped_column(Date, nullable=True)
+    houve_denuncia: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa.false())
+    denuncia_detalhe: Mapped[str] = mapped_column(String(500), nullable=True)
+    observacao: Mapped[str] = mapped_column(Text, nullable=False)
+    autor_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    autor_nome: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), nullable=False)
+    estornado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
+    estornado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    motivo_estorno: Mapped[str] = mapped_column(String(500), nullable=True)
+
+
 class QuartoLeito(Base):
     __tablename__ = "quartos_leitos"
     __table_args__ = (

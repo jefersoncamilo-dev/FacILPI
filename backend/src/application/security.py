@@ -175,6 +175,11 @@ PRESCRICAO_ESCRITA = frozenset({"prescricoes:criar", "prescricoes:atualizar", "p
 # Nutrição e Gestor: chave derivada, sem linha no catálogo. Vale para quem tem
 # `avaliacoes:criar` e não tem a Katz vedada pela matriz (`chaves_derivadas`).
 APLICAR_KATZ = "avaliacoes:aplicar_katz"
+# E4.5 (P23): registro restrito de violência ou negligência. Só Serviço Social,
+# Psicologia e RT exercem as chaves; nenhum outro perfil, nem o Gestor (P23,
+# padrão "não vê") nem perfil criado pela ILPI, mesmo que o banco as conceda.
+MODULOS_DE_REGISTRO_RESTRITO = frozenset({"registro_violencia"})
+PERFIS_DO_REGISTRO_RESTRITO = frozenset({"assistente_social", "psicologo", "responsavel_tecnico"})
 VEDADAS_POR_PERFIL = {
     "enfermagem": PRESCRICAO_ESCRITA,
     "responsavel_tecnico": PRESCRICAO_ESCRITA,
@@ -201,6 +206,8 @@ def chaves_derivadas(perfil_chave: str | None, chaves) -> frozenset[str]:
 
 def vedada_ao_perfil(perfil_chave: str | None, chave: str) -> bool:
     """E2.0: a matriz proíbe esta chave a este perfil padrão?"""
+    if chave.partition(":")[0] in MODULOS_DE_REGISTRO_RESTRITO:
+        return perfil_chave not in PERFIS_DO_REGISTRO_RESTRITO
     if perfil_chave in PERFIS_SEM_ATO_CLINICO:
         return ato_clinico(chave)
     return chave in VEDADAS_POR_PERFIL.get(perfil_chave or "", frozenset())
