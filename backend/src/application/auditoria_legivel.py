@@ -155,7 +155,14 @@ async def resolver_nomes(db: AsyncSession, ilpi_id: str, registros: Iterable[tup
     return nomes
 
 
+# Valores tecnicos com texto proprio.
+VALORES = {"ABRIR_TELA": "Abrir a tela", "GET": "Consultar", "POST": "Registrar", "PUT": "Alterar",
+           "PATCH": "Alterar", "DELETE": "Excluir"}
+
+
 def _valor_legivel(chave: str, valor: Any, nomes: dict[str, str]) -> Any:
+    if chave == "metodo" and isinstance(valor, str):
+        return VALORES.get(valor, valor)
     if _tipo_da_chave(chave) is not None:
         if isinstance(valor, list):
             return ", ".join(nomes.get(v, v) for v in valor if isinstance(v, str))

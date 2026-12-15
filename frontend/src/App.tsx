@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router'
 import { AuthProvider } from './context/AuthContext'
 import { Layout } from './components/Layout'
 import { PrivateRoute } from './components/PrivateRoute'
+import { RotaComPermissao } from './components/RotaComPermissao'
 import { Login } from './pages/Login'
 import { PrimeiroAcesso } from './pages/PrimeiroAcesso'
 import { Dashboard } from './pages/Dashboard'
@@ -70,7 +71,7 @@ export default function App() {
           <Route path="/plano" element={<Protected><Pais /></Protected>} />
           <Route path="/plano/:id" element={<Protected><PaisDetalhe /></Protected>} />
           <Route path="/cuidados" element={<Protected><Cuidados /></Protected>} />
-          <Route path="/medicacao" element={<Protected><Medicacao /></Protected>} />
+          <Route path="/medicacao" element={<Protected><RotaComPermissao tela="/medicacao" nome="a Medicação"><Medicacao /></RotaComPermissao></Protected>} />
           <Route path="/sinais" element={<Protected><SinaisVitais /></Protected>} />
           <Route path="/intercorrencias" element={<Protected><Intercorrencias /></Protected>} />
           <Route path="/documentos" element={<Protected><Documentos /></Protected>} />
@@ -82,7 +83,7 @@ export default function App() {
           <Route path="/escala" element={<Protected><Escala /></Protected>} />
           <Route path="/agenda" element={<Protected><Agenda /></Protected>} />
           <Route path="/multidisciplinar/:area" element={<Protected><Multidisciplinar /></Protected>} />
-          <Route path="/pia" element={<Protected><Pia /></Protected>} />
+          <Route path="/pia" element={<Protected><RotaComPermissao tela="/pia" nome="o PIA"><Pia /></RotaComPermissao></Protected>} />
           <Route path="/estoque" element={<Protected><Estoque /></Protected>} />
           <Route path="/financeiro" element={<Protected><Financeiro /></Protected>} />
           <Route path="/relatorios" element={<Protected><Relatorios /></Protected>} />

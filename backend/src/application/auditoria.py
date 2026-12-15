@@ -7,17 +7,18 @@ aqui, mesmo com ``auditoria:ler`` (Platform nao tem acesso clinico implicito).
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..infrastructure import models as m
 from ..infrastructure.database import get_db
 from .auditoria_legivel import _json, acoes_que_casam, detalhes, resolver_nomes, rotulo_acao
-from .security import ILPI_SCOPE, SecurityContext, require_permission
+from .security import (ILPI_SCOPE, SecurityContext, allowed_permission_keys, get_security_context,
+                       registrar_negativa, require_permission)
 
 auditoria_router = APIRouter(prefix="/auditoria", tags=["auditoria"])
 
@@ -52,6 +53,31 @@ class PessoaAuditoria(BaseModel):
 def _exigir_ilpi(context: SecurityContext) -> None:
     if context.scope != ILPI_SCOPE or not context.ilpi_id:
         raise HTTPException(status_code=403, detail={"code": "ILPI_CONTEXT_REQUIRED", "message": "Selecione uma instituição."})
+
+
+# E2.8 (#389): telas que o frontend bloqueia na entrada, com a permissao que exigem.
+TELAS_PROTEGIDAS = {"/medicacao": "prescricoes:ler", "/pia": "pia:ler"}
+
+
+class NegativaDeTela(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tela: Literal["/medicacao", "/pia"]
+
+
+@auditoria_router.post("/negativa", status_code=204)
+async def registrar_negativa_de_tela(payload: NegativaDeTela, request: Request, db: AsyncSession = Depends(get_db),
+                                     context: SecurityContext = Depends(get_security_context)):
+    """#389 (E2.8): a tela negada na entrada fica na auditoria (usuario e perfil da sessao).
+
+    So registra se a sessao de fato nao tem a permissao da tela: ninguem forja
+    negativa para quem pode. Nao exige ``auditoria:ler``: quem e negado nao le a trilha.
+    """
+    _exigir_ilpi(context)
+    permissao = TELAS_PROTEGIDAS[payload.tela]
+    if permissao in await allowed_permission_keys(db, context):
+        return Response(status_code=204)
+    await registrar_negativa(db, context, permissao, request, tela=payload.tela)
+    return Response(status_code=204)
 
 
 @auditoria_router.get("/pessoas", response_model=list[PessoaAuditoria])

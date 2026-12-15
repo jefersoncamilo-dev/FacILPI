@@ -980,7 +980,8 @@ def _permission_is_allowed(context: SecurityContext, permission: Permissao) -> b
 
 
 async def registrar_negativa(db: AsyncSession, context: SecurityContext, permissao: str,
-                             request: Request | None = None, residente_id: str | None = None) -> None:
+                             request: Request | None = None, residente_id: str | None = None,
+                             tela: str | None = None) -> None:
     """E2.0/E2.7: toda negativa de permissão fica na auditoria.
 
     Usuário, perfil, permissão pedida, tela/rota e residente quando houver. Grava
@@ -1001,8 +1002,9 @@ async def registrar_negativa(db: AsyncSession, context: SecurityContext, permiss
                 "permissao": permissao,
                 "perfil": context.perfil.chave,
                 "perfil_nome": context.perfil.nome,
-                "rota": request.url.path if request is not None else None,
-                "metodo": request.method if request is not None else None,
+                # E2.8 (#389): negativa na entrada da tela registra a tela, nao a rota da API.
+                "rota": tela or (request.url.path if request is not None else None),
+                "metodo": "ABRIR_TELA" if tela else (request.method if request is not None else None),
                 "residente_id": residente_id,
             },
             request=request,
