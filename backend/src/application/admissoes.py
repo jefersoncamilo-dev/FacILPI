@@ -25,6 +25,13 @@ from .security import RESOURCE_NOT_FOUND, SecurityContext, require_ilpi_context,
 admissoes_router = APIRouter(prefix="/admissoes", tags=["admissoes"], dependencies=[Depends(require_ilpi_context)])
 ETAPAS = ("pre_cadastro", "triagem", "documentacao", "avaliacoes", "contrato", "quarto_leito", "pais")
 TERMINAIS = ("concluida", "cancelada", "desistencia")
+# Pendências que impedem sair de cada etapa. E4.2: o grau exigido trava Avaliações.
+BLOQUEIA_A_SAIDA = {
+    "documentacao": ("documentacao_pendente",),
+    "avaliacoes": ("avaliacao_requerida_pendente", "grau_pendente"),
+    "contrato": ("contrato_pendente",),
+    "quarto_leito": ("quarto_leito_pendente",),
+}
 
 
 def _now():
@@ -181,6 +188,22 @@ async def _pendencias(db, obj, context, lock=False):
             # E3.7 (D6/D7): a pendência diz qual documento falta.
             pendencias.append({"codigo": "documentacao_pendente", "origem": "documentos.obrigatorio",
                                "referencia_id": doc.id, "motivo": "documento_nao_validado", "tipo": doc.tipo})
+    # E4.2 (D1, P19): tipos que a ILPI exige. Tipo sem documento validado vira
+    # pendência nomeada, inclusive quando nem foi cadastrado. Sem configuração,
+    # nada é inventado: a tela avisa que a ILPI ainda não definiu.
+    params = await db.get(m.ParametrosIlpi, context.ilpi_id)
+    exigidos_docs = list((params.documentos_obrigatorios_admissao if params else None) or [])
+    escalas_ilpi = list((params.escalas_obrigatorias_admissao if params else None) or [])
+    grau_exigido = bool(params.grau_obrigatorio_admissao) if params else False
+    ja_pendentes = {escalas.normalizar(p["tipo"]) for p in pendencias if p.get("tipo")}
+    for tipo in exigidos_docs:
+        chave = escalas.normalizar(tipo)
+        do_tipo = [d for d in docs if escalas.normalizar(d.tipo) == chave]
+        if any(d.situacao == "validado" for d in do_tipo) or chave in ja_pendentes:
+            continue
+        pendencias.append({"codigo": "documentacao_pendente", "origem": "parametros_ilpi.documentos_obrigatorios_admissao",
+                           "referencia_id": do_tipo[0].id if do_tipo else None,
+                           "motivo": "documento_nao_validado" if do_tipo else "documento_ausente", "tipo": tipo})
     query = select(m.Avaliacao).where(
         m.Avaliacao.residente_id == obj.residente_id, m.Avaliacao.ilpi_id == context.ilpi_id,
         # #339: avaliacao estornada nao cumpre requisito de admissao.
@@ -188,7 +211,13 @@ async def _pendencias(db, obj, context, lock=False):
     ).order_by(m.Avaliacao.id)
     avaliacoes = (await db.scalars(query.with_for_update() if lock else query)).all()
     requisitos = []
-    for requisito in obj.avaliacoes_requeridas:
+    # E4.2 (D2, P19): escalas exigidas pela ILPI somam-se às do processo, sem repetir.
+    do_processo = {escalas.codigo_canonico(r["tipo"], r.get("instrumento")) for r in obj.avaliacoes_requeridas}
+    exigidas = list(obj.avaliacoes_requeridas) + [
+        {"tipo": escalas.obter(c)["tipo"], "instrumento": escalas.obter(c)["instrumento"],
+         "origem": "parametros_ilpi.escalas_obrigatorias_admissao"}
+        for c in escalas_ilpi if escalas.obter(c) is not None and c not in do_processo]
+    for requisito in exigidas:
         # #354 (D5): requisito que nomeia uma escala do catalogo e cumprido por
         # ela em qualquer grafia (antiga ou canonica); o resto segue por texto exato.
         escala = escalas.codigo_canonico(requisito["tipo"], requisito.get("instrumento"))
@@ -200,6 +229,12 @@ async def _pendencias(db, obj, context, lock=False):
         requisitos.append({**requisito, "avaliacao_ids": ids, "cumprido": bool(ids)})
         if not ids:
             pendencias.append({"codigo": "avaliacao_requerida_pendente", "origem": requisito["origem"], "tipo": requisito["tipo"], "instrumento": requisito.get("instrumento")})
+    # E4.2 (D16, P19): grau homologado, quando a ILPI exige, antes de sair de Avaliações.
+    grau = await db.scalar(select(m.GrauDependencia).where(
+        m.GrauDependencia.ilpi_id == context.ilpi_id, m.GrauDependencia.residente_id == obj.residente_id,
+        m.GrauDependencia.situacao == "ativo"))
+    if grau_exigido and grau is None:
+        pendencias.append({"codigo": "grau_pendente", "origem": "graus_dependencia.situacao=ativo"})
     if obj.contrato_registrado_em is None:
         pendencias.append({"codigo": "contrato_pendente", "origem": "admissoes.contrato_registrado_em"})
     if obj.contrato_documento_id is not None and not any(d.id == obj.contrato_documento_id for d in docs):
@@ -207,7 +242,7 @@ async def _pendencias(db, obj, context, lock=False):
     query = select(m.QuartoLeito).where(
         m.QuartoLeito.instituicao_id == context.ilpi_id, m.QuartoLeito.residente_atual_id == obj.residente_id,
     ).order_by(m.QuartoLeito.id)
-    rows = (await db.scalars(query.with_for_update() if lock else query)).all()
+    rows_leitos = rows = (await db.scalars(query.with_for_update() if lock else query)).all()
     leitos = [row.id for row in rows if row.situacao == "livre" and row.capacidade == 1]
     if len(leitos) != 1:
         pendencias.append({"codigo": "quarto_leito_pendente", "origem": "quartos_leitos.residente_atual_id"})
@@ -222,6 +257,15 @@ async def _pendencias(db, obj, context, lock=False):
             "documentos": documentos, "avaliacoes_requeridas": requisitos,
             "avaliacoes": [{"id": a.id, "tipo": a.tipo, "instrumento": a.instrumento, "validade": a.validade} for a in avaliacoes],
             "quarto_leito_ids": list(leitos), "pais_ids": list(planos),
+            # E4.2 (D9): o leito alocado em qualquer tela aparece na etapa, pelo nome.
+            "leitos": [{"id": row.id, "quarto": row.quarto, "leito": row.leito, "unidade": row.unidade}
+                       for row in rows_leitos],
+            "grau": {"id": grau.id, "classificacao": grau.classificacao} if grau else None,
+            "configuracao": {"documentos_obrigatorios": exigidos_docs, "escalas_obrigatorias": escalas_ilpi,
+                             "grau_obrigatorio": grau_exigido,
+                             "definida": params is not None and any(v is not None for v in (
+                                 params.documentos_obrigatorios_admissao, params.escalas_obrigatorias_admissao,
+                                 params.grau_obrigatorio_admissao))},
             "pendencias": pendencias, "requisitos_cumpridos": not pendencias}
 
 
@@ -288,9 +332,8 @@ async def _transicao(id, payload, request, db, context, acao):
                 if index == len(ETAPAS) - 1 or payload.etapa_destino != ETAPAS[index + 1]:
                     _fail("Transicao ilegal; siga a proxima etapa e conclua em acao propria")
                 verificacao = await _pendencias(db, obj, context, lock=True)
-                blocking = {"documentacao": "documentacao_pendente", "avaliacoes": "avaliacao_requerida_pendente",
-                            "contrato": "contrato_pendente", "quarto_leito": "quarto_leito_pendente"}.get(obj.situacao)
-                pending = [p for p in verificacao["pendencias"] if p["codigo"] == blocking]
+                blocking = BLOQUEIA_A_SAIDA.get(obj.situacao, ())
+                pending = [p for p in verificacao["pendencias"] if p["codigo"] in blocking]
                 if pending:
                     _fail("Etapa possui pendencias", 422, pendencias=pending)
                 obj.situacao = payload.etapa_destino

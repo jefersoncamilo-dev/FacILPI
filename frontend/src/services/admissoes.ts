@@ -62,6 +62,7 @@ export type CodigoPendencia =
   | 'residente_pendente'
   | 'documentacao_pendente'
   | 'avaliacao_requerida_pendente'
+  | 'grau_pendente'
   | 'contrato_pendente'
   | 'quarto_leito_pendente'
   | 'pais_pendente'
@@ -82,6 +83,12 @@ export interface VerificacaoPendencias {
   documentos: { id: string; tipo: string; obrigatorio: boolean; situacao: string; validade: string | null; cumprido: boolean }[]
   avaliacoes_requeridas: { tipo: string; instrumento?: string | null; origem: string; cumprido: boolean }[]
   quarto_leito_ids: string[]
+  /** E4.2 (D9): leito alocado ao residente, venha de onde vier a alocação. */
+  leitos?: { id: string; quarto: string; leito: string; unidade: string | null }[]
+  /** E4.2 (D16): grau de dependência ativo. */
+  grau?: { id: string; classificacao: string } | null
+  /** E4.2 (P19): o que a ILPI exige; `definida` falso = ainda não configurou. */
+  configuracao?: { documentos_obrigatorios: string[]; escalas_obrigatorias: string[]; grau_obrigatorio: boolean; definida: boolean }
   pais_ids: string[]
   pendencias: Pendencia[]
   requisitos_cumpridos: boolean
@@ -97,12 +104,12 @@ export interface HistoricoAdmissao {
   created_at?: string
 }
 
-/** Pendência que impede SAIR de cada etapa (mesmo mapa de admissoes._transicao). */
-export const PENDENCIA_QUE_BLOQUEIA: Partial<Record<Etapa, CodigoPendencia>> = {
-  documentacao: 'documentacao_pendente',
-  avaliacoes: 'avaliacao_requerida_pendente',
-  contrato: 'contrato_pendente',
-  quarto_leito: 'quarto_leito_pendente',
+/** Pendências que impedem SAIR de cada etapa (mesmo mapa de admissoes.BLOQUEIA_A_SAIDA). */
+export const PENDENCIA_QUE_BLOQUEIA: Partial<Record<Etapa, CodigoPendencia[]>> = {
+  documentacao: ['documentacao_pendente'],
+  avaliacoes: ['avaliacao_requerida_pendente', 'grau_pendente'],
+  contrato: ['contrato_pendente'],
+  quarto_leito: ['quarto_leito_pendente'],
 }
 
 /** Etapa a que cada pendência pertence, para exibir no lugar certo. */
@@ -110,6 +117,7 @@ export const ETAPA_DA_PENDENCIA: Record<CodigoPendencia, Etapa> = {
   residente_pendente: 'pre_cadastro',
   documentacao_pendente: 'documentacao',
   avaliacao_requerida_pendente: 'avaliacoes',
+  grau_pendente: 'avaliacoes',
   contrato_pendente: 'contrato',
   quarto_leito_pendente: 'quarto_leito',
   pais_pendente: 'pais',
@@ -119,8 +127,12 @@ export function descreverPendencia(p: Pendencia): string {
   switch (p.codigo) {
     case 'residente_pendente': return 'Cadastro do residente incompleto'
     // E3.7: nomeia o documento (o tipo vem da verificação).
-    case 'documentacao_pendente': return p.tipo ? `Documento obrigatório ainda não validado: ${p.tipo}` : 'Documento obrigatório ainda não validado'
+    case 'documentacao_pendente':
+      // E4.2 (D1): o documento exigido pela ILPI e ainda não cadastrado também tem nome.
+      if (p.motivo === 'documento_ausente') return `Documento obrigatório não cadastrado: ${p.tipo}`
+      return p.tipo ? `Documento obrigatório ainda não validado: ${p.tipo}` : 'Documento obrigatório ainda não validado'
     case 'avaliacao_requerida_pendente': return `Avaliação requerida pendente: ${[p.tipo, p.instrumento].filter(Boolean).join(' · ')}`
+    case 'grau_pendente': return 'Grau de dependência ainda não confirmado'
     case 'contrato_pendente': return 'Contrato ainda não registrado'
     case 'quarto_leito_pendente': return 'Residente sem leito atribuído'
     case 'pais_pendente': return 'Residente sem PAIS vigente'
