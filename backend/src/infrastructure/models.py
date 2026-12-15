@@ -87,6 +87,21 @@ class Instituicao(Base):
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), onupdate=func.now())
 
 
+class ParametrosIlpi(Base):
+    """048 (#372): parametros clinicos/operacionais da ILPI, fora de ``instituicoes``.
+
+    Janela de tolerancia (minutos antes/depois do horario previsto) para dose e
+    cuidado. NULL = nao configurada: sem checagem de horario (decisao P5).
+    """
+    __tablename__ = "parametros_ilpi"
+    ilpi_id: Mapped[str] = mapped_column(String(36), ForeignKey("instituicoes.id", ondelete="RESTRICT"), primary_key=True)
+    janela_dose_antes_min: Mapped[int] = mapped_column(Integer, nullable=True)
+    janela_dose_depois_min: Mapped[int] = mapped_column(Integer, nullable=True)
+    janela_cuidado_antes_min: Mapped[int] = mapped_column(Integer, nullable=True)
+    janela_cuidado_depois_min: Mapped[int] = mapped_column(Integer, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), onupdate=func.now())
+
+
 class Residente(Base):
     __tablename__ = "residentes"
     __table_args__ = (
@@ -718,6 +733,9 @@ class ExecucaoCuidado(Base):
     observacao: Mapped[str] = mapped_column(Text, nullable=True)
     justificativa: Mapped[str] = mapped_column(Text, nullable=True)
     percentual_consumido: Mapped[int] = mapped_column(Integer, nullable=True)
+    # 048 (#372): divergencias confirmadas no registro (ex.: ["antecipada"]) e a justificativa.
+    divergencias: Mapped[list] = mapped_column(sa.JSON, nullable=True)
+    justificativa_divergencia: Mapped[str] = mapped_column(Text, nullable=True)
     estornado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
     estornado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=True)
     motivo_estorno: Mapped[str] = mapped_column(Text, nullable=True)
@@ -892,6 +910,9 @@ class Administracao(Base):
     executor_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     quantidade_realizada: Mapped[Decimal] = mapped_column(sa.Numeric(14, 4), nullable=True)
     justificativa: Mapped[str] = mapped_column(Text, nullable=True)
+    # 048 (#372): divergencias confirmadas (quantidade, antecipada, atrasada) e a justificativa.
+    divergencias: Mapped[list] = mapped_column(sa.JSON, nullable=True)
+    justificativa_divergencia: Mapped[str] = mapped_column(Text, nullable=True)
     observacao: Mapped[str] = mapped_column(Text, nullable=True)
     estornado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
     estornado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)

@@ -19,6 +19,8 @@ export interface PlantaoItem {
   local?: string | null
   // UX-01E: grau de dependência ATIVO ('Grau I' | 'Grau II' | 'Grau III'); null sem grau.
   grau?: string | null
+  // E1.3 (#372): só em dose — o que foi prescrito, para o diálogo dizer sobre qual remédio é.
+  medicacao?: { medicamento?: string | null; dose?: string | null; unidade?: string | null; via?: string | null } | null
 }
 
 export interface PlantaoConsultaParams {
@@ -69,6 +71,7 @@ export interface ExecucaoCuidadoPayload {
   observacao?: string
   justificativa?: string
   percentual_consumido?: PercentualConsumido
+  justificativa_divergencia?: string
 }
 
 // G4 (D6): quanto da refeição foi consumido; opcional e só com "executada".
@@ -94,6 +97,8 @@ export interface RegistroCuidado {
   // G7: horário real do cuidado (ISO), até 24 h para trás; ausente = agora.
   ocorrido_em?: string
   percentual_consumido?: PercentualConsumido | null
+  /** E1.4 (#372): justificativa quando a API aponta registro fora da janela. */
+  justificativa_divergencia?: string
 }
 
 /**
@@ -112,6 +117,7 @@ export async function registrarCuidado(item: Pick<PlantaoItem, 'registro_id'>, r
     ...(observacao ? { observacao } : {}),
     ...(registro.resultado === 'executada' && registro.percentual_consumido != null
       ? { percentual_consumido: registro.percentual_consumido } : {}),
+    ...(registro.justificativa_divergencia?.trim() ? { justificativa_divergencia: registro.justificativa_divergencia.trim() } : {}),
   })
 }
 
@@ -177,6 +183,24 @@ export interface AdministracaoPayload {
   quantidade_realizada?: number
   justificativa?: string
   observacao?: string
+  /** E1.3 (#372): justificativa quando a API aponta divergência (quantidade, fora da janela). */
+  justificativa_divergencia?: string
+}
+
+export interface Divergencia { chave: string; texto: string }
+
+/** E1.3/E1.4 (#372): 409 REGISTRO_DIVERGENTE traz o que diverge; o registro só entra com justificativa. */
+export function divergenciasPendentes(e: unknown): Divergencia[] | undefined {
+  const resposta = (e as { response?: { status?: number; data?: { detail?: unknown } } })?.response
+  const detail = resposta?.data?.detail as { code?: unknown; divergencias?: unknown } | undefined
+  if (resposta?.status !== 409 || detail?.code !== 'REGISTRO_DIVERGENTE' || !Array.isArray(detail.divergencias)) return undefined
+  return detail.divergencias as Divergencia[]
+}
+
+/** Dose prescrita como número para pré-preencher a quantidade ("1", "0,5"); '' se não for numérica. */
+export function quantidadePrescrita(dose?: string | null): string {
+  const n = Number(String(dose ?? '').trim().replace(',', '.'))
+  return Number.isFinite(n) && n > 0 ? String(n) : ''
 }
 
 export async function registrarAdministracao(payload: AdministracaoPayload) {
@@ -207,6 +231,11 @@ export interface AdministracaoRegistrada {
   substitui_id?: string | null
   descricao?: string | null
   executor_nome?: string | null
+  /** E1.5 (#372): horário previsto, dose prescrita e se o estorno anulou a dose (sem substituto). */
+  previsto_em?: string | null
+  dose_prescrita?: string | null
+  unidade?: string | null
+  anulada?: boolean | null
 }
 
 export async function listarDosesRecentes(aPartirDe: string): Promise<AdministracaoRegistrada[]> {

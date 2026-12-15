@@ -116,6 +116,9 @@ def _horarios_de_dose() -> list[str]:
 
 
 async def _cenario() -> dict:
+    # Cuidados e doses com os mesmos horários (o primeiro 2 min à frente): com
+    # horários fixos (08:00/20:00), um seed depois das 20:00 de Brasília deixava
+    # só o cuidado de amanhã, que o registro recusa (#372, outro dia).
     horarios_dose = _horarios_de_dose()
     agora = datetime.now(timezone.utc)
     datas = datas_do_cenario(agora)
@@ -159,7 +162,7 @@ async def _cenario() -> dict:
         _ok(await c.post(f"/api/planos-cuidados/{pid}/aprovar", headers=h, json={"funcionario_id": revisor.id}))
         _ok(await c.post(f"/api/planos-cuidados/{pid}/ativar", headers=h))
         _ok(await c.post("/api/programacoes-cuidado/", headers=h, json={
-            "plano_id": pid, "intervencao_id": iid, "horarios": ["08:00", "20:00"], "timezone": "America/Sao_Paulo",
+            "plano_id": pid, "intervencao_id": iid, "horarios": horarios_dose, "timezone": "America/Sao_Paulo",
             "vigencia_inicio": datas["vigencia_inicio"].isoformat(), "prioridade": "alta"}), 201)
 
         med = _ok(await c.post("/api/medicamentos/", headers=h, json={"nome": MEDICAMENTO, "unidade": "comprimido"}), 201)

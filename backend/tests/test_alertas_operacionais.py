@@ -186,10 +186,9 @@ def test_perfis_operacionais_veem_so_origens_autorizadas(alertas_db):
             assert regras & set(ORIGEM) == esperadas, (chave, regras, esperadas)
             vistas[chave] = regras
 
-        # O Administrador da ILPI real continua recebendo o que recebia — menos doses (#131): sem
-        # permissao de medicacao, plantao:ler nao concede informacao de medicacao.
-        assert {"cuidados_sem_registro", "admissao_parada", "pais_ausente"} <= vistas["ilpi_admin"]
-        assert "doses_sem_registro" not in vistas["ilpi_admin"]
+        # O Administrador da ILPI recebe tudo. Desde a 047 (#367, R2) ele tem as chaves de
+        # medicacao, entao tambem ve doses; sem elas, plantao:ler nao concederia medicacao (#131).
+        assert {"cuidados_sem_registro", "admissao_parada", "pais_ausente", "doses_sem_registro"} <= vistas["ilpi_admin"]
         assert "doses_sem_registro" not in vistas["cuidador"], "cuidador e 'sem medicacao' (015)"
         # Mesma regra na lista do Meu Plantao (#131): doses previstas so com permissao de medicacao.
         desde = {"a_partir_de": (_agora() - timedelta(hours=24)).isoformat()}
@@ -205,8 +204,10 @@ def test_perfis_operacionais_veem_so_origens_autorizadas(alertas_db):
         # Enfermagem: avaliacoes, intercorrencias, doses e PAIS conforme a matriz.
         assert {"avaliacao_vencida", "intercorrencia_grave_aberta", "doses_sem_registro", "pais_ausente"} <= vistas["enfermagem"]
         assert not vistas["enfermagem"] & {"admissao_parada", "documento_vencido", "acesso_nao_utilizado"}
-        # Administrativo: so documentos.
-        assert vistas["administrativo"] & set(ORIGEM) == {"documento_aguardando_validacao", "documento_vencido", "documento_vencendo"}
+        # Administrativo: documentos e a rotina administrativa da 047 (#367, R3); nada clinico.
+        assert {"documento_aguardando_validacao", "documento_vencido", "documento_vencendo"} <= vistas["administrativo"]
+        assert not vistas["administrativo"] & {"doses_sem_registro", "cuidados_sem_registro", "avaliacao_vencida",
+                                               "intercorrencia_grave_aberta", "pais_ausente", "grau_ausente"}
     _run(alertas_db, op)
 
 
@@ -383,7 +384,8 @@ def test_consulta_sem_permissao_de_medicacao_nao_fecha_estado_de_dose(alertas_db
         r = await client.post("/api/central-alertas/assumir", headers=h_enf, json={"alerta_id": dose})
         assert r.status_code == 200, r.text
         # Quem nao le medicacao consulta a central: a regra de dose nao e avaliada, entao o estado segue aberto (#131).
-        for chave in ("cuidador", "ilpi_admin"):
+        # (O ilpi_admin saiu da lista: desde a 047 ele le medicacao. O cuidador tem plantao:ler sem medicacao.)
+        for chave in ("cuidador",):
             _, h, _ = await _institucional(db, ilpi, chave)
             payload = await _alertas(client, h)
             assert dose not in {a["id"] for a in payload["alertas"]}, chave

@@ -17,6 +17,11 @@ export interface Configuracoes {
   licenca_sanitaria: string | null
   validade_licenca: string | null
   fuso_horario: string | null
+  /** 048 (#372, P5): janela de tolerância em minutos; vazio = não configurada (sem checagem). */
+  janela_dose_antes_min: number | null
+  janela_dose_depois_min: number | null
+  janela_cuidado_antes_min: number | null
+  janela_cuidado_depois_min: number | null
 }
 
 export const configuracoesApi = {

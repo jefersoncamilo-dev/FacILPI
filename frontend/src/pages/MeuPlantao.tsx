@@ -26,12 +26,16 @@ import {
   encerrarIntercorrencia,
   getPlantao,
   getResidentesResumo,
+  divergenciasPendentes,
+  quantidadePrescrita,
   registrarAdministracao,
   rotuloDoItem,
+  type Divergencia,
   type PlantaoItem,
   type PlantaoOrigem,
   type ResultadoDose,
 } from '../services/plantao'
+import { formatarHoraDoItem } from '../lib/tempo'
 
 // UX-05 (#91): permissão que cada ação exige no backend. Sem ela, a pendência
 // continua visível (informa o turno), mas o botão não é oferecido.
@@ -86,6 +90,8 @@ interface FormAcao {
   justificativa: string
   observacao: string
   desfecho: string
+  /** E1.3 (#372): justificativa pedida pela API quando há divergência. */
+  justificativaDivergencia: string
 }
 
 const FORM_VAZIO: FormAcao = {
@@ -94,6 +100,7 @@ const FORM_VAZIO: FormAcao = {
   justificativa: '',
   observacao: '',
   desfecho: '',
+  justificativaDivergencia: '',
 }
 
 /**
@@ -128,6 +135,7 @@ export function MeuPlantao() {
   const setFiltros = (f: Filtros) => { setFiltrosEstado(f); gravarSessao(CHAVE_FILTROS, f) }
 
   const [itemAberto, setItemAberto] = useState<PlantaoItem | null>(null)
+  const [divergencias, setDivergencias] = useState<Divergencia[] | null>(null)
   const [cuidadoAberto, setCuidadoAberto] = useState<PlantaoItem | null>(null)
   // UX-01B: seleção múltipla só de cuidados de rotina (origem "cuidado"), para
   // quem pode registrar execução. Medicação e intercorrência nunca entram.
@@ -274,13 +282,16 @@ export function MeuPlantao() {
     setSucesso('')
     if (item.origem === 'cuidado') { setCuidadoAberto(item); return }
     setItemAberto(item)
-    setForm(FORM_VAZIO)
+    // E1.3 (#372): a quantidade já vem com a dose prescrita.
+    setForm({ ...FORM_VAZIO, quantidade: quantidadePrescrita(item.medicacao?.dose) })
     setErroAcao('')
+    setDivergencias(null)
   }
 
   function fechar() {
     setItemAberto(null)
     setErroAcao('')
+    setDivergencias(null)
   }
 
   // Espelha as validações condicionais dos schemas do backend para não gastar
@@ -320,6 +331,8 @@ export function MeuPlantao() {
           ...(form.resultadoDose === 'administrada' ? { quantidade_realizada: Number(form.quantidade) } : {}),
           ...(form.justificativa.trim() ? { justificativa: form.justificativa.trim() } : {}),
           ...(form.observacao.trim() ? { observacao: form.observacao.trim() } : {}),
+          ...(divergencias && form.justificativaDivergencia.trim()
+            ? { justificativa_divergencia: form.justificativaDivergencia.trim() } : {}),
         })
       } else {
         await encerrarIntercorrencia(itemAberto.registro_id, form.desfecho.trim())
@@ -331,6 +344,13 @@ export function MeuPlantao() {
       carregarResumo()
       setSucesso(SUCESSO_ACAO[origem])
     } catch (e) {
+      // E1.3 (#372): divergência (quantidade, fora da janela) — mostra o que diverge e pede justificativa.
+      const pendentes = divergenciasPendentes(e)
+      if (pendentes) {
+        setDivergencias(pendentes)
+        setErroAcao('')
+        return
+      }
       // Conflito de concorrência (outro plantonista já registrou) chega aqui.
       // A projeção é recarregada para que a lista atrás do modal reflita a
       // realidade, e a mensagem do backend fica visível.
@@ -611,6 +631,15 @@ export function MeuPlantao() {
         {itemAberto && (
           <div className="space-y-3">
             <div className="text-sm text-textMuted">{rotuloDoItem(itemAberto)}</div>
+            {itemAberto.origem === 'medicacao' && (
+              <dl aria-label="Dose a registrar" className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 rounded-lg bg-muted px-3 py-2 text-sm">
+                <dt className="text-muted-foreground">Residente</dt><dd className="font-medium">{nomes[itemAberto.residente_id] || '—'}</dd>
+                <dt className="text-muted-foreground">Medicamento</dt><dd className="font-medium">{itemAberto.medicacao?.medicamento || '—'}</dd>
+                <dt className="text-muted-foreground">Dose</dt><dd>{[itemAberto.medicacao?.dose, itemAberto.medicacao?.unidade].filter(Boolean).join(' ') || '—'}</dd>
+                <dt className="text-muted-foreground">Via</dt><dd>{itemAberto.medicacao?.via || '—'}</dd>
+                <dt className="text-muted-foreground">Horário previsto</dt><dd>{formatarHoraDoItem(itemAberto.previsto_em)}</dd>
+              </dl>
+            )}
 
             {itemAberto.origem === 'medicacao' && (
               <>
@@ -626,15 +655,19 @@ export function MeuPlantao() {
                   <option value="omitida">Omitida</option>
                 </select>
                 {form.resultadoDose === 'administrada' ? (
-                  <input
-                    className="input"
-                    type="number"
-                    min="0"
-                    step="any"
-                    placeholder="Quantidade realizada (obrigatória)"
-                    value={form.quantidade}
-                    onChange={e => setForm({ ...form, quantidade: e.target.value })}
-                  />
+                  <>
+                    <label className="block text-sm font-medium" htmlFor="quantidade-dose">Quantidade administrada</label>
+                    <input
+                      id="quantidade-dose"
+                      className="input"
+                      type="number"
+                      min="0"
+                      step="any"
+                      placeholder="Quantidade realizada (obrigatória)"
+                      value={form.quantidade}
+                      onChange={e => { setForm({ ...form, quantidade: e.target.value }); setDivergencias(null) }}
+                    />
+                  </>
                 ) : (
                   <input
                     className="input"
@@ -661,10 +694,21 @@ export function MeuPlantao() {
               />
             )}
 
+            {divergencias && (
+              <div role="alert" aria-label="Confira antes de registrar" className="space-y-2 rounded-card border border-alerta bg-alerta-soft p-3">
+                <p className="text-sm font-semibold">Confira antes de registrar:</p>
+                <ul className="list-disc space-y-1 pl-5 text-sm">{divergencias.map(d => <li key={d.chave}>{d.texto}</li>)}</ul>
+                <label className="block text-sm font-medium" htmlFor="justificativa-divergencia">Justificativa (obrigatória)</label>
+                <textarea id="justificativa-divergencia" className="input min-h-16 w-full" value={form.justificativaDivergencia}
+                  onChange={e => setForm({ ...form, justificativaDivergencia: e.target.value })} />
+              </div>
+            )}
+
             {erroAcao && <div className="text-sm text-danger" role="alert">{erroAcao}</div>}
 
-            <button onClick={confirmar} disabled={salvando} className="btn-primary w-full disabled:opacity-60">
-              {salvando ? 'Registrando…' : 'Confirmar'}
+            <button onClick={confirmar} disabled={salvando || (divergencias !== null && !form.justificativaDivergencia.trim())}
+              className="btn-primary w-full disabled:opacity-60">
+              {salvando ? 'Registrando…' : divergencias ? 'Registrar mesmo assim' : 'Confirmar'}
             </button>
           </div>
         )}

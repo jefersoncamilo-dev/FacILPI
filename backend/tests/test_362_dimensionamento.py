@@ -285,8 +285,9 @@ def test_chaves_da_046_nos_templates(api_db):
             "SELECT perf.chave, p.chave FROM permissoes p JOIN perfil_permissoes pp ON pp.permissao_id = p.id "
             "JOIN perfis perf ON perf.id = pp.perfil_id WHERE perf.ilpi_id IS NULL AND p.modulo = 'dimensionamento'"
         ))).all()
+        # 047 (#367, R2): o Gestor/Administrador recebe toda chave concedivel, inclusive gerenciar.
         assert set(linhas) == {("enfermagem", "dimensionamento:ler"), ("responsavel_tecnico", "dimensionamento:ler"),
-                               ("ilpi_admin", "dimensionamento:ler"),
+                               ("ilpi_admin", "dimensionamento:ler"), ("ilpi_admin", "dimensionamento:gerenciar"),
                                ("responsavel_tecnico", "dimensionamento:gerenciar")}
     _run(api_db, op)
 

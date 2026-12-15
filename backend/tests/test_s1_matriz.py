@@ -37,6 +37,7 @@ from tests.sessao_teste import abrir_sessao, token_de
 from src.application.security import PERMISSION_DENIED  # noqa: E402
 from src.infrastructure import database  # noqa: E402
 from src.infrastructure import models as m  # noqa: E402
+from tests.fuso_teste import fuso_de_manha
 
 
 def _sqlite_url(path: pathlib.Path) -> str:
@@ -370,6 +371,8 @@ def test_05_cross_tenant_e_chaves_invalidas(s1_db):
 def test_06_cuidador_executa_sem_aprovar_nem_medicar(s1_db):
     async def op(client, db):
         ilpi = _new_institution()
+        # E1.4 (#372): a ocorrencia das 08:00 precisa ser de hoje no fuso da ILPI.
+        ilpi.fuso_horario = fuso_de_manha()
         admin = await _create_admin(db, ilpi)
         await _grant(db, (await db.execute(select(m.Perfil).where(
             m.Perfil.chave == "ilpi_admin", m.Perfil.ilpi_id == ilpi.id))).scalar_one().id,
