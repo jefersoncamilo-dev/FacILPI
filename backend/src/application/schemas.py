@@ -57,6 +57,16 @@ class UserResponse(BaseModel):
     class Config:
         from_attributes = True
 
+class PerfilResumo(BaseModel):
+    id: str
+    nome: str
+
+
+class UsuarioLocalResponse(UserResponse):
+    """#385 (E2.6): na ficha, o perfil de acesso ativo da pessoa nesta ILPI."""
+    perfis: list[PerfilResumo] = []
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"

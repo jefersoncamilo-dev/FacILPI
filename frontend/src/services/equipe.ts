@@ -61,6 +61,11 @@ export const equipeApi = {
     return api.post(`/usuarios/${usuarioId}/perfis`, { perfil_id: perfilId })
   },
 
+  // #385 (E2.6): troca o perfil de quem já tem acesso; não gera senha.
+  trocarPerfil(usuarioId: string, perfilId: string) {
+    return api.put<{ usuario_id: string; perfil_id: string; perfil_nome: string }>(`/usuarios/${usuarioId}/perfil`, { perfil_id: perfilId })
+  },
+
   revogarAcesso(usuarioId: string) {
     return api.delete(`/usuarios/${usuarioId}/acesso`)
   },

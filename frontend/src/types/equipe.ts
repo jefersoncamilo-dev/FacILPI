@@ -48,6 +48,8 @@ export interface User {
   ativo: boolean
   is_superuser: boolean
   exige_troca_senha: boolean
+  // #385 (E2.6): perfil ativo nesta ILPI (só na listagem de usuários).
+  perfis?: { id: string; nome: string }[]
 }
 
 export interface UsuarioAdminCreate {
@@ -121,3 +123,37 @@ export const REGULATED_PROFESSIONS = [
   'psicólogo',
   'terapeuta ocupacional',
 ] as const
+
+// #385 (E2.6, D4): profissão em lista; o conselho vem da profissão. Espelha
+// backend/src/application/profissoes.py, que é quem valida.
+export const PROFISSOES: { nome: string; conselho: string | null }[] = [
+  { nome: 'Cuidador(a)', conselho: null },
+  { nome: 'Técnico(a) de enfermagem', conselho: 'COREN' },
+  { nome: 'Auxiliar de enfermagem', conselho: 'COREN' },
+  { nome: 'Enfermeiro(a)', conselho: 'COREN' },
+  { nome: 'Médico(a)', conselho: 'CRM' },
+  { nome: 'Fisioterapeuta', conselho: 'CREFITO' },
+  { nome: 'Terapeuta ocupacional', conselho: 'CREFITO' },
+  { nome: 'Nutricionista', conselho: 'CRN' },
+  { nome: 'Psicólogo(a)', conselho: 'CRP' },
+  { nome: 'Assistente social', conselho: 'CRESS' },
+  { nome: 'Fonoaudiólogo(a)', conselho: 'CRFa' },
+  { nome: 'Farmacêutico(a)', conselho: 'CRF' },
+  { nome: 'Administrativo', conselho: null },
+  { nome: 'Outra', conselho: null },
+]
+
+const RADICAIS: [string, string][] = [
+  ['enferm', 'COREN'], ['tecnico de enfermagem', 'COREN'], ['tecnica de enfermagem', 'COREN'],
+  ['auxiliar de enfermagem', 'COREN'], ['medic', 'CRM'], ['fisioterapeut', 'CREFITO'],
+  ['terapeuta ocupacional', 'CREFITO'], ['nutricionist', 'CRN'], ['psicolog', 'CRP'],
+  ['assistente social', 'CRESS'], ['fonoaudiolog', 'CRFa'], ['farmaceutic', 'CRF'],
+]
+
+/** Conselho exigido pela profissão (ignora acento, caixa e gênero); null se não regulamentada. */
+export function conselhoDaProfissao(profissao: string | null | undefined): string | null {
+  const nome = (profissao || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/\s+/).filter(Boolean).join(' ')
+  if (!nome) return null
+  const achado = RADICAIS.find(([radical]) => nome.startsWith(radical) || ` ${nome}`.includes(` ${radical}`))
+  return achado ? achado[1] : null
+}

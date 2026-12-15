@@ -13,6 +13,7 @@ from ..infrastructure import models as m
 from ..infrastructure.database import get_db
 from . import schemas as s
 from .audit import add_audit
+from .profissoes import conselho_da_profissao
 from .auth import (
     REFRESH_COOKIE_NAME,
     clear_access_cookies,
@@ -137,29 +138,27 @@ def _registration_snapshot(employee: m.Funcionario) -> dict:
     }
 
 
-REGULATED_PROFESSIONS = {
-    "assistente social",
-    "enfermeiro",
-    "farmaceutico",
-    "farmacêutico",
-    "fisioterapeuta",
-    "fonoaudiologo",
-    "fonoaudiólogo",
-    "medico",
-    "médico",
-    "nutricionista",
-    "psicologo",
-    "psicólogo",
-    "terapeuta ocupacional",
-}
-
-
 def _validate_professional_registration(data: dict) -> None:
-    profession = (data.get("profissao") or "").strip().lower()
-    requires_registration = profession in REGULATED_PROFESSIONS or any(
-        data.get(field) for field in ("conselho_profissional", "numero_conselho", "uf_conselho")
-    )
-    if not requires_registration:
+    """#385 (E2.6, D4): a profissao decide o conselho exigido (profissoes.py).
+
+    Profissao regulamentada sem conselho informado recebe o conselho dela; com
+    conselho diferente, recusa. Numero e UF sao obrigatorios. Conselho informado
+    para profissao nao regulamentada continua exigindo os tres campos juntos.
+    """
+    exigido = conselho_da_profissao(data.get("profissao"))
+    if exigido:
+        informado = (data.get("conselho_profissional") or "").strip()
+        if not informado:
+            data["conselho_profissional"] = exigido
+        elif informado.upper() != exigido.upper():
+            raise _http_error(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "CONSELHO_DIFERENTE_DA_PROFISSAO",
+                f"Para {data.get('profissao')} o conselho é {exigido}.",
+            )
+        else:
+            data["conselho_profissional"] = exigido
+    elif not any(data.get(field) for field in ("conselho_profissional", "numero_conselho", "uf_conselho")):
         return
     missing = [
         field
@@ -167,10 +166,12 @@ def _validate_professional_registration(data: dict) -> None:
         if not data.get(field)
     ]
     if missing:
+        conselho = data.get("conselho_profissional") or "conselho"
         raise _http_error(
             status.HTTP_422_UNPROCESSABLE_ENTITY,
             "CONSELHO_PROFISSIONAL_REQUIRED",
-            "Conselho profissional, número e UF são obrigatórios para profissão regulamentada",
+            f"Informe o número e a UF do {conselho}." if exigido
+            else "Conselho profissional, número e UF são obrigatórios juntos.",
         )
 
 
@@ -1194,6 +1195,70 @@ async def _assign_profile_to_user(
     return link
 
 
+@usuarios_router.put("/{user_id}/perfil")
+async def trocar_perfil_usuario(
+    user_id: str,
+    payload: s.UsuarioPerfilAssign,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    context: SecurityContext = Depends(require_permission("usuarios:atribuir_perfil")),
+):
+    """#385 (E2.6, D11): troca o perfil de quem ja tem acesso nesta ILPI.
+
+    O perfil novo substitui os ativos (que ficam inativos, com data final, sem
+    apagar). Uma auditoria com antes e depois. Nao mexe em senha: so as sessoes
+    desta ILPI sao encerradas, para o perfil novo valer no proximo login.
+    Ninguem troca o proprio perfil (evita o gestor se rebaixar sem querer).
+    """
+    _require_ilpi_context(context)
+    if user_id == context.user.id:
+        raise _http_error(status.HTTP_403_FORBIDDEN, "TROCA_PROPRIO_PERFIL",
+                          "Você não pode trocar o seu próprio perfil. Peça a outro gestor.")
+    target = await _load_local_user(db, context, user_id)
+    profile = (await db.execute(select(m.Perfil).where(
+        m.Perfil.id == payload.perfil_id, m.Perfil.ilpi_id == context.ilpi_id,
+        m.Perfil.escopo == ILPI_SCOPE, m.Perfil.situacao == "ativo"))).scalar_one_or_none()
+    if profile is None:
+        raise _http_error(status.HTTP_403_FORBIDDEN, "PERFIL_LOCAL_REQUIRED", "Perfil institucional obrigatório")
+    chaves = set((await db.execute(
+        select(m.Permissao.chave).join(m.PerfilPermissao, m.PerfilPermissao.permissao_id == m.Permissao.id)
+        .where(m.PerfilPermissao.perfil_id == profile.id))).scalars().all())
+    _escalada(context, chaves)
+    links = (await db.execute(select(m.UsuarioIlpiPerfil, m.Perfil.nome)
+        .join(m.Perfil, m.Perfil.id == m.UsuarioIlpiPerfil.perfil_id)
+        .where(m.UsuarioIlpiPerfil.usuario_id == target.id, m.UsuarioIlpiPerfil.ilpi_id == context.ilpi_id))).all()
+    ativos = [(link, nome) for link, nome in links if link.situacao == "ativo"]
+    if [link.perfil_id for link, _ in ativos] == [profile.id]:
+        raise _http_error(status.HTTP_409_CONFLICT, "PERFIL_INALTERADO", "A pessoa já tem este perfil.")
+    agora = _now()
+    for link, _ in ativos:
+        if link.perfil_id != profile.id:
+            link.situacao, link.data_final = "inativo", agora
+    novo = next((link for link, _ in links if link.perfil_id == profile.id), None)
+    if novo is None:
+        novo = m.UsuarioIlpiPerfil(id=_new_id(), usuario_id=target.id, ilpi_id=context.ilpi_id,
+                                   perfil_id=profile.id, situacao="ativo")
+        db.add(novo)
+    else:
+        novo.situacao, novo.data_inicial, novo.data_final = "ativo", agora, None
+    await _revoke_context_refresh_tokens(db, target.id, context.ilpi_id)
+    await db.flush()
+    add_audit(
+        db,
+        acao="usuario.perfil_trocado",
+        entidade="users",
+        registro_id=target.id,
+        usuario_id=context.user.id,
+        ilpi_id=context.ilpi_id,
+        valores_anteriores={"usuario": target.nome, "perfis": sorted(nome for _, nome in ativos),
+                            "perfil_ids": sorted(link.perfil_id for link, _ in ativos)},
+        valores_posteriores={"usuario": target.nome, "perfis": [profile.nome], "perfil_ids": [profile.id]},
+        request=request,
+    )
+    await db.commit()
+    return {"usuario_id": target.id, "perfil_id": profile.id, "perfil_nome": profile.nome}
+
+
 @usuarios_router.patch("/{user_id}/reset-password", response_model=s.ResetPasswordResponse)
 async def reset_password_usuario(
     user_id: str,
@@ -1708,7 +1773,7 @@ async def desvincular_usuario_funcionario(
     return {"id": employee.id, "usuario_id": None}
 
 
-@usuarios_router.get("/", response_model=list[s.UserResponse])
+@usuarios_router.get("/", response_model=list[s.UsuarioLocalResponse])
 async def listar_usuarios_locais(
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
@@ -1722,8 +1787,18 @@ async def listar_usuarios_locais(
         .where(m.UsuarioIlpiPerfil.ilpi_id == context.ilpi_id, m.UsuarioIlpiPerfil.situacao == "ativo")
         .distinct()
     )
-    result = await db.execute(query.order_by(m.User.created_at.desc()).offset(skip).limit(limit))
-    return result.scalars().all()
+    usuarios = (await db.execute(query.order_by(m.User.created_at.desc()).offset(skip).limit(limit))).scalars().all()
+    # #385 (E2.6): perfil ativo de cada pessoa nesta ILPI, para a ficha mostrar e trocar.
+    perfis: dict[str, list[dict]] = {}
+    if usuarios:
+        linhas = (await db.execute(
+            select(m.UsuarioIlpiPerfil.usuario_id, m.Perfil.id, m.Perfil.nome)
+            .join(m.Perfil, m.Perfil.id == m.UsuarioIlpiPerfil.perfil_id)
+            .where(m.UsuarioIlpiPerfil.ilpi_id == context.ilpi_id, m.UsuarioIlpiPerfil.situacao == "ativo",
+                   m.UsuarioIlpiPerfil.usuario_id.in_([u.id for u in usuarios])))).all()
+        for usuario_id, perfil_id, nome in linhas:
+            perfis.setdefault(usuario_id, []).append({"id": perfil_id, "nome": nome})
+    return [{**s.UserResponse.model_validate(u).model_dump(), "perfis": perfis.get(u.id, [])} for u in usuarios]
 
 
 @usuarios_router.get("/{user_id}", response_model=s.UserResponse)

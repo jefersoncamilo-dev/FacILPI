@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, IdCard } from 'lucide-react'
 import { Modal } from '../Modal'
-import type { Funcionario, FuncionarioCreate, FuncionarioUpdate, Perfil } from '../../types/equipe'
-import { UF_VALIDAS, REGULATED_PROFESSIONS } from '../../types/equipe'
+import type { Funcionario, FuncionarioCreate, FuncionarioUpdate, Perfil, User } from '../../types/equipe'
+import { UF_VALIDAS, PROFISSOES, conselhoDaProfissao } from '../../types/equipe'
+import { FichaAcessoCategoria } from './FichaAcessoCategoria'
 
 interface FuncionarioFormModalProps {
   open: boolean
@@ -10,6 +11,11 @@ interface FuncionarioFormModalProps {
   funcionario?: Funcionario | null
   perfis?: Perfil[]
   onSubmit: (data: FuncionarioCreate | FuncionarioUpdate) => Promise<{ senha_temporaria?: string | null }>
+  // #385 (E2.6): ficha única — categoria e perfil de acesso na edição.
+  usuario?: User | null
+  podeCategoria?: boolean
+  podePerfil?: boolean
+  aoTrocarPerfil?: () => void
 }
 
 const defaultForm: FuncionarioCreate = {
@@ -18,9 +24,6 @@ const defaultForm: FuncionarioCreate = {
   criar_usuario: false, perfil_id: '',
 }
 
-function isRegulated(profissao: string) {
-  return REGULATED_PROFESSIONS.includes(profissao.toLowerCase() as typeof REGULATED_PROFESSIONS[number])
-}
 
 function formatCPF(v: string) {
   const d = v.replace(/\D/g, '')
@@ -50,7 +53,7 @@ function formFromFuncionario(funcionario: Funcionario | null | undefined): Funci
   return { ...defaultForm }
 }
 
-export function FuncionarioFormModal({ open, onClose, funcionario, perfis = [], onSubmit }: FuncionarioFormModalProps) {
+export function FuncionarioFormModal({ open, onClose, funcionario, perfis = [], onSubmit, usuario = null, podeCategoria = false, podePerfil = false, aoTrocarPerfil }: FuncionarioFormModalProps) {
   const isEdit = !!funcionario
   const [form, setForm] = useState<FuncionarioCreate>(() => formFromFuncionario(funcionario))
   const [msg, setMsg] = useState('')
@@ -67,15 +70,21 @@ export function FuncionarioFormModal({ open, onClose, funcionario, perfis = [], 
     }
   }, [open, funcionario])
 
-  const showConselho = isRegulated(form.profissao || '') ||
+  // #385 (E2.6, D4): a profissão decide o conselho ("Enfermeira" pede COREN).
+  const conselhoExigido = conselhoDaProfissao(form.profissao)
+  const showConselho = !!conselhoExigido ||
     !!(form.conselho_profissional || form.numero_conselho || form.uf_conselho)
+  const profissaoForaDaLista = !!form.profissao && !PROFISSOES.some(p => p.nome === form.profissao)
 
   function update<K extends keyof FuncionarioCreate>(key: K, value: FuncionarioCreate[K]) {
     const next = { ...form, [key]: value }
-    if (key === 'profissao' && !isRegulated(value as string)) {
-      next.conselho_profissional = ''
-      next.numero_conselho = ''
-      next.uf_conselho = ''
+    if (key === 'profissao') {
+      const conselho = conselhoDaProfissao(value as string)
+      next.conselho_profissional = conselho ?? ''
+      if (!conselho) {
+        next.numero_conselho = ''
+        next.uf_conselho = ''
+      }
     }
     if (key === 'cpf') next.cpf = formatCPF(value as string)
     if (key === 'telefone') next.telefone = formatPhone(value as string)
@@ -183,8 +192,12 @@ export function FuncionarioFormModal({ open, onClose, funcionario, perfis = [], 
               <input className="input mt-1" value={form.cargo || ''} onChange={e => update('cargo', e.target.value)} />
             </div>
             <div>
-              <label className="text-xs text-textMuted font-medium">Profissão</label>
-              <input className="input mt-1" value={form.profissao || ''} onChange={e => update('profissao', e.target.value)} placeholder="Ex: Enfermeiro, Técnico..." />
+              <label htmlFor="func-profissao" className="text-xs text-textMuted font-medium">Profissão</label>
+              <select id="func-profissao" className="input mt-1" value={form.profissao || ''} onChange={e => update('profissao', e.target.value)}>
+                <option value="">Não informada</option>
+                {profissaoForaDaLista && <option value={form.profissao}>{form.profissao} (cadastro antigo)</option>}
+                {PROFISSOES.map(p => <option key={p.nome} value={p.nome}>{p.nome}</option>)}
+              </select>
             </div>
           </div>
 
@@ -193,22 +206,28 @@ export function FuncionarioFormModal({ open, onClose, funcionario, perfis = [], 
               <p className="flex items-center gap-1.5 text-xs text-primary font-medium"><IdCard className="size-4" aria-hidden="true" /> Dados do conselho profissional (obrigatórios)</p>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="text-xs text-textMuted font-medium">Conselho *</label>
-                  <input className="input mt-1" value={form.conselho_profissional || ''} onChange={e => update('conselho_profissional', e.target.value)} placeholder="Ex: COREN" required />
+                  <label htmlFor="func-conselho" className="text-xs text-textMuted font-medium">Conselho *</label>
+                  <input id="func-conselho" className="input mt-1" value={conselhoExigido ?? form.conselho_profissional ?? ''} readOnly={!!conselhoExigido}
+                         onChange={e => update('conselho_profissional', e.target.value)} placeholder="Ex: COREN" required />
                 </div>
                 <div>
-                  <label className="text-xs text-textMuted font-medium">Nº Registro *</label>
-                  <input className="input mt-1" value={form.numero_conselho || ''} onChange={e => update('numero_conselho', e.target.value)} required />
+                  <label htmlFor="func-numero-conselho" className="text-xs text-textMuted font-medium">Nº {conselhoExigido ?? 'registro'} *</label>
+                  <input id="func-numero-conselho" className="input mt-1" value={form.numero_conselho || ''} onChange={e => update('numero_conselho', e.target.value)} required />
                 </div>
                 <div>
-                  <label className="text-xs text-textMuted font-medium">UF *</label>
-                  <select className="input mt-1" value={form.uf_conselho || ''} onChange={e => update('uf_conselho', e.target.value)} required>
+                  <label htmlFor="func-uf-conselho" className="text-xs text-textMuted font-medium">UF *</label>
+                  <select id="func-uf-conselho" className="input mt-1" value={form.uf_conselho || ''} onChange={e => update('uf_conselho', e.target.value)} required>
                     <option value="">UF</option>
                     {UF_VALIDAS.map(uf => <option key={uf} value={uf}>{uf}</option>)}
                   </select>
                 </div>
               </div>
             </div>
+          )}
+
+          {isEdit && funcionario && (
+            <FichaAcessoCategoria funcionario={funcionario} usuario={usuario} perfis={perfis}
+                                  podeCategoria={podeCategoria} podePerfil={podePerfil} aoTrocar={aoTrocarPerfil} />
           )}
 
           {!isEdit && (
