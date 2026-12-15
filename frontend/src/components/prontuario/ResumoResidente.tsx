@@ -8,8 +8,7 @@ import { ROTULO_PAIS, type Plano } from '../../services/pais'
 import { sinaisMedidos, type SinalVital } from '../../services/sinaisVitais'
 import { rotuloTipo, type Intercorrencia } from '../../services/intercorrencias'
 import { Badge } from '../ui/feedback'
-import { FamiliaresResidente } from './FamiliaresResidente'
-import { RepresentacaoLegal } from './RepresentacaoLegal'
+import { ResumoSocial } from './SocialFamilia'
 import { alergiasGraves } from '../residente/FaixaSeguranca'
 import type { Alergia } from '../../services/alergias'
 
@@ -238,8 +237,8 @@ export function ResumoResidente({ residenteId, alergias }: {
       <CardPais residenteId={residenteId} />
       <CardPrescricoes residenteId={residenteId} />
       <CardSinais residenteId={residenteId} />
-      <FamiliaresResidente residenteId={residenteId} />
-      <RepresentacaoLegal residenteId={residenteId} />
+      {/* Revisão do PO (Etapa 4): listas completas na aba Social e família. */}
+      <ResumoSocial residenteId={residenteId} />
     </div>
   )
 }

@@ -9,8 +9,8 @@ Quem vê o quê (E4.3, feedback "Anamnese social"):
 - ``representacao_legal:ler_detalhes``: data da decisão, vara ou comarca,
   número do processo, observações e documento. Só Serviço Social, RT e Gestor.
   Quem não tem a chave não recebe esses campos nem pela API.
-- ``representacao_legal:registrar``: Serviço Social (e o Gestor, que recebe
-  toda chave concedível).
+- ``representacao_legal:registrar``: Serviço Social, RT e o Gestor (que recebe
+  toda chave concedível). O Administrativo só lê.
 
 P20: rótulos neutros, sem texto jurídico. "Saúde" é só "familiar que acompanha
 a saúde", não poder de decisão.

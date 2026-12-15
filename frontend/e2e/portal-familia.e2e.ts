@@ -17,8 +17,8 @@ test('familiar entra no portal e não alcança o resto do sistema', async ({ bro
   })
   expect(criado.ok(), await criado.text()).toBe(true)
 
-  // UX-NAV-3: familiares ficam na aba Resumo da ficha.
-  await equipe.goto(`/residentes/${seed.residenteA.id}?aba=resumo`)
+  // Pós-QA E4.4: a lista de familiares fica na aba Social e família.
+  await equipe.goto(`/residentes/${seed.residenteA.id}?aba=social`)
   await equipe.getByLabel('Portal Família de Filha Portal').click()
   await expect(equipe.getByTestId('senha-provisoria')).toBeVisible()
   const senha = (await equipe.getByTestId('senha-provisoria').textContent())!.trim()

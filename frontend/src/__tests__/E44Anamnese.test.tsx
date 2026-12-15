@@ -5,7 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { AuthProvider } from '../context/AuthContext'
 import { PermissoesProvider } from '../context/PermissoesContext'
 import { AnamneseSocial } from '../components/prontuario/AnamneseSocial'
-import { SocialFamilia } from '../components/prontuario/SocialFamilia'
+import { ResumoSocial, SocialFamilia } from '../components/prontuario/SocialFamilia'
 import { abasPermitidas } from '../pages/ResidenteProntuario'
 import { api } from '../services/api'
 import { contextApi } from '../services/context'
@@ -43,6 +43,15 @@ function montar(permissoes: string[], versoes: VersaoAnamnese[], ui: React.React
   mockPermissoes.mockResolvedValue({ data: { scope: 'ilpi', permissoes } } as any)
   mockGet.mockImplementation(async (url: string) => {
     if (url.endsWith('/anamnese-social')) return { data: versoes } as any
+    if (url === '/familiares/') {
+      return { data: [
+        { id: 'fam-1', nome: 'João Filho', parentesco: 'Filho', telefone: '1199990000', tipo_responsabilidade: null },
+        { id: 'fam-2', nome: 'Maria Filha', parentesco: 'Filha', telefone: '1188880000', tipo_responsabilidade: 'Responsável principal' },
+      ] } as any
+    }
+    if (url.endsWith('/representacao-legal')) {
+      return { data: { vigente: { id: 'rl-1', situacao: 'tem' }, historico: [], detalhes_visiveis: false } } as any
+    }
     if (url === '/multidisciplinar/servico_social') {
       return { data: [{ id: 'at-1', residente_id: 'res-1', ocorrido_em: '2026-09-21T13:00:00Z', evolucao: 'Visita da filha',
         autor_nome: 'Ana Social', estornado_em: null, motivo_estorno: null }] } as any
@@ -107,5 +116,15 @@ describe('E4.4 anamnese social', () => {
     expect(mockGet).toHaveBeenCalledWith('/multidisciplinar/servico_social', { params: { residente_id: 'res-1' } })
     expect(mockGet.mock.calls.some(([u]) => String(u).includes('anamnese-social'))).toBe(false)
     expect(screen.queryByRole('region', { name: 'Anamnese social' })).not.toBeInTheDocument()
+  })
+
+  it('no Resumo fica só o contato principal e a situação, com link para a aba', async () => {
+    montar(['familiares:ler', 'representacao_legal:ler'], [], <ResumoSocial residenteId="res-1" />)
+    const cartao = await screen.findByRole('region', { name: 'Família e representação' })
+    expect(await within(cartao).findByText('Maria Filha')).toBeInTheDocument()
+    expect(within(cartao).getByRole('link', { name: '1188880000' })).toHaveAttribute('href', 'tel:1188880000')
+    expect(within(cartao).queryByText('João Filho')).not.toBeInTheDocument()
+    expect(await within(cartao).findByText('Tem representante legal (curador)')).toBeInTheDocument()
+    expect(within(cartao).getByRole('link', { name: 'Ver Social e família' })).toHaveAttribute('href', '/residentes/res-1?aba=social')
   })
 })
