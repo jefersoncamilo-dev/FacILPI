@@ -55,6 +55,7 @@ function renderEm(rota: string) {
             <Route path="/residentes" element={<p>tela residentes</p>} />
             <Route path="/residentes/:id" element={<p>tela prontuário</p>} />
             <Route path="/sinais" element={<p>tela sinais</p>} />
+            <Route path="/plantao" element={<p>tela meu plantão</p>} />
           </Routes>
         </Layout>
       </MemoryRouter>
@@ -136,14 +137,25 @@ describe('UX-00C — hub do módulo', () => {
     expect(await cardsDoHub('Plantão agora')).toEqual(['/plantao', '/intercorrencias', '/sinais', '/rotina', '/passagem'])
   })
 
-  it.each(['/modulos/nao-existe', '/modulos/plantao'])(
-    'slug inválido, futuro ou sem hub (%s) volta ao Início',
-    async rota => {
-      comPermissoes(TODAS)
-      renderEm(rota)
-      expect(await principal().findByText('tela início')).toBeTruthy()
-    },
-  )
+  it('slug inválido ou futuro volta ao Início', async () => {
+    comPermissoes(TODAS)
+    renderEm('/modulos/nao-existe')
+    expect(await principal().findByText('tela início')).toBeTruthy()
+  })
+
+  it('revalidação E5.1: módulo-link sem hub (/modulos/plantao) abre a própria tela', async () => {
+    comPermissoes(TODAS)
+    renderEm('/modulos/plantao')
+    expect(await principal().findByText('tela meu plantão')).toBeTruthy()
+  })
+
+  it('revalidação E5.1: hub antigo sem o grupo principal abre o grupo novo que o perfil vê, não "Sem acesso"', async () => {
+    // Perfil clínico sem Gestão: o antigo "Medicamentos" (hoje Gestão) abre a ficha.
+    comPermissoes(TODAS)
+    renderEm('/modulos/medicamentos')
+    expect(await cardsDoHub('Residentes e prontuário')).toEqual(['/residentes'])
+    expect(screen.queryByText('Sem acesso a este módulo')).toBeNull()
+  })
 })
 
 describe('UX-00C — sidebar híbrida', () => {
