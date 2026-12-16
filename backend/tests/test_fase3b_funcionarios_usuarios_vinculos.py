@@ -590,7 +590,8 @@ def test_fase3b_funcionarios_usuarios_vinculos_backend(fase3b_db, monkeypatch):
         # +2 permissoes e +10 vinculos: a 057 (#411, E4.4) cria anamnese_social:ler (8 perfis da equipe tecnica e ilpi_admin) e registrar (SS, ilpi_admin).
         # +2 permissoes e +8 vinculos: a 058 (#413, E4.5) cria registro_violencia:ler/registrar (SS, psicologo, RT e ilpi_admin; a matriz veta ao ilpi_admin).
         # +1 permissao e +5 vinculos: a 060 (#423, E5.2) cria planos_cuidados:propor (fisio, nutri, psico, SS e ilpi_admin; a matriz veta ao ilpi_admin).
-        assert counts == {"permissoes": 140, "template_perfis": 12, "template_permissoes": 419}
+        # +1 permissao e +10 vinculos: a 061 (#425, E5.3) cria agenda:criar (SS, fisio, nutri, psico, RT e ilpi_admin; a matriz veta ao ilpi_admin) e da agenda:gerenciar a SS, fisio, nutri e psico.
+        assert counts == {"permissoes": 141, "template_perfis": 12, "template_permissoes": 429}
 
         platform_still_works = await client.get("/api/instituicoes/", headers=_auth_headers(context["global_access"]))
         assert platform_still_works.status_code == 200, platform_still_works.text
