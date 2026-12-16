@@ -1000,8 +1000,8 @@ def _permission_is_allowed(context: SecurityContext, permission: Permissao) -> b
 
 async def registrar_negativa(db: AsyncSession, context: SecurityContext, permissao: str,
                              request: Request | None = None, residente_id: str | None = None,
-                             tela: str | None = None) -> None:
-    """E2.0/E2.7: toda negativa de permissão fica na auditoria.
+                             tela: str | None = None, motivo: str | None = None) -> None:
+    """E2.0/E2.7: toda negativa de permissão fica na auditoria (e, com ``motivo``, a recusa por regra).
 
     Usuário, perfil, permissão pedida, tela/rota e residente quando houver. Grava
     numa transação própria antes do 403; falha ao gravar não muda a negativa.
@@ -1025,6 +1025,8 @@ async def registrar_negativa(db: AsyncSession, context: SecurityContext, permiss
                 "rota": tela or (request.url.path if request is not None else None),
                 "metodo": "ABRIR_TELA" if tela else (request.method if request is not None else None),
                 "residente_id": residente_id,
+                # Revalidação 16/12: recusa por regra (segregação, bifurcação), com a mensagem dada.
+                **({"motivo": motivo} if motivo else {}),
             },
             request=request,
         )

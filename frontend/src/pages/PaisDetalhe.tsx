@@ -80,12 +80,21 @@ export function PaisDetalhe() {
 
   // Outra versão (ou outro plano): carregando, sem o conteúdo da anterior.
   useEffect(() => { setPlano(null); setAnterior(null); setFalha(null); carregar() }, [carregar])
+  // Revalidação 16/12 (falha 11): sem funcionarios:ler a tela não pede a equipe
+  // (o pedido virava "Acesso negado" falso na auditoria, ex.: Fisio propondo meta).
+  const podeEquipe = pode('funcionarios:ler')
   useEffect(() => {
     // Revisor, aprovador e responsável são designados entre os funcionários
     // ativos (contrato do backend). Sem acesso à equipe, as ações que exigem
     // designação explicam o bloqueio em vez de pedir um id.
+    if (!podeEquipe) { setEquipe(null); return }
     api.get<Funcionario[]>('/funcionarios/').then(r => setEquipe((r.data || []).filter(f => f.situacao === 'ativo'))).catch(() => setEquipe(null))
-  }, [])
+  }, [podeEquipe])
+
+  // O aviso fica no topo da página: depois de fechar um diálogo lá embaixo, ele
+  // é trazido à vista (a falha ao criar versão parecia "fechar sem mensagem").
+  const refAviso = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (aviso) refAviso.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' }) }, [aviso])
 
   async function executar(fn: () => Promise<unknown>, sucesso: string, depois?: (r: any) => void) {
     setExecutando(true)
@@ -178,7 +187,7 @@ export function PaisDetalhe() {
         </ol>
       </nav>
 
-      {aviso && <Alert variant={aviso.tipo}>{aviso.texto}</Alert>}
+      {aviso && <div ref={refAviso}><Alert variant={aviso.tipo}>{aviso.texto}</Alert></div>}
 
       {TERMINAIS_PAIS.includes(p.situacao) && (
         <Alert variant="info" title={p.situacao === 'encerrado' ? `Plano encerrado em ${formatDate(p.encerrado_em)}` : 'Versão substituída'}>
@@ -284,8 +293,13 @@ export function PaisDetalhe() {
 
       {(p.situacao === 'aprovado' || p.situacao === 'vigente') && (pode('planos_cuidados:atualizar') || (p.situacao === 'vigente' && pode('planos_cuidados:encerrar'))) && (
         <section aria-label="Outras ações" className="flex flex-wrap gap-2">
-          {pode('planos_cuidados:atualizar') && !p.superseded_by && (
+          {pode('planos_cuidados:atualizar') && !p.superseded_by && !p.sucessora_id && (
             <Button variant="outline" onClick={() => setDialogo('versao')}><Copy aria-hidden="true" /> Criar nova versão</Button>
+          )}
+          {p.sucessora_id && !p.superseded_by && (
+            <Link to={`/plano/${p.sucessora_id}`} className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-primary hover:bg-accent">
+              <Copy aria-hidden="true" className="size-4" /> Abrir a versão {p.sucessora_versao ?? 'mais nova'}, já criada
+            </Link>
           )}
           {p.situacao === 'vigente' && pode('planos_cuidados:encerrar') && (
             <Button variant="ghost" className="text-critico-texto hover:bg-critico-soft" onClick={() => setDialogo('encerrar')}><XCircle aria-hidden="true" /> Encerrar plano</Button>

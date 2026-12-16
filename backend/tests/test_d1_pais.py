@@ -472,6 +472,16 @@ def test_11_nova_versao_e_substituicao(pais_db):
         # bifurcação bloqueada
         r = await client.post(f"/api/planos-cuidados/{v1['id']}/nova-versao", json={"motivo": "outra"}, headers=h)
         assert r.status_code == 409, r.text
+        # Revalidação 16/12 (falhas 5 e 12): mensagem que diz o que fazer, e a recusa na auditoria.
+        assert "já tem uma versão mais nova (versão 2)" in r.json()["detail"]["message"]
+        recusa = (await db.scalars(select(m.Auditoria).where(
+            m.Auditoria.acao == "acesso.negado", m.Auditoria.usuario_id == user.id))).all()
+        assert len(recusa) == 1 and "planos_cuidados:atualizar" in recusa[0].valores_posteriores
+        assert "versão mais nova" in recusa[0].valores_posteriores and res.id in recusa[0].valores_posteriores
+        # A versão anterior aponta para a seguinte, e a tela não oferece outra nova versão.
+        r = await client.get(f"/api/planos-cuidados/{v1['id']}", headers=h)
+        assert r.json()["sucessora_id"] == v2["id"] and r.json()["sucessora_versao"] == 2
+        assert v2["sucessora_id"] is None
         # anterior preservada até a nova versão assumir
         r = await client.get(f"/api/planos-cuidados/{v1['id']}", headers=h)
         assert r.json()["situacao"] == "vigente"
@@ -671,6 +681,12 @@ def test_19_p14_quem_elaborou_ou_revisou_nao_aprova(pais_db):
             assert r.status_code == 403 and _code(r) == "SEGREGACAO_PAIS", r.text
             assert "não pode aprová-lo" in r.json()["detail"]["message"]
         assert (await client.get(f"/api/planos-cuidados/{pid}", headers=h_autora)).json()["situacao"] == "em_revisao"
+        # Revalidação 16/12 (falha 12): as duas tentativas recusadas ficam na auditoria.
+        negadas = (await db.scalars(select(m.Auditoria).where(
+            m.Auditoria.acao == "acesso.negado", m.Auditoria.ilpi_id == ilpi.id))).all()
+        assert len(negadas) == 2
+        assert all("planos_cuidados:aprovar" in a.valores_posteriores and "não pode aprová-lo" in a.valores_posteriores
+                   and res.id in a.valores_posteriores for a in negadas)
         # Outra pessoa habilitada aprova; o aprovador gravado e a sessao dela.
         r = await client.post(f"/api/planos-cuidados/{pid}/aprovar", headers=h_rt)
         assert r.status_code == 200 and r.json()["situacao"] == "aprovado", r.text

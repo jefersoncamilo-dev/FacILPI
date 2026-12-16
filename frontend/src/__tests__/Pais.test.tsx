@@ -345,6 +345,38 @@ describe('PAIS — ciclo no detalhe', () => {
     expect(screen.queryByRole('region', { name: 'Próxima etapa' })).toBeNull()
   })
 
+  it('revalidação 16/12 (falha 5): vigente com versão seguinte já criada leva até ela, sem "Criar nova versão"', async () => {
+    responde([
+      plano({ id: 'v1', situacao: 'vigente', ...COMPLETO, sucessora_id: 'v2', sucessora_versao: 2 }),
+      plano({ id: 'v2', situacao: 'aprovado', versao: 2, anterior_id: 'v1', ...COMPLETO }),
+    ])
+    renderEm('/plano/v1')
+    const link = await screen.findByRole('link', { name: /Abrir a versão 2, já criada/ })
+    expect(link.getAttribute('href')).toBe('/plano/v2')
+    expect(screen.queryByRole('button', { name: /Criar nova versão/ })).toBeNull()
+  })
+
+  it('revalidação 16/12 (falha 5): recusa ao criar versão aparece com a mensagem do servidor', async () => {
+    const user = userEvent.setup()
+    responde([plano({ id: 'v1', situacao: 'vigente', ...COMPLETO })])
+    mockPost.mockRejectedValueOnce({ response: { status: 409, data: { detail: {
+      code: 'PAIS_CONFLITO', message: 'Este plano já tem uma versão mais nova (versão 2). Abra a versão mais nova para continuar ou criar a próxima.' } } } })
+    renderEm('/plano/v1')
+    await user.click(await screen.findByRole('button', { name: /Criar nova versão/ }))
+    const dialogo = within(await screen.findByRole('dialog'))
+    await user.type(dialogo.getByLabelText('Motivo da nova versão'), 'Reavaliação')
+    await user.click(dialogo.getByRole('button', { name: 'Criar nova versão' }))
+    expect(await screen.findByText(/já tem uma versão mais nova \(versão 2\)/)).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('revalidação 16/12 (falha 11): sem funcionarios:ler a tela não pede a equipe', async () => {
+    responde([plano({ id: 'p1', situacao: 'vigente', ...COMPLETO })])
+    renderEm('/plano/p1', ['planos_cuidados:ler', 'residentes:ler', 'pais_propostas:criar'])
+    expect(await screen.findByRole('region', { name: 'Necessidades' })).toBeTruthy()
+    expect(mockGet.mock.calls.some(c => c[0] === '/funcionarios/')).toBe(false)
+  })
+
   it('plano de outra ILPI (404) não vaza existência', async () => {
     responde([])
     renderEm('/plano/xyz')
