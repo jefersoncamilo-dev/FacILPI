@@ -95,6 +95,26 @@ describe('Escala (#120)', () => {
     }))
   })
 
+  it('E5.5: quem está em plantão sem área recebe a área ali mesmo; sem escala:gerenciar, não', async () => {
+    comPermissoes(['escala:ler', 'escala:gerenciar'])
+    responder({ '/escala/agora': { gerado_em: '2026-09-28T12:00:00Z', areas: [{ area: ALA_B, responsaveis: [], residentes: 1 }], plantoes_sem_area: [JULIANA] } })
+    mockPost.mockResolvedValue({ data: [] } as any)
+    renderEscala()
+    const semArea = await screen.findByRole('region', { name: 'Em plantão sem área' })
+    await userEvent.selectOptions(within(semArea).getByLabelText(/Área de Juliana/), 'area-b')
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/escala/responsabilidades/transferir', {
+      area_id: 'area-b', para_plantao_id: JULIANA.id,
+    }))
+  })
+
+  it('E5.5: leitura vê quem está sem área, sem atribuir', async () => {
+    comPermissoes(['escala:ler'])
+    responder({ '/escala/agora': { gerado_em: '2026-09-28T12:00:00Z', areas: [{ area: ALA_B, responsaveis: [], residentes: 1 }], plantoes_sem_area: [JULIANA] } })
+    renderEscala()
+    const semArea = await screen.findByRole('region', { name: 'Em plantão sem área' })
+    expect(within(semArea).queryByLabelText(/Área de Juliana/)).toBeNull()
+  })
+
   it('Áreas: gestor cria área; leitura não oferece gestão', async () => {
     comPermissoes(['escala:ler', 'escala:gerenciar'])
     responder({ '/escala/agora': { gerado_em: '', areas: [], plantoes_sem_area: [] }, '/escala/areas': [ALA_B] })

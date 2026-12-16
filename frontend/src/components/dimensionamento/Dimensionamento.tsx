@@ -138,7 +138,7 @@ function Resultado({ dados }: { dados: DadosDoDia }) {
           })}
         </ul>
       )}
-      <p className="text-xs text-muted-foreground">Avisa, não bloqueia a escala. Calculado em {formatDateTime(dados.gerado_em)}.</p>
+      <p className="text-xs text-muted-foreground">Avisa, não bloqueia a escala. No turno em curso, quem está de plantão conta como escalado. Calculado em {formatDateTime(dados.gerado_em)}.</p>
     </div>
   )
 }
@@ -157,7 +157,7 @@ function ItemRequisito({ item }: { item: ItemDimensionamento }) {
       </p>
       <p className="text-xs text-muted-foreground">
         Conta: {item.categorias.map(c => ROTULO_CATEGORIA[c as CategoriaAssistencial] ?? c).join(', ')}
-        {item.sem_categoria > 0 && <> · {plural(item.sem_categoria, 'escalado sem categoria não contou', 'escalados sem categoria não contaram')}</>}
+        {item.sem_categoria > 0 && <> · {plural(item.sem_categoria, 'escalado sem categoria não contou', 'escalados sem categoria não contaram')}: defina em “Categoria assistencial da equipe”, abaixo</>}
       </p>
     </li>
   )
