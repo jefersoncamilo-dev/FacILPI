@@ -125,6 +125,42 @@ export const paisApi = {
     api.patch(`${BASE}${id}/${tipo}/${itemId}`, { situacao: 'inativa' }).then(r => r.data),
 }
 
+/** E5.2 (P24): proposta da equipe multidisciplinar; só entra no plano com o aceite da RT. */
+export type TipoProposta = 'meta' | 'intervencao'
+export type SituacaoProposta = 'pendente' | 'aceita' | 'recusada'
+export interface PropostaPais {
+  id: string
+  residente_id: string
+  tipo: TipoProposta
+  descricao: string
+  justificativa: string | null
+  indicador: string | null
+  valor_esperado: string | null
+  prazo: string | null
+  frequencia: string | null
+  horario: string | null
+  perfil_responsavel: string | null
+  instrucoes: string | null
+  autor_nome: string
+  autor_perfil: string | null
+  created_at: string
+  situacao: SituacaoProposta
+  decidido_por_nome: string | null
+  decidido_em: string | null
+  motivo_decisao: string | null
+  plano_destino_id: string | null
+}
+export type PropostaNova = { residente_id: string; tipo: TipoProposta; descricao: string } & Partial<Record<
+  'justificativa' | 'indicador' | 'valor_esperado' | 'prazo' | 'frequencia' | 'horario' | 'perfil_responsavel' | 'instrucoes', string>>
+
+export const propostasApi = {
+  listar: (residenteId: string) =>
+    api.get<PropostaPais[]>('/pais-propostas/', { params: { residente_id: residenteId } }).then(r => r.data),
+  propor: (dados: PropostaNova) => api.post<PropostaPais>('/pais-propostas/', dados).then(r => r.data),
+  aceitar: (id: string) => api.post<PropostaPais>(`/pais-propostas/${id}/aceitar`).then(r => r.data),
+  recusar: (id: string, motivo: string) => api.post<PropostaPais>(`/pais-propostas/${id}/recusar`, { motivo }).then(r => r.data),
+}
+
 /** Próxima ação do ciclo para cada situação, com a permissão que o backend exige. */
 export const PROXIMA_ACAO: Partial<Record<SituacaoPais, {
   acao: 'iniciar' | 'revisar' | 'aprovar' | 'ativar'; rotulo: string; sucesso: string; permissao: string

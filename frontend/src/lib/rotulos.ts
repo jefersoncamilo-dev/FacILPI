@@ -62,6 +62,7 @@ const ACAO: Record<string, string> = {
   redefinir_senha: 'Redefinir senha', vincular_usuario: 'Vincular usuário', gerenciar: 'Gerenciar', registrar: 'Registrar',
   assumir: 'Assumir', movimentar: 'Movimentar', publicar: 'Publicar', confirmar_alerta: 'Confirmar alerta',
   registrar_saida: 'Registrar saída', estornar_saida: 'Estornar saída', ler_detalhes: 'Ver processo e documentos',
+  propor: 'Propor',
 }
 
 const semSublinhado = (valor: string) => valor.replace(/_/g, ' ')

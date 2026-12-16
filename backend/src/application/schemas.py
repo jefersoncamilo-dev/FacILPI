@@ -1877,6 +1877,20 @@ class ProgramacaoCreate(D2Input):
         return self
 
 
+class ProgramacaoLote(BaseModel):
+    """E5.2: programações de várias intervenções de um mesmo PAIS, de uma vez (tudo ou nada)."""
+    itens: list[ProgramacaoCreate] = Field(min_length=1, max_length=100)
+
+    @model_validator(mode="after")
+    def um_plano_uma_vez_cada(self):
+        if len({item.plano_id for item in self.itens}) != 1:
+            raise ValueError("Programe de uma vez só as intervenções de um mesmo plano")
+        intervencoes = [item.intervencao_id for item in self.itens]
+        if len(set(intervencoes)) != len(intervencoes):
+            raise ValueError("A mesma intervenção aparece mais de uma vez; junte os horários num item só")
+        return self
+
+
 class ProgramacaoPatch(D2Input):
     # Edição controlada da programacao ativa. horarios/timezone são
     # imutáveis após a criação (nova programação em vez de reescrita).

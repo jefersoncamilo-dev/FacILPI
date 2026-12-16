@@ -242,7 +242,8 @@ def test_01_templates_e_baseline(s1_db):
         # -> +3 permissoes e +17 vinculos: a 056 (#409, E4.3) cria representacao_legal:ler (10 perfis), ler_detalhes (SS, RT, ilpi_admin) e registrar (SS, ilpi_admin), e da documentos:criar/anexar ao assistente social.
         # -> +2 permissoes e +10 vinculos: a 057 (#411, E4.4) cria anamnese_social:ler (8 perfis da equipe tecnica e ilpi_admin) e registrar (SS, ilpi_admin).
         # -> +2 permissoes e +8 vinculos: a 058 (#413, E4.5) cria registro_violencia:ler/registrar (SS, psicologo, RT e ilpi_admin; a matriz veta ao ilpi_admin).
-        assert (await db.execute(select(m.Permissao.id))).scalars().all().__len__() == 139
+        # -> +1 permissao e +5 vinculos: a 060 (#423, E5.2) cria planos_cuidados:propor (fisio, nutri, psico, SS e ilpi_admin; a matriz veta ao ilpi_admin).
+        assert (await db.execute(select(m.Permissao.id))).scalars().all().__len__() == 140
         templates = (await db.execute(select(m.Perfil).where(
             m.Perfil.ilpi_id.is_(None), m.Perfil.chave.in_(
                 ["cuidador", "enfermagem", "medico", "responsavel_tecnico", "administrativo"])))).scalars().all()

@@ -335,23 +335,43 @@ async def _bloquear_horario_ja_programado(db, payload, context) -> None:
             "Escolha outro horário ou encerre a programação existente antes.")})
 
 
+async def _criar_programacao(db, payload, context, request):
+    """Uma programação, com as mesmas regras na criação avulsa e em lote."""
+    plano, _ = await _validate_programacao_base(db, payload, context)
+    await _bloquear_horario_ja_programado(db, payload, context)
+    values = payload.model_dump()
+    # E1.1 (#371): a programacao grava o fuso da ILPI, nunca o do navegador.
+    values["timezone"] = (await fuso_da_ilpi(db, context.ilpi_id)).key
+    values["vigencia_inicio"] = _utc(values["vigencia_inicio"])
+    values["vigencia_fim"] = _utc(values["vigencia_fim"]) if values["vigencia_fim"] else None
+    obj = m.ProgramacaoCuidado(**values, ilpi_id=context.ilpi_id,
+                               residente_id=plano.residente_id, autor_id=context.user.id, situacao="ativa")
+    db.add(obj)
+    await _audit(db, obj, context, request, "criar")
+    await _materialize(db, obj, plano, context, request, _now())
+    return obj
+
+
 @programacoes_router.post("/", response_model=s.ProgramacaoResponse, status_code=201)
 async def criar_programacao(payload: s.ProgramacaoCreate, request: Request, db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("programacoes:criar"))):
     async with _write(db):
-        plano, _ = await _validate_programacao_base(db, payload, context)
-        await _bloquear_horario_ja_programado(db, payload, context)
-        values = payload.model_dump()
-        # E1.1 (#371): a programacao grava o fuso da ILPI, nunca o do navegador.
-        values["timezone"] = (await fuso_da_ilpi(db, context.ilpi_id)).key
-        values["vigencia_inicio"] = _utc(values["vigencia_inicio"])
-        values["vigencia_fim"] = _utc(values["vigencia_fim"]) if values["vigencia_fim"] else None
-        obj = m.ProgramacaoCuidado(**values, ilpi_id=context.ilpi_id,
-                                   residente_id=plano.residente_id, autor_id=context.user.id, situacao="ativa")
-        db.add(obj)
-        await _audit(db, obj, context, request, "criar")
-        await _materialize(db, obj, plano, context, request, _now())
-        result = _data(obj)
+        result = _data(await _criar_programacao(db, payload, context, request))
+    return result
+
+
+@programacoes_router.post("/lote", response_model=list[s.ProgramacaoResponse], status_code=201)
+async def criar_programacoes_em_lote(payload: s.ProgramacaoLote, request: Request, db: AsyncSession = Depends(get_db),
+    context: SecurityContext = Depends(require_permission("programacoes:criar"))):
+    """E5.2: programar de uma vez as intervenções do PAIS vigente que a tela mostrou na prévia.
+
+    Tudo ou nada: cada item passa pelas mesmas regras da criação avulsa (PAIS
+    vigente, intervenção ativa do plano, vigência nas datas do PAIS, horário sem
+    repetição); se um falha, nenhum é gravado.
+    """
+    async with _write(db):
+        criadas = [await _criar_programacao(db, item, context, request) for item in payload.itens]
+        result = [_data(obj) for obj in criadas]
     return result
 
 

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { ArrowLeft, Check, CheckCircle2, CircleDot, Clock, Copy, Loader2, Plus, Trash2, XCircle } from 'lucide-react'
+import { ArrowLeft, Check, CheckCircle2, CircleDot, Clock, Copy, ListChecks, Loader2, MessageSquarePlus, Plus, Trash2, XCircle } from 'lucide-react'
 import { api, formatDate, formatDateTime, mensagemDeErro } from '../services/api'
 import {
-  CICLO, EDITAVEL, FREQUENCIAS_PAIS, NIVEIS_PAIS, paisApi, PERFIS_RESPONSAVEIS_PAIS, PROXIMA_ACAO, REFEICOES_PAIS,
+  CICLO, EDITAVEL, FREQUENCIAS_PAIS, NIVEIS_PAIS, paisApi, PERFIS_RESPONSAVEIS_PAIS, PROXIMA_ACAO, propostasApi, REFEICOES_PAIS,
   rotuloFrequencia, rotuloNivel, rotuloPerfilResponsavel, rotuloRefeicao, ROTULO_PAIS, TERMINAIS_PAIS,
-  type Intervencao, type Plano, type TipoItem,
+  type Intervencao, type Plano, type PropostaNova, type PropostaPais, type TipoItem,
 } from '../services/pais'
 import { cuidadosApi, horariosDoTexto, prioridadeDoTexto, timezoneLocal, type Prioridade, type Programacao, type ProgramacaoNova } from '../services/cuidados'
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
@@ -43,6 +43,8 @@ export function PaisDetalhe() {
   const [dialogo, setDialogo] = useState<'encerrar' | 'versao' | TipoItem | null>(null)
   const [anterior, setAnterior] = useState<Plano | null>(null)
   const [programar, setProgramar] = useState<Intervencao | null>(null)
+  // E5.2: depois de pôr em vigência, programar de uma vez as intervenções.
+  const [programarTodas, setProgramarTodas] = useState(false)
   // E3.5: programações ativas deste PAIS, para marcar a intervenção e não duplicar horário.
   const [programadas, setProgramadas] = useState<Programacao[]>([])
 
@@ -128,8 +130,13 @@ export function PaisDetalhe() {
       aprovar: () => paisApi.aprovar(p.id),
       ativar: () => paisApi.ativar(p.id),
     }
-    await executar(fns[proxima.acao], proxima.sucesso)
+    // E5.2: ao entrar em vigência, já abre a prévia para programar todas as intervenções.
+    const depois = proxima.acao === 'ativar' && pode('programacoes:criar')
+      ? async () => { await carregar(); setProgramarTodas(true) }
+      : undefined
+    await executar(fns[proxima.acao], proxima.sucesso, depois)
   }
+  const semProgramacao = p.situacao === 'vigente' ? ativos.intervencoes.filter(i => horariosProgramados(i.id).length === 0) : []
 
   return (
     <div className="space-y-6">
@@ -230,6 +237,11 @@ export function PaisDetalhe() {
                   <Plus aria-hidden="true" /> Adicionar
                 </Button>
               )}
+              {s.tipo === 'intervencoes' && semProgramacao.length > 1 && pode('programacoes:criar') && (
+                <Button variant="outline" size="sm" className="h-9" disabled={executando} onClick={() => setProgramarTodas(true)}>
+                  <ListChecks aria-hidden="true" /> Programar todas
+                </Button>
+              )}
             </div>
             {ativos[s.tipo].length === 0 ? (
               <p className="text-sm text-muted-foreground">Nenhuma {s.singular} ativa.</p>
@@ -280,6 +292,10 @@ export function PaisDetalhe() {
           )}
         </section>
       )}
+      {!TERMINAIS_PAIS.includes(p.situacao) && pode('planos_cuidados:ler') && (
+        <PropostasDaEquipe plano={p} aoAceitar={carregar} />
+      )}
+
       {p.anterior_id && <p className="text-xs text-muted-foreground"><Link to={`/plano/${p.anterior_id}`} className="inline-flex min-h-[32px] items-center font-medium text-primary hover:underline">Ver versão anterior</Link></p>}
 
       {(dialogo === 'necessidades' || dialogo === 'metas' || dialogo === 'intervencoes') && (
@@ -290,6 +306,12 @@ export function PaisDetalhe() {
         <DialogoProgramar plano={p} intervencao={programar} jaProgramados={horariosProgramados(programar.id)} aoFechar={() => setProgramar(null)}
           aoSalvar={dados => executar(() => cuidadosApi.criar(dados),
             'Horários programados. Os cuidados aparecem no Meu Plantão de quem estiver no turno.', () => { setProgramar(null); carregarProgramadas() })} />
+      )}
+      {programarTodas && p.situacao === 'vigente' && (
+        <DialogoProgramarTodas plano={p} intervencoes={semProgramacao} aoFechar={() => setProgramarTodas(false)}
+          aoSalvar={itens => executar(() => cuidadosApi.criarLote(itens),
+            `${itens.length === 1 ? 'Uma intervenção programada' : `${itens.length} intervenções programadas`}. Os cuidados aparecem no Meu Plantão de quem estiver no turno.`,
+            () => { setProgramarTodas(false); carregarProgramadas() })} />
       )}
       {dialogo === 'versao' && (
         <DialogoTexto titulo="Criar nova versão" descricao={p.situacao === 'vigente'
@@ -542,6 +564,241 @@ function DialogoProgramar({ plano, intervencao, jaProgramados, aoFechar, aoSalva
             </div>
           </div>
           <Button type="submit" className="w-full" disabled={!validos.length || repetido || jaExistem.length > 0 || !inicio}>Programar</Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/**
+ * E5.2: programar de uma vez as intervenções do PAIS vigente que ainda não têm
+ * horário. Prévia editável: o horário vem do que a intervenção diz; a que não
+ * diz horário fica de fora até alguém escrever. Tudo ou nada no backend.
+ */
+function DialogoProgramarTodas({ plano, intervencoes, aoFechar, aoSalvar }: {
+  plano: Plano; intervencoes: Intervencao[]; aoFechar: () => void; aoSalvar: (itens: ProgramacaoNova[]) => void
+}) {
+  const inicioMinimo = plano.data_inicial > hojeISO() ? plano.data_inicial : hojeISO()
+  const [inicio, setInicio] = useState(inicioMinimo)
+  const [linhas, setLinhas] = useState(() => intervencoes.map(i => {
+    const sugeridos = horariosDoTexto(i.horario)
+    return { intervencao: i, texto: sugeridos.join(', '), incluir: sugeridos.length > 0 }
+  }))
+  const prontas = linhas.filter(l => l.incluir && horariosDoTexto(l.texto).length > 0)
+  const incompletas = linhas.filter(l => l.incluir && horariosDoTexto(l.texto).length === 0)
+  const mudar = (id: string, campo: Partial<{ texto: string; incluir: boolean }>) =>
+    setLinhas(linhas.map(l => (l.intervencao.id === id ? { ...l, ...campo } : l)))
+  function salvar(e: React.FormEvent) {
+    e.preventDefault()
+    aoSalvar(prontas.map(({ intervencao: i, texto }) => ({
+      plano_id: plano.id, intervencao_id: i.id, horarios: horariosDoTexto(texto), timezone: timezoneLocal(),
+      vigencia_inicio: inicioDe(inicio), prioridade: prioridadeDoTexto(i.prioridade) ?? 'media',
+      ...(PERFIS_RESPONSAVEIS_PAIS.some(x => x.valor === i.perfil_responsavel) ? { perfil_responsavel: i.perfil_responsavel! } : {}),
+    })))
+  }
+  return (
+    <Dialog open onOpenChange={a => { if (!a) aoFechar() }}>
+      <DialogContent title="Programar as intervenções" description="Confira os horários antes de programar. Cada intervenção marcada gera os cuidados previstos no Meu Plantão; a execução continua sendo registrada por quem cuida.">
+        <form onSubmit={salvar} className="space-y-4">
+          {linhas.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Todas as intervenções deste plano já têm horário programado.</p>
+          ) : (
+            <ul className="space-y-3" aria-label="Prévia da programação">
+              {linhas.map(({ intervencao: i, texto, incluir }) => {
+                const horarios = horariosDoTexto(texto)
+                return (
+                  <li key={i.id} className="space-y-2 rounded-lg bg-muted/60 px-3 py-3">
+                    <label className="flex min-h-[32px] items-start gap-2 text-sm font-medium text-foreground">
+                      <input type="checkbox" className="mt-1 size-5 shrink-0" checked={incluir} onChange={e => mudar(i.id, { incluir: e.target.checked })} />
+                      <span>{i.descricao}{i.frequencia && <span className="font-normal text-muted-foreground"> · {rotuloFrequencia(i.frequencia)}</span>}</span>
+                    </label>
+                    {incluir && (
+                      <div className="space-y-1 pl-7">
+                        <Input aria-label={`Horários: ${i.descricao}`} placeholder="Ex.: 08:00, 14:00, 20:00" value={texto}
+                          onChange={e => mudar(i.id, { texto: e.target.value })} />
+                        {horarios.length > 0
+                          ? <p className="text-xs text-muted-foreground">Vai programar: {horarios.join(', ')}</p>
+                          : <p className="text-xs text-critico-texto">A intervenção não diz horário. Escreva os horários ou desmarque.</p>}
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          <div className="space-y-2">
+            <Label htmlFor="lote-inicio">A partir de</Label>
+            <Input id="lote-inicio" type="date" required min={inicioMinimo} max={plano.data_final || undefined} value={inicio} onChange={e => setInicio(e.target.value)} />
+          </div>
+          {inicio === hojeISO() && <AvisoHorariosPassados horarios={prontas.flatMap(l => horariosDoTexto(l.texto))} oQue="O cuidado" />}
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button type="submit" className="flex-1" disabled={!prontas.length || incompletas.length > 0 || !inicio}>
+              {prontas.length > 1 ? `Programar ${prontas.length} intervenções` : 'Programar'}
+            </Button>
+            <Button type="button" variant="outline" className="flex-1" onClick={aoFechar}>Agora não</Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+const ROTULO_SITUACAO_PROPOSTA = { pendente: 'Aguardando a RT', aceita: 'Aceita', recusada: 'Recusada' } as const
+
+/**
+ * E5.2 (P24): a equipe multidisciplinar propõe meta ou intervenção; só entra no
+ * PAIS quando a RT aceita, e a recusa leva motivo. Quem pode propor, aceitar ou
+ * recusar é decidido pelo backend; aqui só se esconde o botão.
+ */
+function PropostasDaEquipe({ plano, aoAceitar }: { plano: Plano; aoAceitar: () => Promise<void> }) {
+  const { pode } = usePermissoesOuPadrao()
+  const [propostas, setPropostas] = useState<PropostaPais[] | null>(null)
+  const [aviso, setAviso] = useState<{ tipo: 'success' | 'error'; texto: string } | null>(null)
+  const [novo, setNovo] = useState(false)
+  const [recusando, setRecusando] = useState<PropostaPais | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const carregar = useCallback(() => {
+    propostasApi.listar(plano.residente_id).then(setPropostas).catch(() => setPropostas([]))
+  }, [plano.residente_id])
+  useEffect(() => { carregar() }, [carregar])
+
+  const podePropor = pode('planos_cuidados:propor')
+  const podeDecidir = pode('planos_cuidados:aprovar')
+  const pendentes = (propostas || []).filter(x => x.situacao === 'pendente')
+  const decididas = (propostas || []).filter(x => x.situacao !== 'pendente').slice(0, 10)
+  if (!podePropor && !podeDecidir && !(propostas || []).length) return null
+
+  async function agir(fn: () => Promise<unknown>, sucesso: string, recarregarPlano = false) {
+    setOcupado(true)
+    setAviso(null)
+    try {
+      await fn()
+      setAviso({ tipo: 'success', texto: sucesso })
+      if (recarregarPlano) await aoAceitar()
+    } catch (e) {
+      setAviso({ tipo: 'error', texto: mensagemDeErro(e, 'Não foi possível concluir a ação.') })
+    } finally {
+      setOcupado(false)
+      setNovo(false)
+      setRecusando(null)
+      carregar()
+    }
+  }
+
+  const detalhe = (x: PropostaPais) => [
+    x.tipo === 'meta' ? 'Meta' : 'Intervenção', x.indicador && `indicador: ${x.indicador}`, x.valor_esperado && `esperado: ${x.valor_esperado}`,
+    x.prazo && `prazo ${formatDate(x.prazo)}`, rotuloFrequencia(x.frequencia), x.horario, rotuloPerfilResponsavel(x.perfil_responsavel),
+  ].filter(Boolean).join(' · ')
+
+  return (
+    <section aria-label="Propostas da equipe" className="glass space-y-3 rounded-card p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="font-display text-titulo-secao text-brand-ink">Propostas da equipe</h2>
+          <p className="text-sm text-muted-foreground">Fisioterapia, Nutrição, Psicologia e Serviço Social propõem; a proposta entra no plano quando a RT aceita.</p>
+        </div>
+        {podePropor && (
+          <Button variant="outline" size="sm" className="h-9" disabled={ocupado} onClick={() => setNovo(true)}>
+            <MessageSquarePlus aria-hidden="true" /> Propor meta ou intervenção
+          </Button>
+        )}
+      </div>
+      {aviso && <Alert variant={aviso.tipo}>{aviso.texto}</Alert>}
+      {propostas === null ? <Skeleton className="h-12 w-full" /> : pendentes.length === 0 && decididas.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nenhuma proposta para este residente.</p>
+      ) : (
+        <ul className="space-y-2">
+          {[...pendentes, ...decididas].map(x => (
+            <li key={x.id} className="space-y-1 rounded-lg bg-muted/60 px-3 py-2 text-sm">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <p className="min-w-0 flex-1 text-foreground">{x.descricao}</p>
+                <Badge variant={x.situacao === 'pendente' ? 'warning' : x.situacao === 'aceita' ? 'success' : 'neutral'}>{ROTULO_SITUACAO_PROPOSTA[x.situacao]}</Badge>
+              </div>
+              <p className="text-xs text-muted-foreground">{detalhe(x)}</p>
+              {x.justificativa && <p className="text-xs text-muted-foreground">Por quê: {x.justificativa}</p>}
+              <p className="text-xs text-muted-foreground">
+                Proposta por {x.autor_nome}{x.autor_perfil ? ` (${x.autor_perfil})` : ''} em {formatDateTime(x.created_at)}.
+                {x.decidido_em && ` ${x.situacao === 'aceita' ? 'Aceita' : 'Recusada'} por ${x.decidido_por_nome} em ${formatDateTime(x.decidido_em)}.`}
+                {x.motivo_decisao && ` Motivo: ${x.motivo_decisao}`}
+              </p>
+              {x.situacao === 'pendente' && podeDecidir && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  <Button size="sm" className="h-9" disabled={ocupado}
+                    onClick={() => agir(() => propostasApi.aceitar(x.id), 'Proposta aceita e incluída no plano em elaboração.', true)}>
+                    <Check aria-hidden="true" /> Aceitar
+                  </Button>
+                  <Button size="sm" variant="ghost" className="h-9 text-critico-texto hover:bg-critico-soft" disabled={ocupado} onClick={() => setRecusando(x)}>
+                    <XCircle aria-hidden="true" /> Recusar
+                  </Button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {pendentes.length > 0 && podeDecidir && !EDITAVEL.includes(plano.situacao) && (
+        <p className="text-xs text-muted-foreground">Para aceitar, é preciso um plano em elaboração: crie uma nova versão. O plano vigente não muda sozinho.</p>
+      )}
+      {novo && <DialogoProposta residenteId={plano.residente_id} aoFechar={() => setNovo(false)}
+        aoSalvar={dados => agir(() => propostasApi.propor(dados), 'Proposta enviada. Ela entra no plano quando a RT aceitar.')} />}
+      {recusando && (
+        <DialogoTexto titulo="Recusar proposta" descricao={recusando.descricao} rotulo="Motivo da recusa" botao="Recusar proposta" destrutiva
+          aoFechar={() => setRecusando(null)} aoConfirmar={motivo => agir(() => propostasApi.recusar(recusando.id, motivo), 'Proposta recusada.')} />
+      )}
+    </section>
+  )
+}
+
+function DialogoProposta({ residenteId, aoFechar, aoSalvar }: {
+  residenteId: string; aoFechar: () => void; aoSalvar: (dados: PropostaNova) => void
+}) {
+  const [tipo, setTipo] = useState<'meta' | 'intervencao'>('meta')
+  const [f, setF] = useState<Record<string, string>>({})
+  const campo = (nome: string) => ({ value: f[nome] ?? '', onChange: (e: { target: { value: string } }) => setF({ ...f, [nome]: e.target.value }) })
+  const doTipo = tipo === 'meta'
+    ? ['descricao', 'justificativa', 'indicador', 'valor_esperado', 'prazo']
+    : ['descricao', 'justificativa', 'frequencia', 'horario', 'perfil_responsavel', 'instrucoes']
+  function salvar(e: React.FormEvent) {
+    e.preventDefault()
+    const dados: Record<string, string> = {}
+    for (const k of doTipo) if (f[k]?.trim()) dados[k] = f[k].trim()
+    aoSalvar({ ...dados, residente_id: residenteId, tipo, descricao: dados.descricao ?? '' })
+  }
+  return (
+    <Dialog open onOpenChange={a => { if (!a) aoFechar() }}>
+      <DialogContent title="Propor ao plano de cuidados" description="A proposta fica registrada em seu nome e vai para a RT aceitar ou recusar.">
+        <form onSubmit={salvar} className="space-y-4">
+          <fieldset className="grid grid-cols-2 gap-2">
+            <legend className="mb-2 text-sm font-medium text-foreground">O que propor</legend>
+            {(['meta', 'intervencao'] as const).map(t => (
+              <label key={t} className={cn('flex min-h-12 items-center justify-center gap-2 rounded-lg border px-3 text-sm font-medium',
+                tipo === t ? 'border-brand-strong bg-brand-soft text-primary' : 'border-input bg-card text-foreground')}>
+                <input type="radio" name="tipo-proposta" className="sr-only" checked={tipo === t} onChange={() => setTipo(t)} />
+                {t === 'meta' ? 'Meta' : 'Intervenção'}
+              </label>
+            ))}
+          </fieldset>
+          <div className="space-y-2"><Label htmlFor="prop-descricao">{tipo === 'meta' ? 'Descrição da meta' : 'Descrição da intervenção'}</Label><textarea id="prop-descricao" required rows={2} className={AREA} {...campo('descricao')} /></div>
+          {tipo === 'meta' ? (
+            <>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-2"><Label htmlFor="prop-indicador">Indicador (opcional)</Label><Input id="prop-indicador" maxLength={255} {...campo('indicador')} /></div>
+                <div className="space-y-2"><Label htmlFor="prop-esperado">Valor esperado (opcional)</Label><Input id="prop-esperado" maxLength={255} {...campo('valor_esperado')} /></div>
+              </div>
+              <div className="space-y-2"><Label htmlFor="prop-prazo">Prazo (opcional)</Label><Input id="prop-prazo" type="date" {...campo('prazo')} /></div>
+            </>
+          ) : (
+            <>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-2"><Label htmlFor="prop-frequencia">Frequência (opcional)</Label><SelectLista id="prop-frequencia" vazio="Não informada" opcoes={FREQUENCIAS_PAIS} {...campo('frequencia')} /></div>
+                <div className="space-y-2"><Label htmlFor="prop-horario">Horário (opcional)</Label><Input id="prop-horario" maxLength={20} placeholder="Ex.: 08:00 e 20:00" {...campo('horario')} /></div>
+              </div>
+              <div className="space-y-2"><Label htmlFor="prop-perfil">Área responsável (opcional)</Label><SelectLista id="prop-perfil" vazio="Não informada" opcoes={PERFIS_RESPONSAVEIS_PAIS} {...campo('perfil_responsavel')} /></div>
+              <div className="space-y-2"><Label htmlFor="prop-instrucoes">Instruções (opcional)</Label><textarea id="prop-instrucoes" rows={2} className={AREA} {...campo('instrucoes')} /></div>
+            </>
+          )}
+          <div className="space-y-2"><Label htmlFor="prop-justificativa">Por que propor (opcional)</Label><textarea id="prop-justificativa" rows={2} className={AREA} {...campo('justificativa')} /></div>
+          <Button type="submit" className="w-full" disabled={!(f.descricao ?? '').trim()}>Enviar proposta</Button>
         </form>
       </DialogContent>
     </Dialog>

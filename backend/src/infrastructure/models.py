@@ -317,6 +317,51 @@ class RegistroViolencia(Base):
     motivo_estorno: Mapped[str] = mapped_column(String(500), nullable=True)
 
 
+class PaisProposta(Base):
+    """E5.2 (060, P24): meta ou intervenção que a equipe multidisciplinar propõe ao PAIS.
+
+    Não entra no plano sozinha: a RT aceita (vira item do PAIS em elaboração do
+    residente) ou recusa com motivo. Não se edita nem se apaga; a decisão fica.
+    """
+    __tablename__ = "pais_propostas"
+    __table_args__ = (
+        ForeignKeyConstraint(["residente_id", "ilpi_id"], ["residentes.id", "residentes.instituicao_id"],
+                             name="fk_pais_proposta_residente", ondelete="RESTRICT"),
+        CheckConstraint("tipo IN ('meta','intervencao')", name="ck_pais_proposta_tipo"),
+        CheckConstraint("situacao IN ('pendente','aceita','recusada')", name="ck_pais_proposta_situacao"),
+        CheckConstraint("situacao = 'pendente' OR (decidido_por IS NOT NULL AND decidido_em IS NOT NULL)",
+                        name="ck_pais_proposta_decisao"),
+        CheckConstraint("situacao != 'recusada' OR motivo_decisao IS NOT NULL", name="ck_pais_proposta_recusa"),
+        CheckConstraint("situacao != 'aceita' OR (plano_destino_id IS NOT NULL AND item_id IS NOT NULL)",
+                        name="ck_pais_proposta_aceite"),
+        Index("ix_pais_proposta_residente", "ilpi_id", "residente_id", "situacao"),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
+    ilpi_id: Mapped[str] = mapped_column(String(36), ForeignKey("instituicoes.id", ondelete="RESTRICT"), nullable=False)
+    residente_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    tipo: Mapped[str] = mapped_column(String(20), nullable=False)
+    descricao: Mapped[str] = mapped_column(Text, nullable=False)
+    justificativa: Mapped[str] = mapped_column(Text, nullable=True)
+    indicador: Mapped[str] = mapped_column(String(255), nullable=True)
+    valor_esperado: Mapped[str] = mapped_column(String(255), nullable=True)
+    prazo: Mapped[date] = mapped_column(Date, nullable=True)
+    frequencia: Mapped[str] = mapped_column(String(100), nullable=True)
+    horario: Mapped[str] = mapped_column(String(20), nullable=True)
+    perfil_responsavel: Mapped[str] = mapped_column(String(100), nullable=True)
+    instrucoes: Mapped[str] = mapped_column(Text, nullable=True)
+    autor_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    autor_nome: Mapped[str] = mapped_column(String(255), nullable=False)
+    autor_perfil: Mapped[str] = mapped_column(String(100), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), nullable=False)
+    situacao: Mapped[str] = mapped_column(String(20), nullable=False, default="pendente", server_default="pendente")
+    decidido_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    decidido_por_nome: Mapped[str] = mapped_column(String(255), nullable=True)
+    decidido_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
+    motivo_decisao: Mapped[str] = mapped_column(String(500), nullable=True)
+    plano_destino_id: Mapped[str] = mapped_column(String(36), ForeignKey("planos_cuidados.id", ondelete="RESTRICT"), nullable=True)
+    item_id: Mapped[str] = mapped_column(String(36), nullable=True)
+
+
 class QuartoLeito(Base):
     __tablename__ = "quartos_leitos"
     __table_args__ = (

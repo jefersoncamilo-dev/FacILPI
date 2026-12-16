@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { AuthProvider } from '../context/AuthContext'
@@ -56,6 +56,7 @@ function responde() {
     if (url === '/residentes/') return de([{ id: 'r1', nome: 'Antônia Ribeiro' }])
     if (url === '/residentes/r1') return de({ id: 'r1', nome: 'Antônia Ribeiro' })
     if (url === '/funcionarios/') return de([])
+    if (url === '/pais-propostas/') return de([])
     throw new Error(`URL inesperada: ${url}`)
   })
 }
@@ -183,5 +184,70 @@ describe('E3.5: leitura do horário e da prioridade escritos no plano', () => {
     expect(horariosDoTexto(null)).toEqual([])
     expect(prioridadeDoTexto('Média')).toBe('media')
     expect(prioridadeDoTexto('urgente')).toBeNull()
+  })
+})
+
+describe('E5.2 — programar todas as intervenções de uma vez', () => {
+  const DUAS = {
+    ...PLANO,
+    intervencoes: [
+      { id: 'i1', descricao: 'Mudança de decúbito', situacao: 'ativa', horario: '08:00 e 20h', prioridade: 'Alta', perfil_responsavel: 'enfermagem' },
+      { id: 'i2', descricao: 'Hidratação', situacao: 'ativa', horario: null },
+    ],
+  }
+  function semProgramacao(plano: Record<string, unknown>) {
+    responde()
+    const padrao = mockGet.getMockImplementation()!
+    mockGet.mockImplementation(((url: string, cfg?: any) => url === '/planos-cuidados/p1' ? Promise.resolve({ data: plano } as any)
+      : url === '/programacoes-cuidado/' ? Promise.resolve({ data: [] } as any) : (padrao as any)(url, cfg)) as any)
+  }
+
+  it('prévia com o horário da intervenção; a que não diz horário pede horário ou fica de fora; um POST só', async () => {
+    const user = userEvent.setup()
+    semProgramacao(DUAS)
+    mockPost.mockResolvedValue({ data: [PROG] } as any)
+    renderEm('/plano/p1', RT)
+    await user.click(await screen.findByRole('button', { name: /Programar todas/ }))
+    const previa = screen.getByRole('list', { name: 'Prévia da programação' })
+    expect((within(previa).getByLabelText('Horários: Mudança de decúbito') as HTMLInputElement).value).toBe('08:00, 20:00')
+    // Sem horário na intervenção: começa desmarcada.
+    expect(within(previa).queryByLabelText('Horários: Hidratação')).toBeNull()
+    await user.click(within(previa).getByRole('checkbox', { name: /Hidratação/ }))
+    expect(screen.getByText(/não diz horário/)).toBeTruthy()
+    expect((screen.getByRole('button', { name: /^Programar/ }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(within(previa).getByLabelText('Horários: Hidratação'), { target: { value: '10h, 16:00' } })
+    await user.click(screen.getByRole('button', { name: 'Programar 2 intervenções' }))
+
+    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
+    const [url, corpo] = mockPost.mock.calls[0] as [string, { itens: Record<string, unknown>[] }]
+    expect(url).toBe('/programacoes-cuidado/lote')
+    expect(corpo.itens).toEqual([
+      expect.objectContaining({ plano_id: 'p1', intervencao_id: 'i1', horarios: ['08:00', '20:00'], prioridade: 'alta', perfil_responsavel: 'enfermagem' }),
+      expect.objectContaining({ plano_id: 'p1', intervencao_id: 'i2', horarios: ['10:00', '16:00'], prioridade: 'media' }),
+    ])
+    for (const item of corpo.itens) expect(item).not.toHaveProperty('ilpi_id')
+    expect(await screen.findByText(/2 intervenções programadas/)).toBeTruthy()
+  })
+
+  it('ao pôr em vigência, a prévia abre sozinha; sem programacoes:criar, não abre', async () => {
+    const user = userEvent.setup()
+    let situacao = 'aprovado'
+    responde()
+    const padrao = mockGet.getMockImplementation()!
+    mockGet.mockImplementation(((url: string, cfg?: any) => url === '/planos-cuidados/p1' ? Promise.resolve({ data: { ...DUAS, situacao } } as any)
+      : url === '/programacoes-cuidado/' ? Promise.resolve({ data: [] } as any) : (padrao as any)(url, cfg)) as any)
+    mockPost.mockImplementation((async () => { situacao = 'vigente'; return { data: {} } }) as any)
+    renderEm('/plano/p1', [...RT, 'planos_cuidados:aprovar'])
+    await user.click(await screen.findByRole('button', { name: 'Colocar em vigência' }))
+    expect(await screen.findByRole('list', { name: 'Prévia da programação' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Agora não' }))
+    await waitFor(() => expect(screen.queryByRole('list', { name: 'Prévia da programação' })).toBeNull())
+  })
+
+  it('sem programacoes:criar não há "Programar todas"', async () => {
+    semProgramacao(DUAS)
+    renderEm('/plano/p1', ENFERMAGEM)
+    expect(await screen.findByText('Hidratação')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: /Programar todas/ })).toBeNull()
   })
 })

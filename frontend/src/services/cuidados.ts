@@ -71,6 +71,8 @@ export function timezoneLocal() {
 
 export const cuidadosApi = {
   criar: async (dados: ProgramacaoNova) => (await api.post<Programacao>('/programacoes-cuidado/', dados)).data,
+  /** E5.2: várias intervenções do mesmo PAIS de uma vez; tudo ou nada. */
+  criarLote: async (itens: ProgramacaoNova[]) => (await api.post<Programacao[]>('/programacoes-cuidado/lote', { itens })).data,
   listar: async () => (await api.get<Programacao[]>('/programacoes-cuidado/', { params: { limit: 500 } })).data,
   /** E3.5: o que já está programado neste PAIS (para marcar e não duplicar). */
   doPlano: async (planoId: string) =>
