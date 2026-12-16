@@ -91,7 +91,7 @@ export function Cuidados() {
         <h1 className="font-display text-titulo-tela text-brand-ink">Cuidados programados</h1>
         <p className="text-sm text-muted-foreground">
           Horários definidos a partir do <Link to="/plano" className="font-medium text-primary hover:underline">plano de cuidados (PAIS)</Link>.
-          Os cuidados previstos aparecem no Meu Plantão; o registro do que foi feito é feito lá.
+          Os cuidados previstos aparecem no Meu Plantão e na aba Hoje do prontuário; o registro do que foi feito é feito em um dos dois.
         </p>
       </div>
 

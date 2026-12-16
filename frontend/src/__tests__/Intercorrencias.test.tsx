@@ -242,8 +242,8 @@ describe('Intercorrências — contrato da API', () => {
     expect(mockPatch).not.toHaveBeenCalled()
     expect(mockPut).not.toHaveBeenCalled()
     expect(mockDelete).not.toHaveBeenCalled()
-    // Sem encerramento nem correção: esses fluxos não pertencem a este ciclo.
-    expect(screen.queryByRole('button', { name: /encerrar|corrigir|editar|excluir/i })).toBeNull()
+    // Sem edição: correção é o estorno. Pós-QA E5.7: encerrar passou a ser desta tela (POST /encerrar, testado abaixo).
+    expect(screen.queryByRole('button', { name: /corrigir|editar|excluir/i })).toBeNull()
     expect(Object.keys(servico).some(k => /encerrar|corrigir|atualizar|excluir/i.test(k))).toBe(false)
   })
 })
@@ -326,8 +326,8 @@ describe('Intercorrências — ocorrido_em', () => {
     respondeCom({ registros: [REGISTRO] })
     renderPagina()
     const cartao = await screen.findByRole('article')
-    // #339: a única ação no card é estornar (não edita campo nenhum).
-    expect(within(cartao).getAllByRole('button').map(b => b.textContent)).toEqual(['Estornar'])
+    // #339: nenhuma ação edita campo. Pós-QA E5.7: a aberta também oferece encerrar (só acrescenta o desfecho).
+    expect(within(cartao).getAllByRole('button').map(b => b.textContent)).toEqual(['Encerrar', 'Estornar'])
     expect(within(cartao).queryByRole('textbox')).toBeNull()
     expect(cartao.querySelector('input[type="datetime-local"]')).toBeNull()
   })
@@ -719,5 +719,35 @@ describe('Intercorrências — estorno (#339)', () => {
     await user.click(screen.getByRole('button', { name: /^Estornar$/ }))
     expect(await screen.findByText('Informe a gravidade.')).toBeInTheDocument()
     expect(mockPost).not.toHaveBeenCalled()
+  })
+})
+
+describe('Pós-QA E5.7 — abrir, acompanhar e encerrar na mesma tela', () => {
+  it('encerra a intercorrência aberta com o desfecho, sem ir ao Meu Plantão', async () => {
+    const user = userEvent.setup()
+    respondeCom({ registros: [REGISTRO] })
+    mockPost.mockResolvedValueOnce({ data: { ...REGISTRO, situacao: 'encerrada', desfecho: 'Sem lesão' } } as any)
+    renderPagina()
+    expect(await screen.findByText(/encerre aqui mesmo/)).toBeTruthy()
+    expect(screen.getByText(/aberta há/)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Encerrar' }))
+    await user.click(screen.getByRole('button', { name: 'Confirmar encerramento' }))
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Informe o desfecho da intercorrência.')
+    expect(mockPost).not.toHaveBeenCalled()
+    await user.type(screen.getByLabelText('Desfecho'), 'Sem lesão')
+    await user.click(screen.getByRole('button', { name: 'Confirmar encerramento' }))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/intercorrencias/int-1/encerrar', { desfecho: 'Sem lesão' }))
+    expect(await screen.findByText('Intercorrência encerrada.')).toBeTruthy()
+    expect(mockPatch).not.toHaveBeenCalled()
+  })
+
+  it('encerrada ou estornada não oferece Encerrar', async () => {
+    respondeCom({ registros: [
+      { ...REGISTRO, id: 'int-2', situacao: 'encerrada', desfecho: 'Resolvido' },
+      { ...REGISTRO, id: 'int-3', estornado_em: '2026-09-16T08:00:00Z', motivo_estorno: 'Duplicada' },
+    ] })
+    renderPagina()
+    expect(await screen.findByText(/Resolvido/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Encerrar' })).toBeNull()
   })
 })
