@@ -55,21 +55,6 @@ describe('Complementares', () => {
     expect(mockPost.mock.calls[0][1]).toMatchObject({ apoio_social: 'Filha' })
   })
 
-  it('E5.2: PIA mostra as versões anteriores, só leitura, com autor e data', async () => {
-    const v = (versao: number, apoio: string, autor: string) => ({ id: `v${versao}`, versao, autor_nome: autor, created_at: '2026-12-01T12:00:00Z',
-      informacoes_gerais: null, institucionalizacao: null, habitos_interesses: null, apoio_social: apoio, financas: null, historico_saude: null, planejamento_individual: null })
-    responder({ '/pia/r1': [v(3, 'Filha e neto', 'AS Atual'), v(2, 'Filha', 'AS Antiga'), v(1, 'Ninguém', 'AS Primeira')] })
-    render(<MemoryRouter><Pia /></MemoryRouter>)
-    await screen.findByRole('option', { name: 'Dona Sintética' })
-    await userEvent.selectOptions(screen.getByLabelText('Residente'), 'r1')
-    expect(await screen.findByText('Versões anteriores (2)')).toBeTruthy()
-    const lista = screen.getByRole('list', { name: 'Versões anteriores do PIA' })
-    expect(lista.textContent).toContain('Versão 2 · AS Antiga')
-    expect(lista.textContent).toContain('Versão 1 · AS Primeira')
-    expect(lista.textContent).toContain('Apoio social: Ninguém')
-    expect(lista.textContent).not.toContain('Filha e neto')
-  })
-
   it('Estoque avisa abaixo do mínimo', async () => {
     responder({ '/estoque/itens': [{ id: 'i', nome: 'Luva', unidade: 'cx', categoria: null, localizacao: null, estoque_minimo: 5, saldo: 2, abaixo_do_minimo: true, lotes: [{ lote: 'L1', validade: null, saldo: 2 }] }] })
     render(<MemoryRouter><Estoque /></MemoryRouter>)
@@ -87,5 +72,20 @@ describe('Complementares', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Lançar mensalidade' }))
     await waitFor(() => expect(mockPost).toHaveBeenCalled())
     expect(mockPost.mock.calls[0][1]).toMatchObject({ valor_centavos: 350050, competencia: '2030-01' })
+  })
+
+  it('E5.2: PIA mostra as versões anteriores, só leitura, com autor e data', async () => {
+    const v = (versao: number, apoio: string, autor: string) => ({ id: `v${versao}`, versao, autor_nome: autor, created_at: '2026-12-01T12:00:00Z',
+      informacoes_gerais: null, institucionalizacao: null, habitos_interesses: null, apoio_social: apoio, financas: null, historico_saude: null, planejamento_individual: null })
+    responder({ '/pia/r1': [v(3, 'Filha e neto', 'AS Atual'), v(2, 'Filha', 'AS Antiga'), v(1, 'Ninguém', 'AS Primeira')] })
+    render(<MemoryRouter><Pia /></MemoryRouter>)
+    await screen.findByRole('option', { name: 'Dona Sintética' })
+    await userEvent.selectOptions(screen.getByLabelText('Residente'), 'r1')
+    expect(await screen.findByText('Versões anteriores (2)')).toBeTruthy()
+    const lista = screen.getByRole('list', { name: 'Versões anteriores do PIA' })
+    expect(lista.textContent).toContain('Versão 2 · AS Antiga')
+    expect(lista.textContent).toContain('Versão 1 · AS Primeira')
+    expect(lista.textContent).toContain('Apoio social: Ninguém')
+    expect(lista.textContent).not.toContain('Filha e neto')
   })
 })
