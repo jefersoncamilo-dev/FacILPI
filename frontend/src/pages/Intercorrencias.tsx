@@ -310,7 +310,7 @@ export function Intercorrencias() {
                   </span>
                 )}
                 <span>Registrado por {registro.responsavel || '—'}</span>
-                {registro.situacao === 'aberta' && !estornada && <span>· aberta há {tempoAberta(registro.ocorrido_em)}</span>}
+                {registro.situacao === 'aberta' && !estornada && registro.ocorrido_em && <span>· aberta há {tempoAberta(registro.ocorrido_em)}</span>}
               </div>
               {foraDoContrato && (
                 <p className="mt-2 text-xs text-textMuted">

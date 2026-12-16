@@ -15,6 +15,7 @@ import { FILTROS_INICIAIS, FiltrosValue, ProntuarioFiltros } from '../components
 import { ProntuarioLinhaDoTempo } from '../components/prontuario/ProntuarioLinhaDoTempo'
 import { ResumoResidente } from '../components/prontuario/ResumoResidente'
 import { ProntuarioCarregando, ProntuarioErro, ProntuarioVazio } from '../components/prontuario/ProntuarioEstados'
+import { DosesDoDiaDoResidente } from '../components/medicacao/DosesDoDia'
 import { RegistrarSinalVitalModal } from '../components/sinaisVitais/RegistrarSinalVitalModal'
 import { RegistrarIntercorrenciaModal } from '../components/intercorrencias/RegistrarIntercorrenciaModal'
 import { RegistrarSaidaModal } from '../components/residentes/RegistrarSaidaModal'
@@ -419,6 +420,7 @@ export function ResidenteProntuario() {
             ) : aba === 'medicacao' ? (
               <>
                 <AtalhoFicha to={`/residentes/${id}/medicacao`} icone={Pill} titulo="Prescrições e doses" texto="Abrir a medicação deste residente." />
+                <DosesDoDiaDoResidente residenteId={id} nomeResidente={residente?.nome} pode={pode} versao={versaoDados} />
                 <LinhaDoTempoCategoria residenteId={id} categoria="medicacao" titulo="Histórico de medicação" vazio="Nenhuma prescrição ou administração registrada." versao={versaoDados} />
               </>
             ) : aba === 'saude' ? (

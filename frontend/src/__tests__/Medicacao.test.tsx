@@ -219,12 +219,13 @@ describe('Medicacao (M9)', () => {
     expect(screen.queryByText('Nenhuma dose prevista para hoje.')).toBeNull()
   })
 
-  it('mostra a grade de doses do dia só para leitura', async () => {
+  it('mostra as doses do dia; sem permissão de administração, sem ações', async () => {
     prescricoes = [{ ...BASE, id: 'p-ativa', situacao: 'ativa' }]
     montar(TODAS)
     const grade = await screen.findByRole('region', { name: 'Doses de hoje' })
     expect(await within(grade).findByText(/Losartana 1 cp/)).toBeInTheDocument()
-    expect(within(grade).getByText('Prevista')).toBeInTheDocument()
+    // Pós-QA E5.8: pendente depois do horário aparece como Atrasada (antes, "Prevista").
+    expect(within(grade).getByText('Atrasada')).toBeInTheDocument()
     expect(within(grade).queryByRole('button')).toBeNull()
   })
 
@@ -393,5 +394,55 @@ describe('E2.7 (#387): motivo de cada mudança no card', () => {
     expect(screen.queryByText('Motivo do encerramento: Vômitos')).toBeNull()
     expect(screen.getByText(/Alerta confirmado: Alergia a dipirona Justificativa: Reação leve, avaliada \(Dra\. Paula\)/)).toBeInTheDocument()
     expect(screen.getByText('Motivo da substituição: Ajuste de dose')).toBeInTheDocument()
+  })
+})
+
+// Pós-QA E5.8: a mesma lista de doses do Meu Plantão, com registrar e corrigir no cartão.
+describe('Medicacao — doses do dia no mesmo cartão do plantão (E5.8)', () => {
+  const ADM = [...TODAS, 'administracoes:ler', 'administracoes:criar', 'administracoes:corrigir']
+  const DOSES = [
+    { id: 'd1', residente_id: 'res-1', prescricao_id: 'p-ativa', previsto_em: '2026-10-27T11:00:00Z', situacao: 'prevista', pendente: false },
+    { id: 'd2', residente_id: 'res-1', prescricao_id: 'p-ativa', previsto_em: '2099-10-27T23:00:00Z', situacao: 'prevista', pendente: true },
+  ]
+  const FEITA = { id: 'a1', residente_id: 'res-1', dose_prevista_id: 'd1', resultado: 'administrada', ocorrido_em: '2026-10-27T11:05:00Z',
+    quantidade_realizada: 1, executor_nome: 'Juliana Sintetica', estornado_em: null }
+
+  function comDoses() {
+    const original = mockGet.getMockImplementation()!
+    mockGet.mockImplementation(((url: string, cfg?: unknown) => {
+      if (url === '/doses-previstas/') return Promise.resolve({ data: DOSES } as any)
+      if (url === '/administracoes/') return Promise.resolve({ data: [FEITA] } as any)
+      return original(url, cfg as any)
+    }) as any)
+  }
+
+  it('realizada mostra quem e quando, com Corrigir; pendente tem só Registrar', async () => {
+    prescricoes = [{ ...BASE, id: 'p-ativa', situacao: 'ativa' }]
+    montar(ADM)
+    comDoses()
+    const grade = await screen.findByRole('region', { name: 'Doses de hoje' })
+    expect(await within(grade).findByText(/^Feita .* por Juliana Sintetica$/)).toBeInTheDocument()
+    expect(within(grade).getByText('Prevista')).toBeInTheDocument()
+    expect(within(grade).getAllByRole('button', { name: /^Corrigir/ })).toHaveLength(1)
+    expect(within(grade).getAllByRole('button', { name: /^Registrar/ })).toHaveLength(1)
+    expect(mockGet).toHaveBeenCalledWith('/administracoes/', { params: expect.objectContaining({ residente_id: 'res-1', limit: 500 }) })
+  })
+
+  it('Registrar abre o mesmo diálogo do plantão e grava a administração', async () => {
+    const user = userEvent.setup()
+    prescricoes = [{ ...BASE, id: 'p-ativa', situacao: 'ativa' }]
+    montar(ADM)
+    comDoses()
+    mockPost.mockResolvedValueOnce({ data: {} } as any)
+    const grade = await screen.findByRole('region', { name: 'Doses de hoje' })
+    await user.click(await within(grade).findByRole('button', { name: /^Registrar/ }))
+    const dialogo = within(await screen.findByRole('dialog', { name: 'Registrar administração' }))
+    expect(dialogo.getByLabelText('Dose a registrar').textContent).toContain('Losartana')
+    await user.selectOptions(dialogo.getByLabelText('Resultado'), 'recusada')
+    await user.type(dialogo.getByPlaceholderText('Justificativa (obrigatória)'), 'Recusou')
+    await user.click(dialogo.getByRole('button', { name: 'Confirmar' }))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/administracoes/', expect.objectContaining({
+      dose_prevista_id: 'd2', resultado: 'recusada', justificativa: 'Recusou' })))
+    expect(await screen.findByText('Administração registrada.')).toBeInTheDocument()
   })
 })

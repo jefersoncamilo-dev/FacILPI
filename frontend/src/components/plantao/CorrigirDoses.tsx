@@ -113,6 +113,28 @@ export function CorrigirDoses({
   )
 }
 
+/**
+ * Pós-QA E5.8: corrigir UMA dose já registrada, direto do cartão da dose (Medicação
+ * do residente). Mesmo formulário e mesma regra do "Corrigir doses" do plantão.
+ */
+export function CorrigirUmaDose({ registro, nome, onFechar, onCorrigido }: {
+  registro: AdministracaoRegistrada | null
+  nome: string
+  onFechar: () => void
+  onCorrigido: (mensagem: string) => void
+}) {
+  return (
+    <Dialog open={registro !== null} onOpenChange={aberto => { if (!aberto) onFechar() }}>
+      {registro && (
+        <DialogContent title="Corrigir dose" focarConteudo className={BOTTOM_SHEET}>
+          <FormCorrecao registro={registro} nome={nome} onVoltar={onFechar}
+            onCorrigido={async mensagem => { onCorrigido(mensagem) }} />
+        </DialogContent>
+      )}
+    </Dialog>
+  )
+}
+
 function Lista({
   registros,
   erro,

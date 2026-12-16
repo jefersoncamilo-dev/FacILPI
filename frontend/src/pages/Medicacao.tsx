@@ -15,29 +15,28 @@ import {
   criarPrescricao,
   encerrarPrescricao,
   fusoLocal,
-  getDosesDoDia,
   getMedicamentos,
   getPrescricoes,
   lerHorarios,
   substituirPrescricao,
   suspenderPrescricao,
   type AlertaPrescricao,
-  type DosePrevista,
   type Medicamento,
   type Prescricao,
   type PrescricaoNova,
 } from '../services/medicacao'
 import { Button } from '../components/ui/button'
 import { Input, Label } from '../components/ui/input'
-import { Alert, Badge } from '../components/ui/feedback'
+import { Alert } from '../components/ui/feedback'
 import { AcessoNegado, EmptyState, LoadingState } from '../components/ui/states'
 import { hojeLocal } from '../lib/tempo'
 import { AvisoHorariosPassados } from '../components/plantao/AvisoHorariosPassados'
+import { DosesDoDia } from '../components/medicacao/DosesDoDia'
 
 /**
  * M9: prescrições do residente por situação, rascunho (prescritor = quem prescreve, E2.1),
  * ativação com horários fixos, suspender/encerrar/substituir com motivo e a
- * grade de doses do dia (só leitura; a administração segue no Meu Plantão).
+ * doses do dia (pós-QA E5.8: registrar e corrigir no mesmo cartão do Meu Plantão).
  * Ações só aparecem com a permissão correspondente; o backend é a autoridade.
  *
  * #345: ativar/substituir confere alergia e duplicidade no backend. Havendo
@@ -58,11 +57,6 @@ const ACOES_POR_SITUACAO: Record<string, Acao[]> = {
   rascunho: ['ativar', 'encerrar'],
   ativa: ['suspender', 'substituir', 'encerrar'],
   suspensa: ['substituir', 'encerrar'],
-}
-
-const ROTULO_DOSE: Record<string, string> = {
-  prevista: 'Prevista',
-  cancelada: 'Cancelada',
 }
 
 const VAZIA: Omit<PrescricaoNova, 'residente_id' | 'inicio'> = {
@@ -95,12 +89,12 @@ export function Medicacao() {
   const [residenteId, setResidenteId] = useState(residenteDaRota ?? '')
   const [medicamentos, setMedicamentos] = useState<Medicamento[]>([])
   const [prescricoes, setPrescricoes] = useState<Prescricao[]>([])
-  // E3.2 (D67): null = carregando; 'erro' não vira "nenhuma dose".
-  const [doses, setDoses] = useState<DosePrevista[] | null | 'erro'>(null)
   // E3.2/E3.3: estado da lista. Vazio só depois de carregar com sucesso; 403 é negativa, sem lista por baixo.
   const [estadoLista, setEstadoLista] = useState<'carregando' | 'ok' | 'erro' | 'negado'>('carregando')
   const [erro, setErro] = useState('')
   const [sucesso, setSucesso] = useState('')
+  // A cada recarga das prescrições (ativar, suspender...), as doses do dia também.
+  const [versaoDoses, setVersaoDoses] = useState(0)
 
   const podeCriar = pode('prescricoes:criar')
   const podeAtualizar = pode('prescricoes:atualizar')
@@ -125,6 +119,7 @@ export function Medicacao() {
       setPrescricoes(await getPrescricoes(residenteId))
       setErro('')
       setEstadoLista('ok')
+      setVersaoDoses(v => v + 1)
     } catch (e) {
       setPrescricoes([])
       const negado = (e as { response?: { status?: number } })?.response?.status === 403
@@ -133,8 +128,7 @@ export function Medicacao() {
       setErro(mensagemDeErro(e, 'Não foi possível carregar as prescrições.'))
       return
     }
-    if (podeVerDoses) { setDoses(null); getDosesDoDia(residenteId).then(setDoses).catch(() => setDoses('erro')) }
-  }, [residenteId, podeVerDoses, permissoesProntas])
+  }, [residenteId, permissoesProntas])
 
   // Outro residente: carregando, sem a lista do anterior.
   useEffect(() => { setEstadoLista('carregando'); setPrescricoes([]); carregar() }, [carregar])
@@ -253,28 +247,8 @@ export function Medicacao() {
           {podeVerDoses && (
             <section aria-label="Doses de hoje" className="space-y-2">
               <h2 className="font-display text-titulo-secao text-brand-ink">Doses de hoje</h2>
-              <p className="text-sm text-textMuted">Somente leitura. A administração é registrada no Meu Plantão.</p>
-              {doses === null ? (
-                <p className="text-sm text-muted-foreground" role="status">Carregando doses…</p>
-              ) : doses === 'erro' ? (
-                <p className="text-sm text-danger">Não foi possível carregar as doses de hoje. Isso não significa que não há doses.</p>
-              ) : !doses.length ? (
-                <p className="text-sm">Nenhuma dose prevista para hoje.</p>
-              ) : (
-                <ul className="glass divide-y divide-border rounded-card">
-                  {[...doses].sort((a, b) => a.previsto_em.localeCompare(b.previsto_em)).map(d => {
-                    const p = porPrescricao[d.prescricao_id]
-                    return (
-                      <li key={d.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-                        <span>{formatDateTime(d.previsto_em)} · {p ? `${nomeDoMedicamento(p, medicamentos)} ${p.dose} ${p.unidade ?? ''}` : 'Medicação'}</span>
-                        <Badge variant={d.situacao === 'cancelada' ? 'neutral' : d.pendente ? 'warning' : 'success'}>
-                          {d.situacao === 'prevista' && !d.pendente ? 'Registrada' : (ROTULO_DOSE[d.situacao] ?? d.situacao)}
-                        </Badge>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
+              <DosesDoDia residenteId={residenteId} nomeResidente={nomeResidente} prescricoes={porPrescricao}
+                nomeDoMedicamento={p => nomeDoMedicamento(p, medicamentos)} pode={pode} versao={versaoDoses} />
             </section>
           )}
         </>

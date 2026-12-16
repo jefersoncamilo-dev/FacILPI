@@ -1,0 +1,150 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Check, Pencil } from 'lucide-react'
+import { listarDosesDoResidente, type AdministracaoRegistrada } from '../../services/plantao'
+import { getDosesDoDia, getMedicamentos, getPrescricoes, type DosePrevista, type Medicamento, type Prescricao } from '../../services/medicacao'
+import { situacaoDaDose, type TomDose } from '../../lib/doses'
+import { formatarHoraDoItem } from '../../lib/tempo'
+import { cn } from '../../lib/utils'
+import { RegistrarDose, type DoseParaRegistrar } from '../plantao/RegistrarDose'
+import { CorrigirUmaDose } from '../plantao/CorrigirDoses'
+
+const CLASSE_TOM: Record<TomDose, string> = {
+  feita: 'bg-accent text-primary',
+  nao_feita: 'bg-alerta-soft text-alerta-forte',
+  atrasada: 'bg-critico-soft text-critico-texto',
+  prevista: 'bg-info-soft text-foreground',
+  cancelada: 'bg-muted text-muted-foreground',
+}
+
+const BOTAO = 'inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg border border-border bg-card px-3 text-sm font-medium hover:bg-accent'
+
+/**
+ * Pós-QA E5.8: as doses de hoje do residente, no mesmo cartão do Meu Plantão:
+ * registrar (dar, recusar, não dar) quando está sem registro; "Corrigir" só em
+ * item realizado. Mesma fonte (doses previstas e administrações) e mesmos
+ * diálogos do plantão.
+ */
+export function DosesDoDia({ residenteId, nomeResidente, prescricoes, nomeDoMedicamento, pode, versao = 0 }: {
+  residenteId: string
+  nomeResidente?: string
+  prescricoes: Record<string, Prescricao>
+  nomeDoMedicamento: (p: Prescricao) => string
+  pode: (chave?: string) => boolean
+  versao?: number
+}) {
+  const [doses, setDoses] = useState<DosePrevista[] | null | 'erro'>(null)
+  const [registros, setRegistros] = useState<Record<string, AdministracaoRegistrada>>({})
+  const [registrando, setRegistrando] = useState<DoseParaRegistrar | null>(null)
+  const [corrigindo, setCorrigindo] = useState<AdministracaoRegistrada | null>(null)
+  const [sucesso, setSucesso] = useState('')
+  const podeLerRegistros = pode('administracoes:ler')
+  const podeRegistrar = pode('administracoes:criar')
+  const podeCorrigir = pode('administracoes:corrigir') && podeLerRegistros
+
+  const carregar = useCallback(async () => {
+    try {
+      const [lista, feitos] = await Promise.all([
+        getDosesDoDia(residenteId),
+        podeLerRegistros ? listarDosesDoResidente(residenteId) : Promise.resolve([] as AdministracaoRegistrada[]),
+      ])
+      setDoses(lista)
+      // Só o registro vigente conta; o estornado fica no histórico.
+      setRegistros(Object.fromEntries(feitos.filter(r => !r.estornado_em).map(r => [r.dose_prevista_id, r])))
+    } catch {
+      setDoses('erro')
+    }
+  }, [residenteId, podeLerRegistros])
+
+  useEffect(() => { setDoses(null); void carregar() }, [carregar, versao])
+
+  function paraRegistrar(d: DosePrevista): DoseParaRegistrar {
+    const p = prescricoes[d.prescricao_id]
+    return {
+      origem: 'medicacao', registro_id: d.id, residente_id: d.residente_id, previsto_em: d.previsto_em,
+      descricao: 'Dose prevista de medicação',
+      medicacao: p ? { medicamento: nomeDoMedicamento(p), dose: p.dose, unidade: p.unidade ?? null, via: p.via ?? null } : null,
+    }
+  }
+
+  if (doses === null) return <p className="text-sm text-muted-foreground" role="status">Carregando doses…</p>
+  if (doses === 'erro') return <p className="text-sm text-danger">Não foi possível carregar as doses de hoje. Isso não significa que não há doses.</p>
+  if (!doses.length) return <p className="text-sm">Nenhuma dose prevista para hoje.</p>
+
+  return (
+    <>
+      {sucesso && <p role="status" className="text-sm font-medium text-brand">{sucesso}</p>}
+      <ul className="glass divide-y divide-border rounded-card">
+        {[...doses].sort((a, b) => a.previsto_em.localeCompare(b.previsto_em)).map(d => {
+          const p = prescricoes[d.prescricao_id]
+          const registro = registros[d.id]
+          const s = situacaoDaDose(d, registro)
+          const nome = p ? `${nomeDoMedicamento(p)} ${p.dose} ${p.unidade ?? ''}`.trim() : 'Medicação'
+          return (
+            <li key={d.id} className="flex flex-wrap items-center gap-2 p-3 text-sm">
+              <span className="shrink-0 font-semibold">{formatarHoraDoItem(d.previsto_em)}</span>
+              <span className="min-w-0 flex-1">{nome}</span>
+              <span className={cn('inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-semibold', CLASSE_TOM[s.tom])}>{s.texto}</span>
+              {s.registravel && podeRegistrar && (
+                <button type="button" className={BOTAO} aria-label={`Registrar ${nome} das ${formatarHoraDoItem(d.previsto_em)}`}
+                  onClick={() => { setSucesso(''); setRegistrando(paraRegistrar(d)) }}>
+                  <Check className="size-4" aria-hidden="true" /> Registrar
+                </button>
+              )}
+              {s.corrigivel && podeCorrigir && registro && (
+                <button type="button" className={BOTAO} aria-label={`Corrigir ${nome} das ${formatarHoraDoItem(d.previsto_em)}`}
+                  onClick={() => { setSucesso(''); setCorrigindo(registro) }}>
+                  <Pencil className="size-4" aria-hidden="true" /> Corrigir
+                </button>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      <RegistrarDose
+        item={registrando}
+        nomeResidente={nomeResidente}
+        onFechar={() => setRegistrando(null)}
+        onSalvo={() => { setRegistrando(null); setSucesso('Administração registrada.'); void carregar() }}
+        onFalha={() => void carregar()}
+      />
+      <CorrigirUmaDose
+        registro={corrigindo}
+        nome={nomeResidente || ''}
+        onFechar={() => setCorrigindo(null)}
+        onCorrigido={mensagem => { setCorrigindo(null); setSucesso(mensagem); void carregar() }}
+      />
+    </>
+  )
+}
+
+/**
+ * Pós-QA E5.8: a mesma lista na aba Medicação do prontuário. Carrega as
+ * prescrições do residente (nome, dose e via do cartão) e usa o mesmo cartão.
+ */
+export function DosesDoDiaDoResidente({ residenteId, nomeResidente, pode, versao = 0 }: {
+  residenteId: string
+  nomeResidente?: string
+  pode: (chave?: string) => boolean
+  versao?: number
+}) {
+  const [prescricoes, setPrescricoes] = useState<Record<string, Prescricao> | null>(null)
+  const [medicamentos, setMedicamentos] = useState<Medicamento[]>([])
+  useEffect(() => {
+    let vivo = true
+    getPrescricoes(residenteId)
+      .then(lista => { if (vivo) setPrescricoes(Object.fromEntries(lista.map(p => [p.id, p]))) })
+      .catch(() => { if (vivo) setPrescricoes({}) })
+    if (pode('medicamentos:ler')) getMedicamentos().then(m => { if (vivo) setMedicamentos(m) }).catch(() => {})
+    return () => { vivo = false }
+  }, [residenteId, pode, versao])
+  if (!pode('doses_previstas:ler')) return null
+  return (
+    <section aria-label="Doses de hoje" className="space-y-2">
+      <h2 className="text-base font-semibold text-foreground">Doses de hoje</h2>
+      {prescricoes === null ? <p className="text-sm text-muted-foreground" role="status">Carregando doses…</p> : (
+        <DosesDoDia residenteId={residenteId} nomeResidente={nomeResidente} prescricoes={prescricoes} pode={pode} versao={versao}
+          nomeDoMedicamento={p => p.medicamento_snapshot?.nome || medicamentos.find(m => m.id === p.medicamento_id)?.nome || 'Medicamento'} />
+      )}
+    </section>
+  )
+}
