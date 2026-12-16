@@ -186,6 +186,7 @@ export const MODULOS: ModuloNav[] = [
       { id: 'plano', secao: 'Para aprovar', label: 'Planos de cuidados (PAIS)', icon: NotebookPen, status: 'ativo', to: '/plano', permissao: 'planos_cuidados:ler', descricao: 'PAIS em elaboração, revisão e aprovação.' },
       { id: 'avaliacoes', secao: 'Para aprovar', label: 'Avaliações e grau', icon: ClipboardCheck, status: 'ativo', to: '/avaliacoes', permissao: 'avaliacoes:ler', descricao: 'Avaliações e confirmação do grau de dependência.' },
       { id: 'escala', secao: 'Organização', label: 'Escala e dimensionamento', icon: CalendarClock, status: 'ativo', to: '/escala', permissao: 'escala:ler', descricao: 'Turnos, quem responde por cada área e equipe mínima.' },
+      { id: 'historico-passagens', secao: 'Organização', label: 'Histórico de passagens', icon: History, status: 'ativo', to: '/passagem/historico', permissao: 'passagem_plantao:ler', descricao: 'Passagens de plantão já confirmadas.' },
       { id: 'agenda', secao: 'Organização', label: 'Agenda da instituição', icon: CalendarClock, status: 'ativo', to: '/agenda', permissao: 'agenda:ler', descricao: 'Consultas e compromissos de todos os residentes.' },
       { id: 'resumo', secao: 'Organização', label: 'Relatórios', icon: BarChart3, status: 'ativo', to: '/relatorios', permissao: 'residentes:ler', descricao: 'Residentes, intercorrências e medicação no período.' },
     ],

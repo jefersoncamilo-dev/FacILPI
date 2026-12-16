@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { PassagensAReceber, PassarPlantao } from '../components/plantao/PassagemPersistida'
+import { HistoricoPassagens, PassagensAReceber, PassarPlantao } from '../components/plantao/PassagemPersistida'
 import { api } from '../services/api'
 import type { ItemPassagem, Passagem, Previa } from '../services/passagem'
 
@@ -183,5 +183,36 @@ describe('Passar plantão (#125)', () => {
     mockGet.mockResolvedValue({ data: [] } as any)
     concluir({ data: passagem({ situacao: 'recebida' }) })
     expect(await screen.findByText(/Recebimento confirmado/)).toBeTruthy()
+  })
+})
+
+describe('Pós-QA E5.6 — itens automáticos e histórico', () => {
+  it('dose recusada aparece como medicação registrada, sem "Ainda aberto"', async () => {
+    mockGet.mockResolvedValue({ data: [passagem({ itens: [
+      item({ id: 'd1', origem: 'atividade', regra: 'dose_nao_administrada', titulo: 'Dose recusada: Losartana 50 mg (Recusou)',
+        previsto_em: '2026-09-28T11:05:00Z', situacao_atual: null }),
+      item({ id: 's1', regra: 'sinal_vital_alterado', titulo: 'Sinal vital alterado: PA 184x88 mmHg acima de 160' }),
+    ] })] } as any)
+    render(<PassagensAReceber podeReceber />)
+    const cartao = await screen.findByRole('article', { name: 'Passagem de Ana Sintetica' })
+    const dose = within(cartao).getByText('Dose recusada: Losartana 50 mg (Recusou)')
+    expect(dose.nextElementSibling?.textContent).toMatch(/^Medicação · Hilda Sintetica · registrada /)
+    expect(within(cartao).getByText('Sinal vital alterado: PA 184x88 mmHg acima de 160')).toBeTruthy()
+    expect(within(cartao).getAllByText('Ainda aberto')).toHaveLength(1)
+  })
+
+  it('o histórico lista as passagens confirmadas, com quem entregou e quem recebeu', async () => {
+    mockGet.mockResolvedValue({ data: [passagem({ situacao: 'recebida', recebida_por_nome: 'Juliana Sintetica', recebida_em: '2026-09-28T22:10:00Z' })] } as any)
+    render(<HistoricoPassagens />)
+    expect(await screen.findByText(/Ana Sintetica → Juliana Sintetica/)).toBeTruthy()
+    expect(mockGet).toHaveBeenCalledWith('/passagens/', { params: { situacao: 'recebida', limit: 50 } })
+    expect(screen.queryByRole('button', { name: /Confirmar recebimento/ })).toBeNull()
+    expect(screen.getByText('Agitada no fim da tarde')).toBeTruthy()
+  })
+
+  it('histórico vazio', async () => {
+    mockGet.mockResolvedValue({ data: [] } as any)
+    render(<HistoricoPassagens />)
+    expect(await screen.findByText('Nenhuma passagem confirmada ainda.')).toBeTruthy()
   })
 })

@@ -65,6 +65,9 @@ export interface ObservacaoNova {
 
 export const LIMITE_OBSERVACAO = 280
 
+/** E5.6: dose registrada como recusada ou omitida no plantão (fato, não pendência). */
+export const DOSE_NAO_ADMINISTRADA = 'dose_nao_administrada'
+
 export const ROTULO_CATEGORIA: Record<CategoriaObservacao, string> = {
   assistencial: 'Assistencial',
   comportamento: 'Comportamento',
@@ -83,8 +86,8 @@ export const ROTULO_ORIGEM: Record<OrigemItem, string> = {
 
 export const passagemApi = {
   previa: (areaId?: string) => api.get<Previa>('/passagens/previa', { params: areaId ? { area_id: areaId } : {} }).then(r => r.data),
-  listar: (situacao: 'entregue' | 'recebida' | 'todas' = 'entregue') =>
-    api.get<Passagem[]>('/passagens/', { params: { situacao } }).then(r => r.data),
+  listar: (situacao: 'entregue' | 'recebida' | 'todas' = 'entregue', limit?: number) =>
+    api.get<Passagem[]>('/passagens/', { params: limit ? { situacao, limit } : { situacao } }).then(r => r.data),
   entregar: (dados: { area_id?: string; observacoes: ObservacaoNova[]; encerrar_plantao: boolean }) =>
     // Uma passagem por área: quem responde por várias entrega de uma vez e cada área recebe a sua.
     api.post<Passagem[]>('/passagens/', dados).then(r => r.data),

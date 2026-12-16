@@ -73,7 +73,7 @@ describe('Pós-QA E5.1 — cinco grupos, com o prontuário no centro', () => {
 
   it('a RT abre Coordenação e não vê Gestão e configuração, mesmo lendo a equipe e o estoque', () => {
     const pode = doPerfil('responsavel_tecnico')
-    expect(itensVisiveis(grupo('coordenacao'), pode).map(i => i.to)).toEqual(['/plano', '/avaliacoes', '/escala', '/agenda', '/relatorios'])
+    expect(itensVisiveis(grupo('coordenacao'), pode).map(i => i.to)).toEqual(['/plano', '/avaliacoes', '/escala', '/passagem/historico', '/agenda', '/relatorios'])
     expect(itensVisiveis(grupo('gestao'), pode)).toEqual([])
   })
 
@@ -100,7 +100,8 @@ describe('Pós-QA E5.1 — cinco grupos, com o prontuário no centro', () => {
       '/', '/admissoes', '/agenda', '/alertas', '/auditoria', '/avaliacoes', '/configuracoes', '/cuidados', '/documentos', '/equipe', '/escala', '/estoque', '/financeiro',
       '/intercorrencias',
       '/multidisciplinar/enfermagem', '/multidisciplinar/fisioterapia', '/multidisciplinar/nutricao', '/multidisciplinar/psicologia', '/multidisciplinar/servico_social',
-      '/passagem', '/plano', '/plantao', '/quartos', '/relatorios', '/residentes', '/rotina', '/sinais',
+      // E5.6: entra o histórico de passagens (grupo Coordenação); as demais seguem iguais.
+      '/passagem', '/passagem/historico', '/plano', '/plantao', '/quartos', '/relatorios', '/residentes', '/rotina', '/sinais',
     ])
   })
 
