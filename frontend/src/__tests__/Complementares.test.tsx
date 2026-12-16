@@ -55,6 +55,24 @@ describe('Complementares', () => {
     expect(mockPost.mock.calls[0][1]).toMatchObject({ apoio_social: 'Filha' })
   })
 
+  it('E5.1: vindo da ficha, Agenda, Atendimentos e PIA abrem com o residente escolhido', async () => {
+    responder({})
+    const { unmount } = render(<MemoryRouter initialEntries={['/agenda?residente=r1']}><Agenda /></MemoryRouter>)
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith('/agenda/?residente_id=r1'))
+    await screen.findByRole('option', { name: 'Dona Sintética' })
+    expect((screen.getByLabelText('Residente') as HTMLSelectElement).value).toBe('r1')
+    unmount()
+
+    render(<MemoryRouter initialEntries={['/multidisciplinar/fisioterapia?residente=r1']}><Routes><Route path="/multidisciplinar/:area" element={<Multidisciplinar />} /></Routes></MemoryRouter>)
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith('/multidisciplinar/fisioterapia?residente_id=r1'))
+  })
+
+  it('E5.1: PIA aberto pela ficha já carrega as versões do residente', async () => {
+    responder({})
+    render(<MemoryRouter initialEntries={['/pia?residente=r1']}><Pia /></MemoryRouter>)
+    await waitFor(() => expect(mockGet).toHaveBeenCalledWith('/pia/r1'))
+  })
+
   it('Estoque avisa abaixo do mínimo', async () => {
     responder({ '/estoque/itens': [{ id: 'i', nome: 'Luva', unidade: 'cx', categoria: null, localizacao: null, estoque_minimo: 5, saldo: 2, abaixo_do_minimo: true, lotes: [{ lote: 'L1', validade: null, saldo: 2 }] }] })
     render(<MemoryRouter><Estoque /></MemoryRouter>)

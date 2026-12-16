@@ -18,7 +18,6 @@ import {
   LayoutGrid,
   NotebookPen,
   Package,
-  Pill,
   Settings,
   Syringe,
   TriangleAlert,
@@ -92,6 +91,12 @@ export interface ModuloGrupo extends ModuloBase {
   /** Uma linha para o cabeçalho do hub. */
   descricao: string
   itens: ItemNav[]
+  /**
+   * Pós-QA E5.1: o grupo é de quem usa (ex.: Coordenação é da RT e do Gestor).
+   * Com a lista, o grupo só aparece para quem tem ao menos uma destas chaves,
+   * mesmo que outra chave abra algum item dele. Sem a lista, vale o item.
+   */
+  exigeAlguma?: string[]
 }
 
 export type ModuloNav = ModuloLink | ModuloGrupo
@@ -101,103 +106,123 @@ function dominioMultidisciplinar(id: string, label: string, icon: LucideIcon, de
   return { id, label, icon, descricao, status: 'ativo', to: `/multidisciplinar/${id}`, permissao: `multidisciplinar.${id}:ler` }
 }
 
+/**
+ * Pós-QA E5.1: cinco grupos, com o prontuário no centro.
+ *
+ * 1. Plantão agora: o turno (Cuidador, Enfermagem, Médico, RT de plantão).
+ * 2. Residentes e prontuário: tudo da residente parte da ficha (abas Saúde,
+ *    Medicação, Avaliações, Planos, Atendimentos, Social, Documentos, Agenda).
+ *    No menu ficam só a lista e os atendimentos de cada área.
+ * 3. Admissões: entradas e documentos (Administrativo, Serviço Social, RT).
+ * 4. Coordenação: o que se aprova e organiza (RT e Gestor).
+ * 5. Gestão e configuração: pessoas, estrutura e instituição (Gestor e
+ *    Administrativo). A RT não vê.
+ *
+ * Quem vê cada grupo sai das chaves da sessão (matriz E2.0, `exigeAlguma`).
+ * Nenhuma URL de tela mudou. Central de Alertas segue na raiz porque todos os
+ * perfis a leem, inclusive os que não têm o grupo do plantão.
+ */
 export const MODULOS: ModuloNav[] = [
   // UX-NAV-1: seção "Hoje" — destinos do dia, na raiz.
   { tipo: 'link', id: 'inicio', label: 'Início', icon: LayoutDashboard, status: 'ativo', to: '/' },
   { tipo: 'link', id: 'alertas', label: 'Central de Alertas', icon: BellRing, status: 'ativo', to: '/alertas', permissao: 'alertas:ler' },
-  { tipo: 'link', id: 'plantao', label: 'Meu Plantão', icon: ClipboardList, status: 'ativo', to: '/plantao', permissao: 'plantao:ler' },
+  {
+    tipo: 'grupo',
+    id: 'plantao-agora',
+    label: 'Plantão agora',
+    icon: ClipboardList,
+    status: 'ativo',
+    descricao: 'O turno: cuidados, sinais, intercorrências e passagem.',
+    exigeAlguma: ['plantao:ler'],
+    itens: [
+      { id: 'plantao', label: 'Meu Plantão', icon: ClipboardList, status: 'ativo', to: '/plantao', permissao: 'plantao:ler', descricao: 'Cuidados e doses do seu turno.' },
+      { id: 'intercorrencias', label: 'Intercorrências', icon: TriangleAlert, status: 'ativo', to: '/intercorrencias', permissao: 'intercorrencias:ler', descricao: 'Ocorrências abertas e acompanhamento.' },
+      { id: 'sinais', label: 'Sinais Vitais', icon: HeartPulse, status: 'ativo', to: '/sinais', permissao: 'sinais_vitais:ler', descricao: 'Aferição rápida e histórico.' },
+      { id: 'cuidados', label: 'Cuidados', icon: HandHeart, status: 'ativo', to: '/cuidados', permissao: 'programacoes:ler', descricao: 'Cuidados diários programados.' },
+      // G8: mesma chave do backend (#125); todo template com plantao:ler também tem esta.
+      { id: 'rotina', label: 'Rotina da ILPI', icon: LayoutGrid, status: 'ativo', to: '/rotina', permissao: 'plantao:ler', descricao: 'Rotina do turno de todos os residentes.' },
+      { id: 'passagem', label: 'Passagem de Plantão', icon: ArrowLeftRight, status: 'ativo', to: '/passagem', permissao: 'passagem_plantao:ler', descricao: 'Resumo do turno para quem assume.' },
+    ],
+  },
   {
     tipo: 'grupo',
     id: 'residentes',
-    label: 'Residentes',
+    label: 'Residentes e prontuário',
     icon: Users,
     status: 'ativo',
-    descricao: 'Cadastro, entrada, acomodação e documentos dos residentes.',
+    descricao: 'A ficha de cada residente e os atendimentos de cada área.',
     itens: [
-      { id: 'residentes', label: 'Residentes', icon: Users, status: 'ativo', to: '/residentes', permissao: 'residentes:ler', descricao: 'Lista e prontuário de cada residente.' },
-      { id: 'admissoes', label: 'Admissões', icon: UserPlus, status: 'ativo', to: '/admissoes', permissao: 'admissoes:ler', descricao: 'Entradas em andamento e concluídas.' },
-      { id: 'quartos', label: 'Quartos e Leitos', icon: BedDouble, status: 'ativo', to: '/quartos', permissao: 'quartos_leitos:ler', descricao: 'Ocupação, leitos livres e ausências.' },
+      { id: 'residentes', label: 'Residentes', icon: Users, status: 'ativo', to: '/residentes', permissao: 'residentes:ler', descricao: 'Lista e prontuário: saúde, medicação, avaliações, planos, social, documentos e agenda.' },
+      { id: 'estoque-residente', label: 'Estoque do Residente', icon: Package, status: 'futuro', permissaoPlanejada: 'estoque_residente:ler', descricao: 'Itens pessoais e de consumo de cada residente.' },
+      { ...dominioMultidisciplinar('fisioterapia', 'Fisioterapia', Activity, 'Atendimentos e evoluções da fisioterapia.'), secao: 'Atendimentos da equipe' },
+      { ...dominioMultidisciplinar('nutricao', 'Nutrição', Apple, 'Atendimentos e evoluções da nutrição.'), secao: 'Atendimentos da equipe' },
+      { ...dominioMultidisciplinar('psicologia', 'Psicologia', Brain, 'Atendimentos e acompanhamentos psicológicos.'), secao: 'Atendimentos da equipe' },
+      { ...dominioMultidisciplinar('servico_social', 'Serviço Social', HeartHandshake, 'Atendimentos, família e acompanhamento social.'), secao: 'Atendimentos da equipe' },
+      { ...dominioMultidisciplinar('enfermagem', 'Enfermagem', Syringe, 'Procedimentos e evoluções.'), secao: 'Atendimentos da equipe' },
+    ],
+  },
+  {
+    tipo: 'grupo',
+    id: 'admissoes',
+    label: 'Admissões',
+    icon: UserPlus,
+    status: 'ativo',
+    descricao: 'Entradas em andamento e documentos aguardando validação.',
+    exigeAlguma: ['admissoes:ler'],
+    itens: [
+      { id: 'admissoes', label: 'Admissões', icon: UserPlus, status: 'ativo', to: '/admissoes', permissao: 'admissoes:ler', descricao: 'Entradas em andamento e concluídas, etapa por etapa.' },
       { id: 'documentos', label: 'Documentos', icon: FileText, status: 'ativo', to: '/documentos', permissao: 'documentos:ler', descricao: 'Documentos dos residentes e validação.' },
-      { id: 'estoque', label: 'Estoque do Residente', icon: Package, status: 'futuro', permissaoPlanejada: 'estoque_residente:ler', descricao: 'Itens pessoais e de consumo de cada residente.' },
     ],
   },
   {
     tipo: 'grupo',
-    id: 'cuidado',
-    label: 'Cuidado',
-    icon: HeartPulse,
+    id: 'coordenacao',
+    label: 'Coordenação',
+    icon: ClipboardCheck,
     status: 'ativo',
-    descricao: 'O que se faz no turno e o planejamento do cuidado.',
+    descricao: 'O que se aprova e organiza: planos, grau, escala e agenda.',
+    exigeAlguma: ['planos_cuidados:aprovar', 'grau_dependencia:criar', 'documentos:validar', 'escala:gerenciar'],
     itens: [
-      { id: 'cuidados', secao: 'No turno', label: 'Cuidados', icon: HandHeart, status: 'ativo', to: '/cuidados', permissao: 'programacoes:ler', descricao: 'Cuidados diários programados.' },
-      { id: 'sinais', secao: 'No turno', label: 'Sinais Vitais', icon: HeartPulse, status: 'ativo', to: '/sinais', permissao: 'sinais_vitais:ler', descricao: 'Aferições e histórico por residente.' },
-      { id: 'intercorrencias', secao: 'No turno', label: 'Intercorrências', icon: TriangleAlert, status: 'ativo', to: '/intercorrencias', permissao: 'intercorrencias:ler', descricao: 'Ocorrências registradas e acompanhamento.' },
-      // G8: mesma chave do backend (#125); todo template com plantao:ler também tem esta.
-      { id: 'rotina', secao: 'No turno', label: 'Rotina da ILPI', icon: LayoutGrid, status: 'ativo', to: '/rotina', permissao: 'plantao:ler', descricao: 'Rotina do turno de todos os residentes.' },
-      { id: 'passagem', secao: 'No turno', label: 'Passagem de Plantão', icon: ArrowLeftRight, status: 'ativo', to: '/passagem', permissao: 'passagem_plantao:ler', descricao: 'Resumo do turno para quem assume.' },
-      { id: 'agenda', secao: 'No turno', label: 'Agenda', icon: CalendarClock, status: 'ativo', to: '/agenda', permissao: 'agenda:ler', descricao: 'Consultas e compromissos dos residentes.' },
-      { id: 'avaliacoes', secao: 'Planejamento', label: 'Avaliações', icon: ClipboardCheck, status: 'ativo', to: '/avaliacoes', permissao: 'avaliacoes:ler', descricao: 'Avaliações e grau de dependência.' },
-      { id: 'pia', secao: 'Planejamento', label: 'PIA', icon: FileText, status: 'ativo', to: '/pia', permissao: 'pia:ler', descricao: 'Plano Individual de Atendimento do residente.' },
-      { id: 'plano', secao: 'Planejamento', label: 'Plano de Cuidados', icon: NotebookPen, status: 'ativo', to: '/plano', permissao: 'planos_cuidados:ler', descricao: 'PAIS: objetivos, ações e revisões.' },
-      dominioMultidisciplinar('fisioterapia', 'Fisioterapia', Activity, 'Agenda, atendimentos e evoluções da fisioterapia.'),
-      dominioMultidisciplinar('nutricao', 'Nutrição', Apple, 'Avaliações nutricionais e plano alimentar.'),
-      dominioMultidisciplinar('psicologia', 'Psicologia', Brain, 'Atendimentos e acompanhamentos psicológicos.'),
-      dominioMultidisciplinar('servico_social', 'Serviço Social', HeartHandshake, 'Atendimentos, família e acompanhamento social.'),
-      dominioMultidisciplinar('enfermagem', 'Enfermagem', Syringe, 'Avaliações, procedimentos e evoluções.'),
+      { id: 'plano', secao: 'Para aprovar', label: 'Planos de cuidados (PAIS)', icon: NotebookPen, status: 'ativo', to: '/plano', permissao: 'planos_cuidados:ler', descricao: 'PAIS em elaboração, revisão e aprovação.' },
+      { id: 'avaliacoes', secao: 'Para aprovar', label: 'Avaliações e grau', icon: ClipboardCheck, status: 'ativo', to: '/avaliacoes', permissao: 'avaliacoes:ler', descricao: 'Avaliações e confirmação do grau de dependência.' },
+      { id: 'escala', secao: 'Organização', label: 'Escala e dimensionamento', icon: CalendarClock, status: 'ativo', to: '/escala', permissao: 'escala:ler', descricao: 'Turnos, quem responde por cada área e equipe mínima.' },
+      { id: 'agenda', secao: 'Organização', label: 'Agenda da instituição', icon: CalendarClock, status: 'ativo', to: '/agenda', permissao: 'agenda:ler', descricao: 'Consultas e compromissos de todos os residentes.' },
+      { id: 'resumo', secao: 'Organização', label: 'Relatórios', icon: BarChart3, status: 'ativo', to: '/relatorios', permissao: 'residentes:ler', descricao: 'Residentes, intercorrências e medicação no período.' },
     ],
   },
   {
     tipo: 'grupo',
-    id: 'medicamentos',
-    label: 'Medicamentos e estoque',
-    icon: Pill,
-    status: 'ativo',
-    descricao: 'Prescrições, estoque, lotes e validades.',
-    itens: [
-      { id: 'medicacao', label: 'Medicação', icon: Pill, status: 'ativo', to: '/medicacao', permissao: 'prescricoes:ler', descricao: 'Prescrições de cada residente.' },
-      { id: 'estoque', label: 'Estoque', icon: Boxes, status: 'ativo', to: '/estoque', permissao: 'estoque:ler', descricao: 'Saldo por lote, validade e movimentos.' },
-    ],
-  },
-  {
-    tipo: 'grupo',
-    id: 'equipe',
-    label: 'Equipe',
-    icon: UsersRound,
-    status: 'ativo',
-    descricao: 'Pessoas, acessos e quem responde por cada área.',
-    itens: [
-      { id: 'funcionarios', label: 'Funcionários', icon: UsersRound, status: 'ativo', to: '/equipe', permissao: 'funcionarios:ler', descricao: 'Cadastro, acessos e perfis.' },
-      // #120: quem responde por qual área agora, áreas e turnos.
-      { id: 'escala', label: 'Escala', icon: CalendarClock, status: 'ativo', to: '/escala', permissao: 'escala:ler', descricao: 'Áreas, turnos e responsáveis.' },
-    ],
-  },
-  {
-    tipo: 'grupo',
-    id: 'instituicao',
-    label: 'Instituição',
+    id: 'gestao',
+    label: 'Gestão e configuração',
     icon: Briefcase,
     status: 'ativo',
-    descricao: 'Relatórios, mensalidades, auditoria e dados da instituição.',
+    descricao: 'Equipe, estrutura, estoque, mensalidades e dados da instituição.',
+    exigeAlguma: ['configuracoes:ler', 'financeiro:ler', 'auditoria:ler', 'perfis:ler'],
     itens: [
-      { id: 'resumo', label: 'Relatórios', icon: BarChart3, status: 'ativo', to: '/relatorios', permissao: 'residentes:ler', descricao: 'Residentes, intercorrências e medicação no período.' },
+      { id: 'funcionarios', label: 'Equipe', icon: UsersRound, status: 'ativo', to: '/equipe', permissao: 'funcionarios:ler', descricao: 'Ficha única de cada pessoa, acessos e perfis.' },
+      { id: 'quartos', label: 'Quartos e Leitos', icon: BedDouble, status: 'ativo', to: '/quartos', permissao: 'quartos_leitos:ler', descricao: 'Estrutura, ocupação, leitos livres e ausências.' },
+      { id: 'estoque', label: 'Medicamentos e estoque', icon: Boxes, status: 'ativo', to: '/estoque', permissao: 'estoque:ler', descricao: 'Saldo por lote, validade e movimentos.' },
       { id: 'mensalidades', label: 'Mensalidades', icon: FileText, status: 'ativo', to: '/financeiro', permissao: 'financeiro:ler', descricao: 'Controle manual de mensalidades por residente.' },
-      { id: 'auditoria', label: 'Auditoria', icon: History, status: 'ativo', to: '/auditoria', permissao: 'auditoria:ler', descricao: 'Quem fez o quê e quando.' },
       { id: 'configuracoes', label: 'Configurações', icon: Settings, status: 'ativo', to: '/configuracoes', permissao: 'configuracoes:ler', descricao: 'Dados, contato, licença e fuso.' },
+      { id: 'auditoria', label: 'Auditoria', icon: History, status: 'ativo', to: '/auditoria', permissao: 'auditoria:ler', descricao: 'Quem fez o quê e quando.' },
     ],
   },
 ]
 
 /**
- * UX-NAV-1: hubs antigos (links salvos, favoritos) continuam abrindo e
- * levam ao hub da seção nova. Nenhuma URL de tela mudou.
+ * Hubs antigos (links salvos, favoritos) continuam abrindo e levam ao hub da
+ * seção nova (UX-NAV-1 e pós-QA E5.1). Nenhuma URL de tela mudou.
  */
 export const SLUGS_ANTIGOS: Record<string, string> = {
-  assistencial: 'cuidado',
-  multidisciplinar: 'cuidado',
-  farmacia: 'medicamentos',
-  gestao: 'instituicao',
-  relatorios: 'instituicao',
-  configuracoes: 'instituicao',
+  assistencial: 'plantao-agora',
+  cuidado: 'plantao-agora',
+  multidisciplinar: 'residentes',
+  farmacia: 'gestao',
+  medicamentos: 'gestao',
+  equipe: 'gestao',
+  instituicao: 'gestao',
+  relatorios: 'coordenacao',
+  configuracoes: 'gestao',
 }
 
 /** Endereço do hub de um módulo-grupo. */
@@ -205,9 +230,14 @@ export function rotaDoHub(modulo: ModuloGrupo): string {
   return `/modulos/${modulo.id}`
 }
 
+/** E5.1: o grupo é de quem tem uma das chaves que o definem (sem lista, de todos). */
+export function grupoDoPerfil(modulo: ModuloGrupo, pode: Pode): boolean {
+  return !modulo.exigeAlguma || modulo.exigeAlguma.some(chave => pode(chave))
+}
+
 /** Itens do grupo que existem e que a sessão pode abrir. */
 export function itensVisiveis(modulo: ModuloGrupo, pode: Pode): ItemAtivo[] {
-  if (modulo.status !== 'ativo') return []
+  if (modulo.status !== 'ativo' || !grupoDoPerfil(modulo, pode)) return []
   return modulo.itens.filter((i): i is ItemAtivo => i.status === 'ativo' && pode(i.permissao))
 }
 
