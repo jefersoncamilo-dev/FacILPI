@@ -2,12 +2,13 @@
 fixa (perfil só da equipe técnica) e refeição como campo fixo da intervenção,
 que decide o "Quanto comeu" no lugar do nome. Texto antigo segue legível."""
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from pydantic import ValidationError
 
 from src.application import schemas as s
+from src.application.tempo import zona
 from src.infrastructure import models as m
 
 from .test_379_matriz_permissoes import migration_db  # noqa: F401
@@ -60,17 +61,32 @@ def test_refeicao_chega_ao_plantao_a_correcao_e_a_nova_versao(rotina_db):
 
         r = await client.post("/api/programacoes-cuidado/", json={**_prog_payload(pid, iid), "perfil_responsavel": "Cuidador"}, headers=h)
         assert r.status_code == 422, r.text
-        r = await client.post("/api/programacoes-cuidado/", json={**_prog_payload(pid, iid), "perfil_responsavel": "nutricionista"}, headers=h)
+        # O horário é o próximo minuto (fuso da ILPI), sempre no dia de hoje: com 08:00 e
+        # 20:00, depois das 21h só sobrava o item de amanhã, e a regra do E1.4 recusa
+        # registrar como feito hoje um item de outro dia. Só se materializa o futuro, e
+        # no último minuto do dia o próximo minuto já é amanhã: espera a virada.
+        fuso = zona(None)
+        while True:
+            agora_local = datetime.now(timezone.utc).astimezone(fuso)
+            alvo = (agora_local + timedelta(minutes=1)).replace(second=0, microsecond=0)
+            if alvo.date() == agora_local.date():
+                break
+            await asyncio.sleep((alvo - agora_local).total_seconds() + 1)
+        r = await client.post("/api/programacoes-cuidado/", headers=h, json={
+            **_prog_payload(pid, iid), "horarios": [alvo.strftime("%H:%M")], "perfil_responsavel": "nutricionista"})
         assert r.status_code == 201, r.text
 
         itens = [i for i in (await client.get("/api/plantao/", headers=h)).json() if i["origem"] == "cuidado"]
         assert itens and {i["refeicao"] for i in itens} == {"ALMOCO"}
+        de_hoje = [i for i in itens if datetime.fromisoformat(i["previsto_em"].replace("Z", "+00:00")).astimezone(fuso).date()
+                   == agora_local.date()]
+        assert de_hoje, itens
         r = await client.post("/api/execucoes-cuidado/", headers=h, json={
-            "ocorrencia_id": itens[0]["registro_id"], "resultado": "executada",
+            "ocorrencia_id": de_hoje[0]["registro_id"], "resultado": "executada",
             "ocorrido_em": datetime.now(timezone.utc).isoformat(), "percentual_consumido": 75,
             "justificativa_divergencia": "Registro de teste"})
         assert r.status_code == 201, r.text
-        execs = (await client.get("/api/execucoes-cuidado/", params={"ocorrencia_id": itens[0]["registro_id"]}, headers=h)).json()
+        execs = (await client.get("/api/execucoes-cuidado/", params={"ocorrencia_id": de_hoje[0]["registro_id"]}, headers=h)).json()
         assert [(e["refeicao"], e["percentual_consumido"]) for e in execs] == [("ALMOCO", 75)]
 
         r = await client.post(f"/api/planos-cuidados/{pid}/nova-versao", json={"motivo": "Revisão"}, headers=h)
