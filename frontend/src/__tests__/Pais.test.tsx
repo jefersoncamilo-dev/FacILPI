@@ -47,6 +47,8 @@ const EQUIPE = [{ id: 'f1', nome: 'Enf. Carla Souza', situacao: 'ativo', cargo: 
 const TUDO = ['planos_cuidados:ler', 'planos_cuidados:criar', 'planos_cuidados:atualizar', 'planos_cuidados:revisar',
   'planos_cuidados:aprovar', 'planos_cuidados:encerrar', 'residentes:ler', 'funcionarios:ler']
 
+let propostas: Record<string, unknown>[] = []
+
 function responde(planos: Record<string, unknown>[] | { response: unknown } | Error) {
   mockGet.mockImplementation((url: string) => {
     const de = (x: unknown) => (x instanceof Error || (x as any)?.response ? Promise.reject(x) : Promise.resolve({ data: x } as any))
@@ -59,6 +61,7 @@ function responde(planos: Record<string, unknown>[] | { response: unknown } | Er
     if (url === '/residentes/') return de(RESIDENTES)
     if (url.startsWith('/residentes/')) return de(RESIDENTES.find(r => url.endsWith(r.id)))
     if (url === '/funcionarios/') return de(EQUIPE)
+    if (url === '/pais-propostas/') return de(propostas)
     throw new Error(`URL inesperada: ${url}`)
   })
 }
@@ -88,6 +91,7 @@ function renderEm(rota: string, permissoes = TUDO) {
 beforeEach(() => {
   localStorage.clear()
   vi.clearAllMocks()
+  propostas = []
 })
 
 describe('PAIS — lista', () => {
@@ -345,5 +349,84 @@ describe('PAIS — ciclo no detalhe', () => {
     responde([])
     renderEm('/plano/xyz')
     expect(await screen.findByText('Plano não encontrado')).toBeTruthy()
+  })
+})
+
+describe('E5.2 (P24) — propostas da equipe multidisciplinar', () => {
+  const PROPOSTA = {
+    id: 'pp1', residente_id: 'r1', tipo: 'meta', descricao: 'Caminhar 50 m com andador', justificativa: 'Avaliação de dezembro',
+    indicador: 'Distância', valor_esperado: '50 m', prazo: null, frequencia: null, horario: null, perfil_responsavel: null, instrucoes: null,
+    autor_nome: 'Fisio Sintética', autor_perfil: 'Fisioterapeuta', created_at: '2026-12-10T12:00:00Z', situacao: 'pendente',
+    decidido_por_nome: null, decidido_em: null, motivo_decisao: null, plano_destino_id: null,
+  }
+  const FISIO = ['planos_cuidados:ler', 'planos_cuidados:propor', 'residentes:ler']
+
+  it('Fisio propõe meta; o corpo não leva autor nem tenant; a proposta não aparece como meta do plano', async () => {
+    const user = userEvent.setup()
+    responde([plano({ id: 'p1', situacao: 'em_elaboracao' })])
+    mockPost.mockResolvedValue({ data: PROPOSTA } as any)
+    renderEm('/plano/p1', FISIO)
+    await user.click(await screen.findByRole('button', { name: /Propor meta ou intervenção/ }))
+    await user.type(screen.getByLabelText('Descrição da meta'), 'Caminhar 50 m com andador')
+    await user.type(screen.getByLabelText('Indicador (opcional)'), 'Distância')
+    await user.click(screen.getByRole('button', { name: 'Enviar proposta' }))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/pais-propostas/', {
+      residente_id: 'r1', tipo: 'meta', descricao: 'Caminhar 50 m com andador', indicador: 'Distância',
+    }))
+    expect(await screen.findByText(/entra no plano quando a RT aceitar/)).toBeTruthy()
+    // Fisio não decide, nem edita o plano.
+    expect(screen.queryByRole('button', { name: 'Aceitar' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Adicionar' })).toBeNull()
+  })
+
+  it('Intervenção não envia campos de meta', async () => {
+    const user = userEvent.setup()
+    responde([plano({ id: 'p1', situacao: 'vigente' })])
+    mockPost.mockResolvedValue({ data: PROPOSTA } as any)
+    renderEm('/plano/p1', FISIO)
+    await user.click(await screen.findByRole('button', { name: /Propor meta ou intervenção/ }))
+    await user.type(screen.getByLabelText('Descrição da meta'), 'x')
+    await user.click(screen.getByText('Intervenção', { selector: 'label' }))
+    expect(screen.queryByLabelText('Indicador (opcional)')).toBeNull()
+    await user.clear(screen.getByLabelText('Descrição da intervenção'))
+    await user.type(screen.getByLabelText('Descrição da intervenção'), 'Treino de marcha')
+    await user.selectOptions(screen.getByLabelText('Frequência (opcional)'), 'diaria')
+    await user.click(screen.getByRole('button', { name: 'Enviar proposta' }))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/pais-propostas/', {
+      residente_id: 'r1', tipo: 'intervencao', descricao: 'Treino de marcha', frequencia: 'diaria',
+    }))
+  })
+
+  it('RT aceita (o plano recarrega) e recusa com motivo; a decidida mostra quem decidiu', async () => {
+    const user = userEvent.setup()
+    propostas = [PROPOSTA, { ...PROPOSTA, id: 'pp2', descricao: 'Treino de equilíbrio', situacao: 'recusada',
+      decidido_por_nome: 'RT Sintética', decidido_em: '2026-12-11T12:00:00Z', motivo_decisao: 'Já previsto' }]
+    responde([plano({ id: 'p1', situacao: 'em_elaboracao' })])
+    mockPost.mockResolvedValue({ data: {} } as any)
+    renderEm('/plano/p1')
+    const secao = await screen.findByRole('region', { name: 'Propostas da equipe' })
+    expect(await within(secao).findByText('Caminhar 50 m com andador')).toBeTruthy()
+    expect(within(secao).getByText(/Recusada por RT Sintética/)).toBeTruthy()
+    expect(within(secao).getByText(/Motivo: Já previsto/)).toBeTruthy()
+    expect(within(secao).queryByRole('button', { name: /Propor/ })).toBeNull()
+
+    const lidas = mockGet.mock.calls.filter(c => c[0] === '/planos-cuidados/p1').length
+    await user.click(within(secao).getByRole('button', { name: 'Aceitar' }))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/pais-propostas/pp1/aceitar'))
+    await waitFor(() => expect(mockGet.mock.calls.filter(c => c[0] === '/planos-cuidados/p1').length).toBeGreaterThan(lidas))
+
+    await user.click(within(secao).getByRole('button', { name: 'Recusar' }))
+    const motivo = await screen.findByLabelText('Motivo da recusa')
+    expect((screen.getByRole('button', { name: 'Recusar proposta' }) as HTMLButtonElement).disabled).toBe(true)
+    await user.type(motivo, 'Fora do objetivo')
+    await user.click(screen.getByRole('button', { name: 'Recusar proposta' }))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/pais-propostas/pp1/recusar', { motivo: 'Fora do objetivo' }))
+  })
+
+  it('plano vigente: a RT é avisada de que aceitar pede nova versão', async () => {
+    propostas = [PROPOSTA]
+    responde([plano({ id: 'p1', situacao: 'vigente', ...COMPLETO })])
+    renderEm('/plano/p1')
+    expect(await screen.findByText(/Para aceitar, é preciso um plano em elaboração/)).toBeTruthy()
   })
 })

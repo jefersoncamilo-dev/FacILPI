@@ -263,11 +263,42 @@ export function Pia() {
               </Campo>
             ))}
             {pode('pia:registrar') && <Button type="submit">Salvar nova versão</Button>}
+            <HistoricoPia versoes={itens?.slice(1) ?? []} />
           </form>
           <AnamneseSocial residenteId={residente} somenteLeitura comResumo={false} />
         </div>
       )}
     </Tela>
+  )
+}
+
+/**
+ * E5.2: versões anteriores do PIA, só leitura. Cada "Salvar" cria uma versão;
+ * nenhuma é apagada.
+ */
+function HistoricoPia({ versoes }: { versoes: VersaoPia[] }) {
+  if (!versoes.length) return null
+  return (
+    <details className="rounded-lg border border-border bg-card px-4 py-3">
+      <summary className="min-h-[32px] cursor-pointer text-sm font-semibold text-foreground">
+        Versões anteriores ({versoes.length})
+      </summary>
+      <ol className="mt-3 space-y-3" aria-label="Versões anteriores do PIA">
+        {versoes.map(v => {
+          const preenchidas = SECOES_PIA.filter(([c]) => v[c])
+          return (
+            <li key={v.versao} className="space-y-1 rounded-lg bg-muted/60 px-3 py-2 text-sm">
+              <p className="font-medium text-foreground">Versão {v.versao} · {v.autor_nome} · {formatDateTime(v.created_at)}</p>
+              {preenchidas.length === 0
+                ? <p className="text-xs text-muted-foreground">Sem conteúdo.</p>
+                : preenchidas.map(([c, rotulo]) => (
+                  <p key={c} className="text-xs text-muted-foreground"><strong className="font-semibold text-foreground">{rotulo}:</strong> {v[c]}</p>
+                ))}
+            </li>
+          )
+        })}
+      </ol>
+    </details>
   )
 }
 

@@ -50,6 +50,7 @@ from .application.medicacao import (
     administracoes_router,
 )
 from .application.pais import planos_router
+from .application import pais_propostas
 from .application.matriz import matriz_router
 from .application.admissoes import admissoes_router
 from .application.rotina import (
@@ -1933,6 +1934,7 @@ app.include_router(administracoes_router, prefix="/api")
 app.include_router(avaliacoes_router, prefix="/api")
 app.include_router(graus_router, prefix="/api")
 app.include_router(planos_router, prefix="/api")
+app.include_router(pais_propostas.router, prefix="/api")
 app.include_router(matriz_router, prefix="/api")
 app.include_router(admissoes_router, prefix="/api")
 app.include_router(programacoes_router, prefix="/api")

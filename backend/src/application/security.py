@@ -299,6 +299,8 @@ _ILPI_ONLY_PERMISSIONS = frozenset(
         "planos_cuidados:revisar",
         "planos_cuidados:aprovar",
         "planos_cuidados:encerrar",
+        # 060 (pós-QA E5.2, P24): proposta multidisciplinar; a RT aceita.
+        "planos_cuidados:propor",
         "programacoes:ler",
         "programacoes:criar",
         "programacoes:atualizar",
