@@ -21,10 +21,14 @@ const SITUACAO_ATUAL: Record<NonNullable<ItemPassagem['situacao_atual']>, { rotu
   estornado: { rotulo: 'Registro estornado', classe: 'border-border bg-muted text-muted-foreground' },
 }
 
-function Item({ item }: { item: ItemPassagem }) {
+function Item({ item, janelaInicio }: { item: ItemPassagem; janelaInicio?: string }) {
   const observacao = item.origem === 'observacao'
   // E5.6: dose recusada ou não administrada é fato registrado, não atividade pendente.
   const doseNaoFeita = item.regra === DOSE_NAO_ADMINISTRADA
+  // Revalidação 16/12 (falha 9): pendência herdada (prevista antes do início do
+  // período e ainda sem registro) segue adiante, mas diz que é de antes.
+  const herdada = !doseNaoFeita && item.origem === 'atividade' && !!item.previsto_em && !!janelaInicio
+    && new Date(item.previsto_em).getTime() < new Date(janelaInicio).getTime()
   return (
     <li className="flex flex-col gap-1 border-b border-border py-2 last:border-b-0 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0 space-y-0.5">
@@ -38,7 +42,7 @@ function Item({ item }: { item: ItemPassagem }) {
             : doseNaoFeita ? 'Medicação' : ROTULO_ORIGEM[item.origem],
             item.residente_nome,
             item.previsto_em && item.origem === 'atividade'
-              ? `${doseNaoFeita ? 'registrada' : 'previsto'} ${formatDateTime(item.previsto_em)}` : null]
+              ? `${doseNaoFeita ? 'registrada' : 'previsto'} ${formatDateTime(item.previsto_em)}${herdada ? ', antes deste período, ainda sem registro' : ''}` : null]
             .filter(Boolean).join(' · ')}
         </p>
       </div>
@@ -117,7 +121,7 @@ export function PassagensAReceber({ podeReceber, versao = 0 }: { podeReceber: bo
               {p.itens.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Sem pendências registradas.</p>
               ) : (
-                <ul>{p.itens.map((i, n) => <Item key={i.id ?? n} item={i} />)}</ul>
+                <ul>{p.itens.map((i, n) => <Item key={i.id ?? n} item={i} janelaInicio={p.janela_inicio} />)}</ul>
               )}
               {p.itens_sem_acesso > 0 && (
                 <p className="text-xs text-muted-foreground">
@@ -176,7 +180,7 @@ export function HistoricoPassagens() {
                 {p.itens.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Sem pendências registradas.</p>
                 ) : (
-                  <ul>{p.itens.map((i, n) => <Item key={i.id ?? n} item={i} />)}</ul>
+                  <ul>{p.itens.map((i, n) => <Item key={i.id ?? n} item={i} janelaInicio={p.janela_inicio} />)}</ul>
                 )}
                 {p.itens_sem_acesso > 0 && (
                   <p className="text-xs text-muted-foreground">
@@ -276,13 +280,14 @@ export function PassarPlantao({ onEntregue }: { onEntregue?: () => void } = {}) 
         <div className="glass space-y-4 rounded-card p-4">
           <p className="text-sm text-muted-foreground">
             {previa.area_nome ? `Área: ${previa.area_nome}` : 'Toda a ILPI'} · de {formatDateTime(previa.janela_inicio)} até agora.
+            Pendências das últimas 24 h ainda sem registro também passam adiante.
             O resumo abaixo sai das fontes; nada aqui cria registro clínico.
           </p>
           <div>
             <h3 className="text-sm font-semibold text-foreground">Automático ({previa.itens.length})</h3>
             {previa.itens.length === 0
               ? <p className="text-sm text-muted-foreground">Nada pendente nas fontes que seu perfil consulta.</p>
-              : <ul aria-label="Resumo automático">{previa.itens.map((i, n) => <Item key={n} item={i} />)}</ul>}
+              : <ul aria-label="Resumo automático">{previa.itens.map((i, n) => <Item key={n} item={i} janelaInicio={previa.janela_inicio} />)}</ul>}
           </div>
           <form onSubmit={adicionar} aria-label="Nova observação" className="grid gap-2 sm:grid-cols-[auto_1fr] sm:items-start">
             <label className="space-y-1 text-sm">
