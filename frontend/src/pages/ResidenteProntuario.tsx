@@ -411,7 +411,7 @@ export function ResidenteProntuario() {
 
             <div role="tabpanel" id={idPainel('ficha', aba)} aria-labelledby={idAba('ficha', aba)} className="space-y-4">
             {!id ? null : aba === 'hoje' ? (
-              <PainelHoje residenteId={id} pode={pode} versao={versaoDados} />
+              <PainelHoje residenteId={id} nomeResidente={residente?.nome} pode={pode} versao={versaoDados} />
             ) : aba === 'resumo' ? (
               <>
                 <ResumoResidente residenteId={id} alergias={alergias.ativas} />

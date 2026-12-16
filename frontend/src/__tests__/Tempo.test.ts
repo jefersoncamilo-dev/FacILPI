@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  deCampoDataHora, formatarHora, formatarHoraDoItem, hojeLocal, horariosJaPassadosHoje, paraCampoDataHora, quandoPorExtenso,
+  deCampoDataHora, formatarHora, formatarHoraDoItem, hojeLocal, horariosJaPassadosHoje, limitesDoDiaLocal, paraCampoDataHora,
+  quandoPorExtenso,
 } from '../lib/tempo'
 
 // E1.1 (#371): a hora clínica não depende do fuso do navegador nem do processo.
@@ -41,5 +42,16 @@ describe('E3.4 (D62): "entregue em ... às ..."', () => {
     const agora = new Date('2026-12-12T15:00:00Z')
     expect(quandoPorExtenso('2026-12-12T11:00:00Z', agora)).toBe('às 08:00')
     expect(quandoPorExtenso('2026-12-11T05:09:00Z', agora)).toBe('em 11/12/2026 às 02:09')
+  })
+})
+
+describe('revalidação 16/12: dia local da ILPI para a lista de doses', () => {
+  it('às 02:00 de Brasília (05:00Z) o dia vai de 03:00Z a 02:59:59Z do dia seguinte, qualquer que seja o navegador', () => {
+    const { inicio, fim } = limitesDoDiaLocal(new Date('2026-12-16T05:00:00Z'))
+    expect(inicio.toISOString()).toBe('2026-12-16T03:00:00.000Z')
+    expect(fim.toISOString()).toBe('2026-12-17T02:59:59.999Z')
+  })
+  it('às 23:30 de Brasília (02:30Z do dia seguinte) ainda é o mesmo dia local', () => {
+    expect(limitesDoDiaLocal(new Date('2026-12-17T02:30:00Z')).inicio.toISOString()).toBe('2026-12-16T03:00:00.000Z')
   })
 })

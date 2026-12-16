@@ -117,6 +117,19 @@ export function instanteLocal(data: string, hora = '00:00'): Date | null {
   return new Date(local - offsetMinutos(new Date(aproximado)) * 60_000)
 }
 
+/**
+ * Revalidação 16/12: [início, fim] do dia local da ILPI em que `dia` cai. O dia
+ * do navegador (UTC na homologação) deslocava a lista de doses do dia.
+ */
+export function limitesDoDiaLocal(dia: Date = new Date()): { inicio: Date; fim: Date } {
+  const data = diaLocal(dia)
+  const inicio = instanteLocal(data) ?? dia
+  const [ano, mes, d] = data.split('-').map(Number)
+  const amanha = new Date(Date.UTC(ano, mes - 1, d + 1)).toISOString().slice(0, 10)
+  const fim = new Date((instanteLocal(amanha) ?? new Date(inicio.getTime() + 86_400_000)).getTime() - 1)
+  return { inicio, fim }
+}
+
 /** Lê um valor de `datetime-local` como hora local da ILPI; null se inválido. */
 export function deCampoDataHora(valor: string): Date | null {
   // Instante com fuso explícito (Z ou ±hh:mm) já é absoluto: não reinterpreta.

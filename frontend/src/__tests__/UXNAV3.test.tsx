@@ -150,7 +150,8 @@ describe('UX-NAV-3 — painel do dia (aba Hoje)', () => {
     expect(lista.queryByText('Dose sintética 10 mg')).toBeNull()
     expect(lista.getByText('Atrasado')).toBeTruthy()
     expect(lista.getByText('Em aberto')).toBeTruthy()
-    expect(mockGet).toHaveBeenCalledWith('/plantao/', { params: { residente_id: 'r1' } })
+    // Revalidação 16/12: a fila começa 24 h atrás, como no Meu Plantão (senão nada atrasado aparece).
+    expect(mockGet).toHaveBeenCalledWith('/plantao/', { params: { residente_id: 'r1', a_partir_de: expect.any(String) } })
   })
 
   it('com administracoes:ler, a dose entra na lista', async () => {

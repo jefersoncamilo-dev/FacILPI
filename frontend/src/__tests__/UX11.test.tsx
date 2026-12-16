@@ -39,6 +39,12 @@ describe('UX-11 — rótulos de exibição (valor de contrato intacto)', () => {
     expect(rotuloDoItem({ origem: 'intercorrencia', descricao: '' })).toBe('Intercorrência aberta')
     expect(rotuloDoItem({ origem: 'cuidado', descricao: 'Banho assistido' })).toBe('Banho assistido')
   })
+
+  it('revalidação 16/12 (E5.8): a dose diz qual é o remédio', () => {
+    expect(rotuloDoItem({ origem: 'medicacao', descricao: 'Dose prevista de medicação',
+      medicacao: { medicamento: 'Losartana 50 mg', dose: '1', unidade: 'cp', via: 'oral' } })).toBe('Losartana 50 mg 1 cp')
+    expect(rotuloDoItem({ origem: 'medicacao', descricao: 'x', medicacao: { medicamento: 'Dipirona' } })).toBe('Dipirona')
+  })
 })
 
 describe('UX-11 — Modal único sobre o Radix', () => {
