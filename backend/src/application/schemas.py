@@ -819,6 +819,13 @@ class C5PrescricaoCreate(C5Input):
     inicio: date
     termino: Optional[date] = None
     orientacoes: Optional[str] = None
+    # 062 (#434): "a cada X horas" (D9: so divisores de 24) e "se necessario" (D11).
+    # Nos dois a frequencia e escrita pelo servidor.
+    tipo_posologia: Literal["horarios_fixos", "intervalo", "se_necessario"] = "horarios_fixos"
+    intervalo_horas: Optional[Literal[1, 2, 3, 4, 6, 8, 12, 24]] = None
+    sos_indicacao: Optional[Annotated[str, Field(min_length=1, max_length=500)]] = None
+    sos_intervalo_minimo_min: Optional[Annotated[int, Field(ge=1, le=1440)]] = None
+    sos_max_doses_24h: Optional[Annotated[int, Field(ge=1, le=48)]] = None
 
     @field_validator("dose")
     @classmethod
@@ -831,14 +838,24 @@ class C5PrescricaoCreate(C5Input):
             raise ValueError("A dose deve ser um número maior que zero (ex.: 1 ou 0,5)")
         return value
 
-    @field_validator("frequencia")
-    @classmethod
-    def supported_frequency(cls, value):
-        if value:
-            text = normalize("NFKD", value).encode("ascii", "ignore").decode().lower()
+    @model_validator(mode="after")
+    def posologia(self):
+        tipo = self.tipo_posologia
+        if tipo == "horarios_fixos" and self.frequencia:
+            # SOS ou intervalo escrito na frequencia seria lido como horario fixo.
+            text = normalize("NFKD", self.frequencia).encode("ascii", "ignore").decode().lower()
             if re.search(r"\b(prn|sos)\b|se\s+necessari|\d\s*/\s*\d|\b(?:a\s+)?cada\s+\d|\b\d+\s*(?:h|horas?)\b", text):
-                raise ValueError("Por enquanto o sistema só aceita horários fixos. \"Se necessário\" (SOS) e \"de X em X horas\" ainda não são aceitos: deixe a frequência em branco e informe os horários (ex.: 08:00 e 20:00) ao ativar a prescrição")
-        return value
+                raise ValueError("Para \"se necessário\" (SOS) ou \"a cada X horas\", escolha o tipo de posologia em vez de escrever na frequência")
+        if tipo != "horarios_fixos" and self.frequencia:
+            raise ValueError("Em \"a cada X horas\" e \"se necessário\" a frequência é preenchida pelo sistema: deixe-a em branco")
+        if (tipo == "intervalo") != (self.intervalo_horas is not None):
+            raise ValueError("Informe de quantas em quantas horas só na posologia \"a cada X horas\"")
+        sos = (self.sos_indicacao, self.sos_intervalo_minimo_min, self.sos_max_doses_24h)
+        if tipo == "se_necessario" and not all(sos):
+            raise ValueError("No \"se necessário\", informe a indicação, o intervalo mínimo entre doses e o máximo de doses em 24 horas")
+        if tipo != "se_necessario" and any(v is not None for v in sos):
+            raise ValueError("Indicação, intervalo mínimo e máximo em 24 horas só valem no \"se necessário\"")
+        return self
 
     @model_validator(mode="after")
     def clinical_fields(self):
@@ -853,7 +870,11 @@ class C5PrescricaoCreate(C5Input):
 
 
 class C5Ativacao(C5Input):
-    horarios: list[Annotated[str, Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")]] = Field(min_length=1, max_length=1440)
+    # 062 (#434): horarios fixos pedem `horarios`; "a cada X horas" pede so o
+    # `primeiro_horario` (o servidor gera os outros); "se necessario" nao pede
+    # nenhum. A regra por tipo fica na ativacao, que conhece a prescricao.
+    horarios: list[Annotated[str, Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")]] = Field(default_factory=list, max_length=1440)
+    primeiro_horario: Optional[Annotated[str, Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")]] = None
     # E1.1 (#371): ignorado; o horario e interpretado no fuso da ILPI. Mantido por compatibilidade.
     timezone: Optional[Annotated[str, Field(min_length=1, max_length=100)]] = None
     vigencia_inicio: AwareDatetime
@@ -878,6 +899,8 @@ class C5Ativacao(C5Input):
     def valid_schedule(self):
         if len(set(self.horarios)) != len(self.horarios):
             raise ValueError("Há horários repetidos. Informe cada horário uma vez só")
+        if self.horarios and self.primeiro_horario is not None:
+            raise ValueError("Informe os horários ou só o primeiro horário, não os dois")
         if self.vigencia_fim is not None and self.vigencia_fim <= self.vigencia_inicio:
             raise ValueError("O fim deve ser depois do início")
         if len(set(self.confirmacoes)) != len(self.confirmacoes):
@@ -995,6 +1018,12 @@ class C5PrescricaoResponse(BaseModel):
     encerrado_em: Optional[datetime]
     motivo_encerramento: Optional[str]
     substituido_em: Optional[datetime]
+    # 062 (#434): tipo de posologia e parametros do "a cada X horas" e do "se necessario".
+    tipo_posologia: str = "horarios_fixos"
+    intervalo_horas: Optional[int] = None
+    sos_indicacao: Optional[str] = None
+    sos_intervalo_minimo_min: Optional[int] = None
+    sos_max_doses_24h: Optional[int] = None
     created_at: datetime
     programacao: Optional[C5ProgramacaoResponse] = None
     # 043 (#345): preenchido na criacao do rascunho, para a tela avisar cedo.
@@ -1017,6 +1046,8 @@ class C5DoseResponse(BaseModel):
     cancelado_por: Optional[str]
     motivo_cancelamento: Optional[str]
     created_at: datetime
+    # 062 (#434): `sob_demanda` e a dose do SOS, criada junto da administracao (#435).
+    origem: str = "programada"
 
 
 class C5AdministracaoResponse(BaseModel):

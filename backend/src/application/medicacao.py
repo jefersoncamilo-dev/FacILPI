@@ -199,6 +199,11 @@ async def _new_prescricao(db, payload, context, request, anterior=None, motivo=N
     if medicamento.situacao != "ativo":
         _fail("Medicamento inativo não pode ser prescrito.")
     dados = {**payload.model_dump(), **await _prescritor_da_sessao(db, context)}
+    # 062 (#434): no intervalo e no SOS a frequencia e escrita pelo servidor, a partir do tipo.
+    if payload.tipo_posologia == "intervalo":
+        dados["frequencia"] = f"a cada {payload.intervalo_horas} h"
+    elif payload.tipo_posologia == "se_necessario":
+        dados["frequencia"] = "se necessário"
     obj = m.Prescricao(**dados, ilpi_id=context.ilpi_id, autor_id=context.user.id,
                        prescritor=dados["prescritor_nome"], situacao="rascunho",
                        anterior_id=anterior, motivo_versao=motivo,
@@ -275,6 +280,8 @@ async def garantir_horizonte_doses(db, context, request, limiar):
         & (m.Prescricao.ilpi_id == m.ProgramacaoMedicacao.ilpi_id)).where(
         m.ProgramacaoMedicacao.ilpi_id == context.ilpi_id, m.ProgramacaoMedicacao.situacao == "ativa",
         m.Prescricao.situacao == "ativa",
+        # 062 (#434): o SOS nao tem horario; renova-lo so gravaria auditoria vazia a cada leitura.
+        m.Prescricao.tipo_posologia != "se_necessario",
         (m.ProgramacaoMedicacao.cobertura_ate.is_(None)) | (m.ProgramacaoMedicacao.cobertura_ate < now + limiar),
     ))).scalars().all()
     renovou = False
@@ -390,9 +397,33 @@ async def _confirmar_alertas(db, obj, medicamento, payload, context, request, no
                   usuario_id=context.user.id, ilpi_id=context.ilpi_id, valores_posteriores=_data(registro), request=request)
 
 
+def _horarios_da_posologia(obj, payload) -> list[str]:
+    """062 (#434): horarios da programacao conforme o tipo de posologia da prescricao.
+
+    "A cada X horas" vira horarios fixos a partir do primeiro (D9: X divide 24),
+    e dai em diante materializacao, janela (048) e divergencias sao as mesmas.
+    "Se necessario" nao tem horario: a dose nasce com a administracao (#435).
+    """
+    if obj.tipo_posologia == "se_necessario":
+        if payload.horarios or payload.primeiro_horario is not None:
+            _fail("No \"se necessário\" não há horários: a dose é registrada quando for dada.", 422)
+        return []
+    if obj.tipo_posologia == "intervalo":
+        if payload.horarios or payload.primeiro_horario is None:
+            _fail("Na posologia \"a cada X horas\", informe só o primeiro horário.", 422)
+        hora, minuto = map(int, payload.primeiro_horario.split(":"))
+        inicio, passo = hora * 60 + minuto, obj.intervalo_horas * 60
+        return sorted(f"{t // 60:02d}:{t % 60:02d}" for t in
+                      ((inicio + k * passo) % 1440 for k in range(24 // obj.intervalo_horas)))
+    if payload.primeiro_horario is not None or not payload.horarios:
+        _fail("Informe ao menos um horário (ex.: 08:00 e 20:00).", 422)
+    return sorted(payload.horarios)
+
+
 async def _activate(db, obj, payload, context, request, now):
     if obj.situacao != "rascunho" or await _programacao(db, obj, context) is not None:
         _fail("Só uma prescrição em rascunho, ainda sem horários, pode ser ativada.")
+    horarios = _horarios_da_posologia(obj, payload)
     medicamento = await _get(db, m.Medicamento, obj.medicamento_id, context)
     if medicamento.situacao != "ativo":
         _fail("Medicamento inativo: a prescrição não pode ser ativada.")
@@ -412,11 +443,12 @@ async def _activate(db, obj, payload, context, request, now):
     before = _data(obj)
     obj.situacao, obj.ativado_em, obj.ativado_por = "ativa", now, context.user.id
     programacao = m.ProgramacaoMedicacao(ilpi_id=context.ilpi_id, residente_id=obj.residente_id,
-        prescricao_id=obj.id, horarios=sorted(payload.horarios), timezone=zone.key,
+        prescricao_id=obj.id, horarios=horarios, timezone=zone.key,
         vigencia_inicio=start, vigencia_fim=end, situacao="ativa", autor_id=context.user.id)
     db.add(programacao)
     await _audit(db, programacao, context, request, "criar")
-    await _materialize(db, obj, programacao, context, request, now)
+    if horarios:
+        await _materialize(db, obj, programacao, context, request, now)
     await _audit(db, obj, context, request, "ativar", before)
 
 
@@ -588,6 +620,8 @@ async def reconciliar_prescricao(id: str, request: Request, payload: s.C5Input |
         programacao = await _programacao(db, obj, context)
         if obj.situacao != "ativa" or programacao is None or programacao.situacao != "ativa":
             _fail("Só uma prescrição ativa pode ser reconciliada.")
+        if obj.tipo_posologia == "se_necessario":
+            _fail("Prescrição \"se necessário\" não tem doses programadas para reconciliar.")
         before = _data(obj)
         await _materialize(db, obj, programacao, context, request, _now_utc())
         await _audit(db, obj, context, request, "reconciliar", before)
