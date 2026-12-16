@@ -161,9 +161,19 @@ function Agora({ gerenciar }: { gerenciar: boolean }) {
       {plantoes_sem_area.length > 0 && (
         <section aria-label="Em plantão sem área" className="space-y-2">
           <h2 className="font-display text-titulo-secao text-brand-ink">Em plantão sem área</h2>
-          <ul className="space-y-1 text-sm text-foreground">
+          <ul className="space-y-2 text-sm text-foreground">
             {plantoes_sem_area.map(p => (
-              <li key={p.id}>{p.funcionario_nome}{p.turno_nome ? ` · ${p.turno_nome}` : ''} · desde {formatDateTime(p.inicio_em)}</li>
+              <li key={p.id} className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <span>{p.funcionario_nome}{p.turno_nome ? ` · ${p.turno_nome}` : ''} · desde {formatDateTime(p.inicio_em)}</span>
+                {/* E5.5: a área é ajustada daqui mesmo, sem procurar o cartão da área. */}
+                {gerenciar && areas.length > 0 && (
+                  <select aria-label={`Área de ${p.funcionario_nome}`} className={`${CAMPO} sm:w-64`} value=""
+                    onChange={e => { if (e.target.value) void atribuir(e.target.value, p.id) }}>
+                    <option value="">Atribuir área…</option>
+                    {areas.map(a => <option key={a.area.id} value={a.area.id}>{a.area.nome}</option>)}
+                  </select>
+                )}
+              </li>
             ))}
           </ul>
         </section>

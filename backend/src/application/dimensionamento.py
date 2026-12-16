@@ -13,8 +13,10 @@ pela regra da ILPI. Avisa; nunca bloqueia a escala.
   Nada e inferido (nem Katz, nem "assumir Grau III").
 - Escalados (D5/D6): escala ``prevista`` do turno que cruza o periodo do turno
   na data, um por funcionario, cuja categoria (``funcionario_categorias``) esta
-  no requisito. Sem categoria e escala sem turno nao contam e sao informados. O
-  plantao real so aparece como informacao (``presentes``) no turno em curso.
+  no requisito. Sem categoria e escala sem turno nao contam e sao informados.
+  Pos-QA E5.5 (D60): no turno em curso, quem esta de plantao (``em_andamento``,
+  no turno ou sem turno) tambem conta como escalado, uma vez por funcionario,
+  pela mesma categoria; ``presentes`` segue informando o plantao real.
 - Necessario: ``max(minimo, ceil(soma(n_grau / residentes_por_profissional)))``
   por requisito e turno, com fracao exata (um unico arredondamento).
 
@@ -151,12 +153,15 @@ async def calcular(db: AsyncSession, ilpi: str, dia: date, *, fuso: ZoneInfo, ag
             for e in escalas:
                 if e.turno_id == tid and _utc(e.inicio_previsto) < fim and _utc(e.fim_previsto) > inicio:
                     no_turno[e.funcionario_id] = e.categoria
-            escalados = sum(1 for c in no_turno.values() if c in req["categorias"])
             presentes = None
             if inicio <= agora < fim:
                 presentes = (await db.execute(select(func.count(func.distinct(m.Plantao.funcionario_id))).where(
                     m.Plantao.ilpi_id == ilpi, m.Plantao.turno_id == tid, m.Plantao.situacao == "em_andamento"))
                 ).scalar_one()
+                # E5.5 (D60): quem está de plantão agora conta como escalado, mesmo sem escala prevista.
+                for fid, categoria in await _de_plantao(db, ilpi, tid):
+                    no_turno.setdefault(fid, categoria)
+            escalados = sum(1 for c in no_turno.values() if c in req["categorias"])
             itens.append(s.DimensionamentoItem(
                 requisito=req["nome"], requisito_indice=indice, categorias=list(req["categorias"]),
                 turno_id=tid, turno_nome=ativos[tid].nome, inicio=inicio, fim=fim, necessario=precisa,
@@ -171,6 +176,16 @@ async def calcular(db: AsyncSession, ilpi: str, dia: date, *, fuso: ZoneInfo, ag
                                               sem_grau=residentes.sem_grau, graus_vencidos=residentes.graus_vencidos),
         itens=itens, escalas_sem_turno=sem_turno,
         turnos_inativos=len({t for r in requisitos for t in r["turno_ids"]} - set(ativos)), gerado_em=agora)
+
+
+async def _de_plantao(db: AsyncSession, ilpi: str, turno_id: str) -> list[tuple[str, Optional[str]]]:
+    """Funcionários com plantão em andamento neste turno ou sem turno, com a categoria (nula se não tiver)."""
+    return (await db.execute(
+        select(m.Plantao.funcionario_id, m.FuncionarioCategoria.categoria).distinct()
+        .outerjoin(m.FuncionarioCategoria, (m.FuncionarioCategoria.funcionario_id == m.Plantao.funcionario_id)
+                   & (m.FuncionarioCategoria.ilpi_id == m.Plantao.ilpi_id))
+        .where(m.Plantao.ilpi_id == ilpi, m.Plantao.situacao == "em_andamento",
+               (m.Plantao.turno_id == turno_id) | m.Plantao.turno_id.is_(None)))).all()
 
 
 async def fim_do_turno_do_alerta(db: AsyncSession, ilpi: str, alerta_id: str) -> Optional[datetime]:
