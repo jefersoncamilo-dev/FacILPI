@@ -352,6 +352,16 @@ describe('Dashboard — design system (UX-11 / #101)', () => {
     expect(linhas[0].getAttribute('href')).toBe('/residentes/res-1')
   })
 
+  it('revalidação 16/12 (falha 11): vazio diz que o quadro é só de sinais e intercorrências', async () => {
+    // Aferição estornada não conta (vigentes); dose e cuidado não entram neste quadro.
+    comAtividade({ sinais: [], intercorrencias: [{ id: 'i-velha', residente_id: 'res-1', tipo: 'Queda', gravidade: 'leve', situacao: 'aberta', ocorrido_em: iso(13) }] })
+    renderDashboard(COM_ATIVIDADE)
+    const bloco = within(await screen.findByRole('region', { name: 'Atividade recente no turno' }))
+    expect(await bloco.findByText('Nenhum sinal vital ou intercorrência nas últimas 12 horas')).toBeTruthy()
+    expect(bloco.getByText(/Doses e cuidados ficam em Meu Plantão/)).toBeTruthy()
+    expect(bloco.queryByText(/Nenhum registro/)).toBeNull()
+  })
+
   it('atividade recente: situação legada não parece aberta nem encerrada; tipo vazio não fica em branco (#110)', async () => {
     comAtividade({
       intercorrencias: [
@@ -377,7 +387,7 @@ describe('Dashboard — design system (UX-11 / #101)', () => {
     const bloco = within(await screen.findByRole('region', { name: 'Atividade recente no turno' }))
     expect(await bloco.findByText('Parte da atividade não pôde ser consultada agora.')).toBeTruthy()
     expect(bloco.getByText('Sinais vitais aferidos')).toBeTruthy()
-    expect(bloco.queryByText(/Nenhum registro/)).toBeNull()
+    expect(bloco.queryByText(/Nenhum sinal vital ou intercorrência/)).toBeNull()
     parcial.unmount()
 
     mockGet.mockClear()
