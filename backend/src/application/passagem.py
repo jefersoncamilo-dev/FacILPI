@@ -5,7 +5,9 @@ fatos clinicos:
 - a parte automatica e montada pelo SERVIDOR (nunca aceita do cliente) a partir
   das fontes reais e do RBAC de quem entrega: alertas/pendencias da projecao,
   intercorrencias abertas, atividades (cuidados e doses) nao concluidas na
-  janela do plantao e ausencias ativas — recortada pelos residentes da area;
+  janela do plantao, doses recusadas ou omitidas no plantao (pos-QA E5.6) e
+  ausencias ativas — recortada pelos residentes da area. Alerta com detalhe
+  (sinal vital na faixa de alerta, E1.6) leva o valor no titulo;
 - a parte manual sao observacoes curtas (ate 280 caracteres) com categoria e
   residente opcional — nao e prontuario paralelo;
 - quem recebe ve cada item com a situacao ATUAL da fonte (ainda aberto /
@@ -48,6 +50,10 @@ TITULO_MAX = 255  # passagem_itens.titulo
 LIMITE_ATIVIDADES = 5000
 # Regras que sao a mesma situacao em outro estagio: o documento que vencia e agora venceu continua aberto.
 FAMILIA_DA_REGRA = {"documento_vencendo": "documento_validade", "documento_vencido": "documento_validade"}
+# E5.6 (D59): dose registrada como recusada ou omitida no plantao. E fato registrado,
+# nao pendencia: a situacao atual so muda se o registro for estornado.
+DOSE_NAO_ADMINISTRADA = "dose_nao_administrada"
+REGRAS_DE_MEDICACAO = {"medicacao", DOSE_NAO_ADMINISTRADA}
 
 
 # Alertas cuja fonte e um registro com situacao propria: a situacao atual vem da FONTE, nao do id do
@@ -157,7 +163,7 @@ def _pode_ver(item: dict, chaves: set[str]) -> bool:
         return "intercorrencias:ler" in chaves
     if origem == "atividade":
         # Dose so com permissao de medicacao (#131), como no Meu Plantao e na central.
-        return "plantao:ler" in chaves and (item.get("regra") != "medicacao" or "administracoes:ler" in chaves)
+        return "plantao:ler" in chaves and (item.get("regra") not in REGRAS_DE_MEDICACAO or "administracoes:ler" in chaves)
     if origem == "ausencia":
         return "ausencias:ler" in chaves
     return True  # observacao: quem le a passagem le o que foi dito
@@ -219,9 +225,11 @@ async def montar_previa(db: AsyncSession, context: SecurityContext, areas: list[
         if (a["regra"] in REGRAS_COBERTAS_POR_ATIVIDADE or a["regra"] in REGRAS_FORA_DA_PASSAGEM
                 or not no_escopo(a["residente_id"])):
             continue
+        # E5.6: o detalhe (ex.: "PA 184x88 acima de 160") vai junto, sem precisar escrever à mão.
+        titulo = f"{a['titulo']}: {a['detalhe']}" if a.get("detalhe") else a["titulo"]
         itens.append({"origem": "alerta", "alerta_id": a["id"], "regra": a["regra"], "referencia_id": a["referencia_id"],
                       "residente_id": a["residente_id"], "gravidade": a["gravidade"], "natureza": a["natureza"],
-                      "titulo": a["titulo"], "previsto_em": a["prazo"]})
+                      "titulo": titulo, "previsto_em": a["prazo"]})
         if a["regra"].startswith("intercorrencia_"):
             com_alerta.add(a["referencia_id"])
         if a["regra"] == "ausencia_prolongada":
@@ -249,6 +257,23 @@ async def montar_previa(db: AsyncSession, context: SecurityContext, areas: list[
             itens.append({"origem": "atividade", "regra": p["origem"], "referencia_id": p["registro_id"],
                           "residente_id": p["residente_id"], "previsto_em": p["previsto_em"],
                           "titulo": f"{rotulo}: {p['descricao']}" if p["origem"] == "cuidado" else rotulo})
+
+    if "plantao:ler" in chaves and "administracoes:ler" in chaves:
+        # E5.6: dose recusada ou omitida neste plantão (registro vigente), com o medicamento e o motivo.
+        for adm, nome, dose in (await db.execute(
+                select(m.Administracao, m.Medicamento.nome, m.Prescricao.dose)
+                .join(m.Prescricao, (m.Prescricao.id == m.Administracao.prescricao_id) & (m.Prescricao.ilpi_id == m.Administracao.ilpi_id))
+                .join(m.Medicamento, (m.Medicamento.id == m.Prescricao.medicamento_id) & (m.Medicamento.ilpi_id == m.Prescricao.ilpi_id))
+                .where(m.Administracao.ilpi_id == context.ilpi_id, m.Administracao.resultado.in_(("recusada", "omitida")),
+                       m.Administracao.estornado_em.is_(None),
+                       m.Administracao.ocorrido_em >= janela_inicio, m.Administracao.ocorrido_em <= agora)
+                .order_by(m.Administracao.ocorrido_em, m.Administracao.id))).all():
+            if not no_escopo(adm.residente_id):
+                continue
+            como = "recusada" if adm.resultado == "recusada" else "não administrada"
+            itens.append({"origem": "atividade", "regra": DOSE_NAO_ADMINISTRADA, "referencia_id": adm.id,
+                          "residente_id": adm.residente_id, "previsto_em": _utc(adm.ocorrido_em),
+                          "titulo": f"Dose {como}: {nome} {dose}" + (f" ({adm.justificativa})" if adm.justificativa else "")})
 
     if "ausencias:ler" in chaves:
         for a in (await db.scalars(select(m.Ausencia).where(
@@ -307,6 +332,9 @@ async def _situacao_atual(db, context, itens: list[dict]) -> None:
     doses_pendentes = await _em_lotes(db, select(m.DosePrevista.id).where(
         m.DosePrevista.ilpi_id == ilpi, m.DosePrevista.situacao == "prevista", ~_has_admin_vigente()),
         m.DosePrevista.id, por_origem.get("atividade:medicacao", set()))
+    doses_estornadas = await _em_lotes(db, select(m.Administracao.id).where(
+        m.Administracao.ilpi_id == ilpi, m.Administracao.estornado_em.is_not(None)),
+        m.Administracao.id, por_origem.get(f"atividade:{DOSE_NAO_ADMINISTRADA}", set()))
     ausencias_abertas = await _em_lotes(db, select(m.Ausencia.id).where(
         m.Ausencia.instituicao_id == ilpi, m.Ausencia.data_fim.is_(None)),
         m.Ausencia.id, por_origem.get("ausencia:", set()))
@@ -335,6 +363,10 @@ async def _situacao_atual(db, context, itens: list[dict]) -> None:
             continue
         if origem == "intercorrencia" and ref in estornadas_inter:
             i["situacao_atual"] = "estornado"
+            continue
+        if origem == "atividade" and i.get("regra") == DOSE_NAO_ADMINISTRADA:
+            # Fato registrado: não está "aberto" nem "resolvido"; só o estorno muda.
+            i["situacao_atual"] = "estornado" if ref in doses_estornadas else None
             continue
         aberto = {
             "intercorrencia": ref in abertas_inter,
