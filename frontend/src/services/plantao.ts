@@ -256,6 +256,15 @@ export async function listarDosesRecentes(aPartirDe: string): Promise<Administra
   return data
 }
 
+/** Pós-QA E5.8: registros de dose do residente desde o começo do dia (local). */
+export async function listarDosesDoResidente(residenteId: string, dia = new Date()): Promise<AdministracaoRegistrada[]> {
+  const desde = new Date(dia.getFullYear(), dia.getMonth(), dia.getDate())
+  const { data } = await api.get<AdministracaoRegistrada[]>('/administracoes/', {
+    params: { residente_id: residenteId, a_partir_de: desde.toISOString(), limit: 500 },
+  })
+  return data
+}
+
 export interface CorrecaoDose {
   motivo: string
   // null = anular: a dose volta a ficar pendente.

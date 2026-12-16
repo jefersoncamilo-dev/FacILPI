@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
-import { CircleCheck, Clock, HeartPulse, ListTodo, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { Check, CircleCheck, Clock, HeartPulse, ListTodo, TriangleAlert, type LucideIcon } from 'lucide-react'
+import { RegistrarCuidado } from '../plantao/RegistrarCuidado'
 import { getPlantao, type PlantaoItem } from '../../services/plantao'
 import { getSinaisVitais, resumoForaDaFaixa, sinaisMedidos, type SinalVital } from '../../services/sinaisVitais'
 import { formatDateTime } from '../../services/api'
@@ -13,7 +14,8 @@ import { formatarHoraDoItem } from '../../lib/tempo'
  * UX-NAV-3: painel do dia do residente (aba Hoje). Só fontes que já existem:
  * GET /plantao/?residente_id= (cuidados, doses e intercorrências abertas) e
  * GET /sinais-vitais/?residente_id= (última aferição). Dose só aparece com
- * administracoes:ler. Registrar é no Meu Plantão, a fonte oficial da execução.
+ * administracoes:ler. Pós-QA E5.7: o cuidado também se registra aqui, com o
+ * mesmo diálogo do Meu Plantão (mesma API e mesma regra de janela do E1.4).
  */
 type Carga<T> = { status: 'carregando' } | { status: 'ok'; dados: T } | { status: 'erro' } | { status: 'sem_acesso' }
 
@@ -42,6 +44,9 @@ export function PainelHoje({ residenteId, pode, versao = 0 }: { residenteId: str
   const podeSinais = pode('sinais_vitais:ler')
   const [itens, setItens] = useState<Carga<PlantaoItem[]>>({ status: podePlantao ? 'carregando' : 'sem_acesso' })
   const [ultimo, setUltimo] = useState<Carga<SinalVital | null>>({ status: podeSinais ? 'carregando' : 'sem_acesso' })
+  const podeRegistrarCuidado = pode('execucoes:criar')
+  const [cuidadoAberto, setCuidadoAberto] = useState<PlantaoItem | null>(null)
+  const [sucesso, setSucesso] = useState('')
 
   const carregar = useCallback(() => {
     if (podePlantao) {
@@ -115,8 +120,9 @@ export function PainelHoje({ residenteId, pode, versao = 0 }: { residenteId: str
         <section aria-labelledby="hoje-lista" className="card space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 id="hoje-lista" className="text-base font-semibold text-foreground">O que está previsto</h2>
-            <Link to="/plantao" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline">Registrar no Meu Plantão</Link>
+            <Link to="/plantao" className="inline-flex min-h-[44px] items-center text-sm font-semibold text-primary hover:underline">Abrir o Meu Plantão</Link>
           </div>
+          {sucesso && <p role="status" className="text-sm font-medium text-brand">{sucesso}</p>}
           {itens.status === 'carregando' ? (
             <LoadingState label="Carregando o dia do residente…" />
           ) : itens.status === 'erro' ? (
@@ -139,6 +145,13 @@ export function PainelHoje({ residenteId, pode, versao = 0 }: { residenteId: str
                     <span className={cn('ml-auto inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold', s.classe)}>
                       <s.icone className="size-3.5" aria-hidden="true" />{s.texto}
                     </span>
+                    {item.origem === 'cuidado' && podeRegistrarCuidado && (
+                      <button type="button" onClick={() => { setSucesso(''); setCuidadoAberto(item) }}
+                        aria-label={`Registrar ${item.descricao}`}
+                        className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg border border-border bg-card px-3 text-sm font-medium hover:bg-accent">
+                        <Check className="size-4" aria-hidden="true" /> Registrar
+                      </button>
+                    )}
                   </li>
                 )
               })}
@@ -146,6 +159,12 @@ export function PainelHoje({ residenteId, pode, versao = 0 }: { residenteId: str
           )}
         </section>
       )}
+      <RegistrarCuidado
+        item={cuidadoAberto}
+        onFechar={() => setCuidadoAberto(null)}
+        onSalvo={() => { setCuidadoAberto(null); setSucesso('Cuidado registrado.'); carregar() }}
+        onFalha={carregar}
+      />
     </div>
   )
 }

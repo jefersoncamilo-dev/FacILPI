@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { CheckCircle2, Inbox, Plus, Send, Trash2 } from 'lucide-react'
+import { CheckCircle2, History, Inbox, Plus, Send, Trash2 } from 'lucide-react'
 import { formatDateTime, mensagemDeErro } from '../../services/api'
 import { quandoPorExtenso } from '../../lib/tempo'
 import {
-  LIMITE_OBSERVACAO, passagemApi, ROTULO_CATEGORIA, ROTULO_ORIGEM,
+  DOSE_NAO_ADMINISTRADA, LIMITE_OBSERVACAO, passagemApi, ROTULO_CATEGORIA, ROTULO_ORIGEM,
   type CategoriaObservacao, type ItemPassagem, type ObservacaoNova, type Passagem, type Previa,
 } from '../../services/passagem'
 import { plantoesApi } from '../../services/escala'
@@ -23,6 +23,8 @@ const SITUACAO_ATUAL: Record<NonNullable<ItemPassagem['situacao_atual']>, { rotu
 
 function Item({ item }: { item: ItemPassagem }) {
   const observacao = item.origem === 'observacao'
+  // E5.6: dose recusada ou não administrada é fato registrado, não atividade pendente.
+  const doseNaoFeita = item.regra === DOSE_NAO_ADMINISTRADA
   return (
     <li className="flex flex-col gap-1 border-b border-border py-2 last:border-b-0 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0 space-y-0.5">
@@ -32,9 +34,11 @@ function Item({ item }: { item: ItemPassagem }) {
         <p className="text-xs text-muted-foreground">
           {[observacao && item.categoria ? ROTULO_CATEGORIA[item.categoria]
             // Item vindo da central: o rótulo segue a natureza (pendência não é "alerta").
-            : item.origem === 'alerta' && item.natureza === 'pendencia' ? 'Pendência' : ROTULO_ORIGEM[item.origem],
+            : item.origem === 'alerta' && item.natureza === 'pendencia' ? 'Pendência'
+            : doseNaoFeita ? 'Medicação' : ROTULO_ORIGEM[item.origem],
             item.residente_nome,
-            item.previsto_em && item.origem === 'atividade' ? `previsto ${formatDateTime(item.previsto_em)}` : null]
+            item.previsto_em && item.origem === 'atividade'
+              ? `${doseNaoFeita ? 'registrada' : 'previsto'} ${formatDateTime(item.previsto_em)}` : null]
             .filter(Boolean).join(' · ')}
         </p>
       </div>
@@ -127,6 +131,60 @@ export function PassagensAReceber({ podeReceber, versao = 0 }: { podeReceber: bo
               )}
               {p.entregue_por_mim && <p className="text-xs text-muted-foreground">Você entregou esta passagem; quem assume o próximo turno confirma.</p>}
             </article>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/**
+ * Pós-QA E5.6 (D59): histórico das passagens já confirmadas, só leitura. Cada
+ * item mostra a situação ATUAL da fonte, como na passagem a receber.
+ */
+export function HistoricoPassagens() {
+  const [passagens, setPassagens] = useState<Passagem[] | null>(null)
+  const [erro, setErro] = useState('')
+
+  useEffect(() => {
+    let vivo = true
+    passagemApi.listar('recebida', 50)
+      .then(lista => { if (vivo) setPassagens(lista) })
+      .catch(e => { if (vivo) setErro(mensagemDeErro(e, 'Não foi possível carregar o histórico.')) })
+    return () => { vivo = false }
+  }, [])
+
+  return (
+    <section aria-label="Histórico de passagens" className="space-y-3">
+      <h2 className="font-display text-titulo-secao text-brand-ink">Histórico de passagens</h2>
+      {erro && <Alert variant="error">{erro}</Alert>}
+      {passagens === null && !erro && <Skeleton className="h-20 w-full" />}
+      {passagens?.length === 0 && (
+        <p className="flex items-center gap-2 text-sm text-muted-foreground"><History className="size-4" aria-hidden="true" /> Nenhuma passagem confirmada ainda.</p>
+      )}
+      <ul className="space-y-2">
+        {passagens?.map(p => (
+          <li key={p.id} className="glass rounded-card border-border p-0">
+            <details>
+              <summary className="flex min-h-[44px] cursor-pointer flex-wrap items-center justify-between gap-2 px-4 py-2">
+                <span className="font-medium text-foreground">{p.area_nome ?? 'Toda a ILPI'} · {formatDateTime(p.entregue_em)}</span>
+                <span className="text-xs text-muted-foreground">
+                  {p.entregue_por_nome} → {p.recebida_por_nome ?? '—'}{p.recebida_em ? ` (${formatDateTime(p.recebida_em)})` : ''}
+                </span>
+              </summary>
+              <div className="space-y-2 px-4 pb-3">
+                {p.itens.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Sem pendências registradas.</p>
+                ) : (
+                  <ul>{p.itens.map((i, n) => <Item key={i.id ?? n} item={i} />)}</ul>
+                )}
+                {p.itens_sem_acesso > 0 && (
+                  <p className="text-xs text-muted-foreground">
+                    Mais {p.itens_sem_acesso} {p.itens_sem_acesso === 1 ? 'item' : 'itens'} de módulos que seu perfil não consulta.
+                  </p>
+                )}
+              </div>
+            </details>
           </li>
         ))}
       </ul>

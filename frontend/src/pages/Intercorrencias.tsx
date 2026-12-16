@@ -5,7 +5,7 @@ import { usePermissoesOuPadrao } from '../context/PermissoesContext'
 import { formatDateTime, mensagemDeErro } from '../services/api'
 // `GET /residentes/` já tem um consumidor tipado; duplicar a função criaria uma
 // segunda declaração da mesma chamada.
-import { getResidentesResumo, type ResidenteResumo } from '../services/plantao'
+import { encerrarIntercorrencia, getResidentesResumo, type ResidenteResumo } from '../services/plantao'
 import {
   INTERCORRENCIAS_LIMIT_PADRAO,
   estornarIntercorrencia,
@@ -41,6 +41,15 @@ const ROTULO_GRAVIDADE: Record<Gravidade, string> = {
 const ehGravidade = (valor: string | null): valor is Gravidade =>
   valor !== null && Object.prototype.hasOwnProperty.call(ROTULO_GRAVIDADE, valor)
 
+/** E5.7: quanto tempo a intercorrência está aberta, em palavras curtas. */
+function tempoAberta(ocorridoEm: string, agora: number = Date.now()): string {
+  const min = Math.max(0, Math.floor((agora - new Date(ocorridoEm).getTime()) / 60000))
+  if (min < 60) return `${min} min`
+  const h = Math.floor(min / 60)
+  if (h < 48) return `${h} h`
+  return `${Math.floor(h / 24)} dias`
+}
+
 export function Intercorrencias() {
   const { pode } = usePermissoesOuPadrao()
   const [registros, setRegistros] = useState<Intercorrencia[]>([])
@@ -74,6 +83,31 @@ export function Intercorrencias() {
   const [sucesso, setSucesso] = useState('')
   // #339: id do card com o formulário de estorno aberto (um por vez).
   const [estornando, setEstornando] = useState<string | null>(null)
+  // Pós-QA E5.7: abrir, acompanhar e encerrar na mesma tela (antes só no Meu Plantão).
+  const [encerrando, setEncerrando] = useState<string | null>(null)
+  const [desfecho, setDesfecho] = useState('')
+  const [enviandoDesfecho, setEnviandoDesfecho] = useState(false)
+  const [erroDesfecho, setErroDesfecho] = useState('')
+
+  async function encerrar(registro: Intercorrencia) {
+    if (!desfecho.trim()) {
+      setErroDesfecho('Informe o desfecho da intercorrência.')
+      return
+    }
+    setEnviandoDesfecho(true)
+    setErroDesfecho('')
+    try {
+      await encerrarIntercorrencia(registro.id, desfecho.trim())
+      setEncerrando(null)
+      setDesfecho('')
+      setSucesso('Intercorrência encerrada.')
+      carregar(residenteId)
+    } catch (e) {
+      setErroDesfecho(mensagemDeErro(e, 'Não foi possível encerrar a intercorrência.'))
+    } finally {
+      setEnviandoDesfecho(false)
+    }
+  }
   // O token não carrega permissões e nenhum endpoint expõe as chaves efetivas,
   // então a tela só descobre a incapacidade pela resposta do backend. Depois do
   // primeiro 403 a ação deixa de ser oferecida.
@@ -186,7 +220,7 @@ export function Intercorrencias() {
       {abertas > 0 && !erro && !carregando && (
         <div className="card border-l-4 border-l-warning py-3">
           <span className="text-sm font-medium text-warning">
-            <TriangleAlert className="mr-1 inline size-4 align-text-bottom" aria-hidden="true" />{abertas} {abertas === 1 ? 'intercorrência aberta' : 'intercorrências abertas'} — o encerramento é feito no Meu Plantão
+            <TriangleAlert className="mr-1 inline size-4 align-text-bottom" aria-hidden="true" />{abertas} {abertas === 1 ? 'intercorrência aberta' : 'intercorrências abertas'}{pode('intercorrencias:atualizar') ? ' — encerre aqui mesmo, informando o desfecho' : ''}
           </span>
         </div>
       )}
@@ -276,6 +310,7 @@ export function Intercorrencias() {
                   </span>
                 )}
                 <span>Registrado por {registro.responsavel || '—'}</span>
+                {registro.situacao === 'aberta' && !estornada && registro.ocorrido_em && <span>· aberta há {tempoAberta(registro.ocorrido_em)}</span>}
               </div>
               {foraDoContrato && (
                 <p className="mt-2 text-xs text-textMuted">
@@ -304,12 +339,40 @@ export function Intercorrencias() {
                     aoCancelar={() => setEstornando(null)}
                   />
                 </div>
-              ) : pode('intercorrencias:corrigir') && (
-                // O backend continua a autoridade (403 sem a chave).
-                <button type="button" className="btn-secondary mt-3 text-sm"
-                  onClick={() => { setSucesso(''); setEstornando(registro.id) }}>
-                  Estornar
-                </button>
+              ) : encerrando === registro.id ? (
+                <div className="mt-3 space-y-2">
+                  <label htmlFor={`desfecho-${registro.id}`} className="block text-sm font-medium">Desfecho</label>
+                  <textarea id={`desfecho-${registro.id}`} rows={3} value={desfecho} maxLength={2000}
+                    onChange={e => setDesfecho(e.target.value)}
+                    className="block w-full rounded-md border border-border bg-card px-3 py-2 text-sm" />
+                  {erroDesfecho && <p role="alert" className="text-sm text-danger">{erroDesfecho}</p>}
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className="btn-primary min-h-[44px] text-sm" disabled={enviandoDesfecho}
+                      onClick={() => encerrar(registro)}>
+                      {enviandoDesfecho ? 'Encerrando…' : 'Confirmar encerramento'}
+                    </button>
+                    <button type="button" className="btn-secondary min-h-[44px] text-sm" disabled={enviandoDesfecho}
+                      onClick={() => { setEncerrando(null); setErroDesfecho('') }}>
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {registro.situacao === 'aberta' && pode('intercorrencias:atualizar') && (
+                    // O backend continua a autoridade (403 sem a chave).
+                    <button type="button" className="btn-primary min-h-[44px] text-sm"
+                      onClick={() => { setSucesso(''); setDesfecho(''); setErroDesfecho(''); setEstornando(null); setEncerrando(registro.id) }}>
+                      Encerrar
+                    </button>
+                  )}
+                  {pode('intercorrencias:corrigir') && (
+                    <button type="button" className="btn-secondary min-h-[44px] text-sm"
+                      onClick={() => { setSucesso(''); setEncerrando(null); setEstornando(registro.id) }}>
+                      Estornar
+                    </button>
+                  )}
+                </div>
               )}
             </article>
             )
