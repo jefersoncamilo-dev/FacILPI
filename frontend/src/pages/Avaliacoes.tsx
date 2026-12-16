@@ -184,6 +184,20 @@ export function Avaliacoes() {
 }
 
 const LIVRE = 'livre'
+// E5.4 (P27, padrão "não implementar classificação"): instrumentos das
+// especialidades ainda sem itens, versões e pontos de corte aprovados. Entram
+// pelo nome, com pontuação e classificação registradas como aplicadas; o
+// sistema não calcula nem classifica.
+export const INSTRUMENTOS_SEM_CALCULO = [
+  { modo: 'sem-calculo:tug', nome: 'TUG (Timed Up and Go)' },
+  { modo: 'sem-calculo:berg', nome: 'Escala de Equilíbrio de Berg' },
+  { modo: 'sem-calculo:man', nome: 'MAN (Miniavaliação Nutricional)' },
+  { modo: 'sem-calculo:gds15', nome: 'GDS-15 (Escala de Depressão Geriátrica)' },
+] as const
+// E5.4: observação cognitiva curta, em texto, sem escore.
+export const OBSERVACAO_COGNITIVA = 'Observação cognitiva'
+const COGNITIVA = 'observacao-cognitiva'
+const ASPECTOS_COGNITIVOS = ['Atenção', 'Memória', 'Orientação', 'Fala'] as const
 
 function NovaAvaliacaoDialogo({ inicial, escalas, residentes, usados, aoFechar, aoCriar }: {
   inicial: Partial<NovaAvaliacao>; escalas: Escala[]; residentes: ResidenteRef[]; usados: { tipos: string[]; instrumentos: string[] }
@@ -195,7 +209,11 @@ function NovaAvaliacaoDialogo({ inicial, escalas, residentes, usados, aoFechar, 
   const pediuAlgo = Boolean(inicial.tipo?.trim() || inicial.instrumento?.trim())
   const [modo, setModo] = useState(pedida ? pedida.codigo : pediuAlgo || escalas.length === 0 ? LIVRE : '')
   const escala = escalas.find(e => e.codigo === modo) ?? null
+  const semCalculo = INSTRUMENTOS_SEM_CALCULO.find(i => i.modo === modo) ?? null
+  const informado = modo === LIVRE || semCalculo !== null
   const [respostas, setRespostas] = useState<RespostasEscala>({})
+  const [cognitiva, setCognitiva] = useState<Record<string, string>>({})
+  const aspectosPreenchidos = ASPECTOS_COGNITIVOS.filter(a => cognitiva[a]?.trim())
   const [f, setF] = useState({
     residente_id: inicial.residente_id || '', tipo: inicial.tipo || '', instrumento: inicial.instrumento || '',
     pontuacao: '', classificacao: '', data: '', validade: '', observacoes: '',
@@ -214,9 +232,14 @@ function NovaAvaliacaoDialogo({ inicial, escalas, residentes, usados, aoFechar, 
       if (!completa) { setErro(`Responda os ${escala.itens.length} itens da escala.`); return }
       dados.instrumento_codigo = escala.codigo
       dados.respostas = respostas
+    } else if (modo === COGNITIVA) {
+      if (!aspectosPreenchidos.length) { setErro('Descreva ao menos um aspecto.'); return }
+      dados.tipo = OBSERVACAO_COGNITIVA
+      dados.respostas = Object.fromEntries(aspectosPreenchidos.map(a => [a, cognitiva[a].trim()]))
     } else {
-      dados.tipo = f.tipo.trim()
-      for (const k of ['instrumento', 'classificacao'] as const) {
+      dados.tipo = semCalculo ? semCalculo.nome : f.tipo.trim()
+      if (semCalculo) dados.instrumento = semCalculo.nome
+      for (const k of (semCalculo ? ['classificacao'] : ['instrumento', 'classificacao']) as ('instrumento' | 'classificacao')[]) {
         if (f[k].trim()) dados[k] = f[k].trim()
       }
       if (f.pontuacao.trim()) {
@@ -243,7 +266,8 @@ function NovaAvaliacaoDialogo({ inicial, escalas, residentes, usados, aoFechar, 
   return (
     <Dialog open onOpenChange={a => { if (!a) aoFechar() }}>
       <DialogContent title="Nova avaliação"
-        description={escala ? 'Marque uma opção em cada item. O sistema calcula a pontuação e a classificação ao registrar.' : 'Registre o instrumento como foi aplicado.'}>
+        description={escala ? 'Marque uma opção em cada item. O sistema calcula a pontuação e a classificação ao registrar.'
+          : modo === COGNITIVA ? 'Descreva o que observou. Não há pontuação nem classificação.' : 'Registre o instrumento como foi aplicado.'}>
         <form onSubmit={salvar} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="na-residente">Residente</Label>
@@ -259,14 +283,33 @@ function NovaAvaliacaoDialogo({ inicial, escalas, residentes, usados, aoFechar, 
                 onChange={e => { setModo(e.target.value); setRespostas({}); setErro('') }}>
                 <option value="">Selecione…</option>
                 {escalas.map(es => <option key={es.codigo} value={es.codigo}>{es.nome}</option>)}
+                <optgroup label="Registrar como aplicado (sem cálculo)">
+                  {INSTRUMENTOS_SEM_CALCULO.map(i => <option key={i.modo} value={i.modo}>{i.nome}</option>)}
+                  <option value={COGNITIVA}>{OBSERVACAO_COGNITIVA} (atenção, memória, orientação, fala)</option>
+                </optgroup>
                 <option value={LIVRE}>Outra avaliação (registro livre)</option>
               </select>
             </div>
           )}
           {escala && <FormularioEscala key={escala.codigo} id="na-escala-itens" escala={escala} respostas={respostas} aoMudar={setRespostas} />}
-          {modo === LIVRE && (
+          {semCalculo && (
+            <Alert variant="info">O sistema ainda não calcula este instrumento: itens e pontos de corte aguardam aprovação. Registre a pontuação e a classificação como foram aplicadas.</Alert>
+          )}
+          {modo === COGNITIVA && (
+            <fieldset className="space-y-3">
+              <legend className="text-sm font-medium text-foreground">O que foi observado</legend>
+              {ASPECTOS_COGNITIVOS.map(a => (
+                <div key={a} className="space-y-2">
+                  <Label htmlFor={`na-cog-${a}`}>{a} (opcional)</Label>
+                  <textarea id={`na-cog-${a}`} rows={2} className={AREA} value={cognitiva[a] ?? ''}
+                    onChange={e => setCognitiva({ ...cognitiva, [a]: e.target.value })} />
+                </div>
+              ))}
+            </fieldset>
+          )}
+          {informado && (
             <>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {modo === LIVRE && <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="na-tipo">Tipo</Label>
                   <Input id="na-tipo" required list="na-tipos" {...campo('tipo')} />
@@ -277,7 +320,7 @@ function NovaAvaliacaoDialogo({ inicial, escalas, residentes, usados, aoFechar, 
                   <Input id="na-instrumento" list="na-instrumentos" {...campo('instrumento')} />
                   <datalist id="na-instrumentos">{usados.instrumentos.map(t => <option key={t} value={t} />)}</datalist>
                 </div>
-              </div>
+              </div>}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="na-pontuacao">Pontuação informada (opcional)</Label>
@@ -310,7 +353,8 @@ function NovaAvaliacaoDialogo({ inicial, escalas, residentes, usados, aoFechar, 
           )}
           {erro && <Alert variant="error">{erro}</Alert>}
           <Button type="submit" className="w-full"
-            disabled={!f.residente_id || !modo || (modo === LIVRE ? !f.tipo.trim() : !completa) || salvando}>
+            disabled={!f.residente_id || !modo || salvando || (modo === LIVRE ? !f.tipo.trim()
+              : modo === COGNITIVA ? !aspectosPreenchidos.length : semCalculo ? false : !completa)}>
             {salvando ? <><Loader2 className="animate-spin" aria-hidden="true" /> Registrando…</> : 'Registrar avaliação'}
           </Button>
         </form>

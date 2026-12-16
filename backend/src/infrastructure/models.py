@@ -1821,6 +1821,10 @@ class AgendaEvento(Base):
     situacao: Mapped[str] = mapped_column(String(20), nullable=False, default="agendado", server_default="agendado")
     resultado: Mapped[str] = mapped_column(Text, nullable=True)
     motivo_cancelamento: Mapped[str] = mapped_column(Text, nullable=True)
+    # 061 (pós-QA E5.3): tipo da lista da aplicação, quem participa e observação.
+    tipo: Mapped[str] = mapped_column(String(30), nullable=True)
+    participantes: Mapped[str] = mapped_column(String(500), nullable=True)
+    observacao: Mapped[str] = mapped_column(Text, nullable=True)
     autor_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), nullable=False)
 

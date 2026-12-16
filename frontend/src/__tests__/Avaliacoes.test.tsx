@@ -490,3 +490,51 @@ describe('Avaliações — escalas do catálogo (#355)', () => {
     expect(escalaCorrespondente(ESCALAS, { instrumento_codigo: 'morse', instrumento: 'Katz' })).toBeNull()
   })
 })
+
+describe('E5.4 (P27) — instrumentos das especialidades sem cálculo e observação cognitiva', () => {
+  async function abrir(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('button', { name: /Nova avaliação/ }))
+    const dialog = within(await screen.findByRole('dialog'))
+    await dialog.findByRole('option', { name: 'Antônia Ribeiro' })
+    await user.selectOptions(dialog.getByLabelText('Residente'), 'r1')
+    return dialog
+  }
+
+  it('TUG entra pelo nome, com pontuação e classificação como aplicadas; o sistema não calcula', async () => {
+    const user = userEvent.setup()
+    mockPost.mockResolvedValueOnce({ data: avaliacao({ id: 'a9', residente_id: 'r1' }) } as any)
+    renderEm()
+    const dialog = await abrir(user)
+    for (const nome of ['TUG (Timed Up and Go)', 'Escala de Equilíbrio de Berg', 'MAN (Miniavaliação Nutricional)', 'GDS-15 (Escala de Depressão Geriátrica)']) {
+      expect(dialog.getByRole('option', { name: nome })).toBeTruthy()
+    }
+    await user.selectOptions(dialog.getByLabelText('Escala'), 'sem-calculo:tug')
+    expect(dialog.getByText(/não calcula este instrumento/)).toBeTruthy()
+    expect(dialog.queryByLabelText('Tipo')).toBeNull()
+    await user.type(dialog.getByLabelText('Pontuação informada (opcional)'), '24')
+    await user.click(dialog.getByRole('button', { name: 'Registrar avaliação' }))
+    expect(mockPost).toHaveBeenCalledWith('/avaliacoes/', {
+      residente_id: 'r1', tipo: 'TUG (Timed Up and Go)', instrumento: 'TUG (Timed Up and Go)', pontuacao: 24,
+    })
+    // Nada de código de catálogo: o valor fica marcado como informado pelo backend.
+    expect(mockPost.mock.calls[0][1]).not.toHaveProperty('instrumento_codigo')
+  })
+
+  it('observação cognitiva: atenção, memória, orientação e fala em texto, sem escore', async () => {
+    const user = userEvent.setup()
+    mockPost.mockResolvedValueOnce({ data: avaliacao({ id: 'a10', residente_id: 'r1' }) } as any)
+    renderEm()
+    const dialog = await abrir(user)
+    await user.selectOptions(dialog.getByLabelText('Escala'), 'observacao-cognitiva')
+    expect(dialog.queryByLabelText('Pontuação informada (opcional)')).toBeNull()
+    expect((dialog.getByRole('button', { name: 'Registrar avaliação' }) as HTMLButtonElement).disabled).toBe(true)
+    await user.type(dialog.getByLabelText('Memória (opcional)'), 'Esquece recados do dia')
+    await user.type(dialog.getByLabelText('Orientação (opcional)'), ' Orientada no tempo ')
+    await user.click(dialog.getByRole('button', { name: 'Registrar avaliação' }))
+    expect(mockPost).toHaveBeenCalledWith('/avaliacoes/', {
+      residente_id: 'r1', tipo: 'Observação cognitiva',
+      respostas: { 'Memória': 'Esquece recados do dia', 'Orientação': 'Orientada no tempo' },
+    })
+  })
+})
+
