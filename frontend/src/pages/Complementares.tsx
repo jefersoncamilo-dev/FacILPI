@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
-import { useParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 import { Lock } from 'lucide-react'
 import { api, formatDate, formatDateTime, mensagemDeErro } from '../services/api'
 import { usePermissoesOuPadrao } from '../context/PermissoesContext'
@@ -14,6 +14,12 @@ import { AnamneseSocial } from '../components/prontuario/AnamneseSocial'
 const SELECT = 'flex h-12 w-full rounded-lg border border-input bg-card px-3 text-[16px] text-foreground'
 const AREA_TEXTO = 'min-h-24 w-full rounded-lg border border-input bg-card p-3 text-[16px] text-foreground'
 type Ref = { id: string; nome: string }
+
+/** E5.1: vindo da ficha (`?residente=`), a tela já abre com o residente escolhido. */
+function useResidenteDaUrl(): string {
+  const [params] = useSearchParams()
+  return params.get('residente') ?? ''
+}
 
 function useResidentes() {
   const [lista, setLista] = useState<Ref[]>([])
@@ -115,8 +121,9 @@ export function Agenda() {
   const { pode } = usePermissoesOuPadrao()
   const residentes = useResidentes()
   const nomes = new Map(residentes.map(r => [r.id, r.nome]))
-  const { itens, erro, proibido, agir } = useLista<Evento>('/agenda/')
-  const [f, setF] = useState({ residente_id: '', motivo: '', especialidade: '', profissional: '', local: '', inicio_em: '' })
+  const daFicha = useResidenteDaUrl()
+  const { itens, erro, proibido, agir } = useLista<Evento>(daFicha ? `/agenda/?residente_id=${encodeURIComponent(daFicha)}` : '/agenda/')
+  const [f, setF] = useState({ residente_id: daFicha, motivo: '', especialidade: '', profissional: '', local: '', inicio_em: '' })
   const gerencia = pode('agenda:gerenciar')
 
   const [pedido, setPedido] = useState<Pedido | null>(null)
@@ -128,7 +135,7 @@ export function Agenda() {
   async function criar(e: FormEvent) {
     e.preventDefault()
     const ok = await agir(() => api.post('/agenda/', { ...f, inicio_em: (deCampoDataHora(f.inicio_em) ?? new Date(f.inicio_em)).toISOString() }))
-    if (ok) setF({ residente_id: '', motivo: '', especialidade: '', profissional: '', local: '', inicio_em: '' })
+    if (ok) setF({ residente_id: daFicha, motivo: '', especialidade: '', profissional: '', local: '', inicio_em: '' })
   }
 
   return (
@@ -177,9 +184,11 @@ export function Multidisciplinar() {
   const { pode } = usePermissoesOuPadrao()
   const residentes = useResidentes()
   const nomes = new Map(residentes.map(r => [r.id, r.nome]))
-  const { itens, erro, proibido, agir } = useLista<Atendimento>(AREAS[area] ? `/multidisciplinar/${area}` : null)
+  const daFicha = useResidenteDaUrl()
+  const filtro = daFicha ? `?residente_id=${encodeURIComponent(daFicha)}` : ''
+  const { itens, erro, proibido, agir } = useLista<Atendimento>(AREAS[area] ? `/multidisciplinar/${area}${filtro}` : null)
   // E1.1/E3.5: data e hora já vêm com o agora local da ILPI (editável).
-  const [f, setF] = useState({ residente_id: '', ocorrido_em: paraCampoDataHora(), evolucao: '' })
+  const [f, setF] = useState({ residente_id: daFicha, ocorrido_em: paraCampoDataHora(), evolucao: '' })
   const registra = pode(`multidisciplinar.${area}:registrar`)
   const [pedido, setPedido] = useState<Pedido | null>(null)
   if (!AREAS[area]) return <EmptyState icon={Lock} title="Área não encontrada" description="Volte ao módulo Multidisciplinar." />
@@ -187,7 +196,7 @@ export function Multidisciplinar() {
   async function criar(e: FormEvent) {
     e.preventDefault()
     const ok = await agir(() => api.post(`/multidisciplinar/${area}`, { ...f, ocorrido_em: (deCampoDataHora(f.ocorrido_em) ?? new Date(f.ocorrido_em)).toISOString() }))
-    if (ok) setF({ residente_id: '', ocorrido_em: paraCampoDataHora(), evolucao: '' })
+    if (ok) setF({ residente_id: daFicha, ocorrido_em: paraCampoDataHora(), evolucao: '' })
   }
   function estornar(a: Atendimento) {
     setPedido({ titulo: 'Estornar atendimento', rotulo: 'Motivo do estorno',
@@ -232,7 +241,8 @@ type VersaoPia = Record<(typeof SECOES_PIA)[number][0], string | null> & { id: s
 export function Pia() {
   const { pode } = usePermissoesOuPadrao()
   const residentes = useResidentes()
-  const [residente, setResidente] = useState('')
+  const daFicha = useResidenteDaUrl()
+  const [residente, setResidente] = useState(daFicha)
   const { itens, erro, proibido, agir } = useLista<VersaoPia>(residente ? `/pia/${residente}` : null)
   const [form, setForm] = useState<Record<string, string>>({})
   const [aviso, setAviso] = useState(false)

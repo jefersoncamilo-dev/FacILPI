@@ -71,11 +71,36 @@ beforeEach(() => {
 
 describe('UX-NAV-3 — abas da ficha', () => {
   // UX-NAV-4 (#298) acrescenta Monitoramento depois de Saúde.
-  it('9 abas na ordem da rotina quando tudo é permitido', () => {
-    // Pós-QA E4.4: "Social e família" depois de Cuidados e PAIS.
+  it('abas na ordem do prontuário quando tudo é permitido', () => {
+    // Pós-QA E5.1: "Cuidados e PAIS" vira Avaliações e Planos (PAIS e PIA juntos);
+    // entram Atendimentos da equipe e Agenda.
     expect(abasPermitidas(() => true).map(a => a.rotulo)).toEqual([
-      'Hoje', 'Resumo', 'Medicação', 'Saúde', 'Monitoramento', 'Cuidados e PAIS', 'Social e família', 'Linha do tempo', 'Documentos',
+      'Hoje', 'Resumo', 'Saúde', 'Monitoramento', 'Medicação', 'Avaliações', 'Planos', 'Atendimentos da equipe',
+      'Social e família', 'Documentos', 'Linha do tempo', 'Agenda',
     ])
+  })
+
+  it('E5.1: a Cuidadora vê a ficha só com as abas de leitura que a matriz lhe dá', () => {
+    const cuidador = ['agenda:ler', 'plantao:ler', 'sinais_vitais:ler', 'intercorrencias:ler', 'planos_cuidados:ler', 'programacoes:ler', 'residentes:ler']
+    expect(abasPermitidas(k => !k || cuidador.includes(k)).map(a => a.id)).toEqual([
+      'hoje', 'resumo', 'saude', 'monitoramento', 'planos', 'linha-do-tempo', 'agenda',
+    ])
+  })
+
+  it('E5.1: a aba antiga "cuidados" (link salvo) abre Planos, sem aviso', async () => {
+    renderFicha(['residentes:ler', 'planos_cuidados:ler', 'pia:ler'], '/residentes/r1?aba=cuidados')
+    await waitFor(() => expect(url()).toBe('/residentes/r1?aba=planos'))
+    expect(screen.getByRole('tab', { name: 'Planos' }).getAttribute('aria-selected')).toBe('true')
+    expect((await screen.findByRole('link', { name: /Plano de cuidados \(PAIS\)/ })).getAttribute('href')).toBe('/plano?residente=r1')
+    expect(screen.getByRole('link', { name: /Plano Individual de Atendimento/ }).getAttribute('href')).toBe('/pia?residente=r1')
+    expect(screen.queryByText(/Não encontramos|não está liberada/)).toBeNull()
+  })
+
+  it('E5.1: Atendimentos da equipe mostra só as áreas permitidas, com o residente no link', async () => {
+    renderFicha(['residentes:ler', 'multidisciplinar.fisioterapia:ler'], '/residentes/r1?aba=atendimentos')
+    const links = await screen.findAllByRole('link', { name: /Fisioterapia/ })
+    expect(links.map(l => l.getAttribute('href'))).toEqual(['/multidisciplinar/fisioterapia?residente=r1'])
+    expect(screen.queryByRole('link', { name: /Nutrição/ })).toBeNull()
   })
 
   it('cada aba só aparece com uma das chaves que a alimentam', () => {
