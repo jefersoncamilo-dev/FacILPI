@@ -180,6 +180,12 @@ APLICAR_KATZ = "avaliacoes:aplicar_katz"
 # padrão "não vê") nem perfil criado pela ILPI, mesmo que o banco as conceda.
 MODULOS_DE_REGISTRO_RESTRITO = frozenset({"registro_violencia"})
 PERFIS_DO_REGISTRO_RESTRITO = frozenset({"assistente_social", "psicologo", "responsavel_tecnico"})
+# E5.3 (P26, padrão "criar só esses perfis e RT"): compromisso na Agenda é criado
+# por Serviço Social, Fisioterapia, Nutrição, Psicologia e RT. Os demais perfis
+# padrão não criam, mesmo que o banco conceda (o Gestor recebe pela guarda R2).
+# Perfil criado pela ILPI segue o que ela conceder.
+AGENDA_CRIAR = "agenda:criar"
+PERFIS_PADRAO_QUE_NAO_AGENDAM = frozenset({ILPI_ADMIN_KEY, "administrativo", "enfermagem", "medico", "cuidador"})
 VEDADAS_POR_PERFIL = {
     "enfermagem": PRESCRICAO_ESCRITA,
     "responsavel_tecnico": PRESCRICAO_ESCRITA,
@@ -208,6 +214,8 @@ def vedada_ao_perfil(perfil_chave: str | None, chave: str) -> bool:
     """E2.0: a matriz proíbe esta chave a este perfil padrão?"""
     if chave.partition(":")[0] in MODULOS_DE_REGISTRO_RESTRITO:
         return perfil_chave not in PERFIS_DO_REGISTRO_RESTRITO
+    if chave == AGENDA_CRIAR:
+        return perfil_chave in PERFIS_PADRAO_QUE_NAO_AGENDAM
     if perfil_chave in PERFIS_SEM_ATO_CLINICO:
         return ato_clinico(chave)
     return chave in VEDADAS_POR_PERFIL.get(perfil_chave or "", frozenset())
@@ -346,6 +354,8 @@ _ILPI_ONLY_PERMISSIONS = frozenset(
         "portal_familia:publicar",
         # 035: complementares D5.
         "agenda:ler",
+        # 061 (pós-QA E5.3, P26): criar compromisso; concluir e cancelar seguem em gerenciar.
+        "agenda:criar",
         "agenda:gerenciar",
         "pia:ler",
         "pia:registrar",

@@ -63,6 +63,10 @@ class _Saida(BaseModel):
 
 
 # ---------- Agenda ----------
+# E5.3: tipo do compromisso, de lista fixa (compromissos antigos ficam sem tipo).
+TipoCompromisso = Literal["consulta", "exame", "reuniao_familiar", "atendimento", "outro"]
+
+
 class EventoNovo(BaseModel):
     residente_id: str
     motivo: str = Field(min_length=1, max_length=255)
@@ -70,6 +74,9 @@ class EventoNovo(BaseModel):
     profissional: Optional[str] = Field(None, max_length=255)
     local: Optional[str] = Field(None, max_length=255)
     inicio_em: datetime
+    tipo: Optional[TipoCompromisso] = None
+    participantes: Optional[str] = Field(None, max_length=500)
+    observacao: Optional[str] = None
 
 
 class EventoSaida(_Saida):
@@ -83,6 +90,9 @@ class EventoSaida(_Saida):
     situacao: str
     resultado: Optional[str] = None
     motivo_cancelamento: Optional[str] = None
+    tipo: Optional[str] = None
+    participantes: Optional[str] = None
+    observacao: Optional[str] = None
 
 
 class TextoObrigatorio(BaseModel):
@@ -106,7 +116,8 @@ async def listar_agenda(
 
 @agenda_router.post("/", response_model=EventoSaida, status_code=201)
 async def criar_evento(payload: EventoNovo, request: Request, db: AsyncSession = Depends(get_db),
-                       context: SecurityContext = Depends(require_permission("agenda:gerenciar"))):
+                       context: SecurityContext = Depends(require_permission("agenda:criar"))):
+    # E5.3 (P26): criar é agenda:criar (Serviço Social, especialistas e RT); concluir e cancelar, agenda:gerenciar.
     await _residente(db, context, payload.residente_id)
     obj = m.AgendaEvento(**payload.model_dump(), ilpi_id=context.ilpi_id, autor_id=context.user.id)
     db.add(obj)

@@ -115,7 +115,15 @@ const Cartao = ({ children }: { children: ReactNode }) => <li className="rounded
 const Vazio = ({ itens }: { itens: unknown[] | null }) => (itens === null ? <Skeleton className="h-32 w-full rounded-card" /> : itens.length === 0 ? <p className="text-apoio text-muted-foreground">Nenhum registro ainda.</p> : null)
 
 /* ---------- Agenda ---------- */
-interface Evento { id: string; residente_id: string; motivo: string; especialidade: string | null; profissional: string | null; local: string | null; inicio_em: string; situacao: string; resultado: string | null; motivo_cancelamento: string | null }
+interface Evento { id: string; residente_id: string; motivo: string; especialidade: string | null; profissional: string | null; local: string | null; inicio_em: string; situacao: string; resultado: string | null; motivo_cancelamento: string | null; tipo?: string | null; participantes?: string | null; observacao?: string | null }
+
+// E5.3: tipo do compromisso (lista fixa do backend).
+export const TIPOS_COMPROMISSO: { valor: string; rotulo: string }[] = [
+  { valor: 'consulta', rotulo: 'Consulta' }, { valor: 'exame', rotulo: 'Exame' },
+  { valor: 'reuniao_familiar', rotulo: 'Reunião com a família' }, { valor: 'atendimento', rotulo: 'Atendimento da equipe' },
+  { valor: 'outro', rotulo: 'Outro' },
+]
+const rotuloTipoCompromisso = (v?: string | null) => TIPOS_COMPROMISSO.find(t => t.valor === v)?.rotulo ?? null
 
 export function Agenda() {
   const { pode } = usePermissoesOuPadrao()
@@ -123,8 +131,10 @@ export function Agenda() {
   const nomes = new Map(residentes.map(r => [r.id, r.nome]))
   const daFicha = useResidenteDaUrl()
   const { itens, erro, proibido, agir } = useLista<Evento>(daFicha ? `/agenda/?residente_id=${encodeURIComponent(daFicha)}` : '/agenda/')
-  const [f, setF] = useState({ residente_id: daFicha, motivo: '', especialidade: '', profissional: '', local: '', inicio_em: '' })
+  const [f, setF] = useState({ residente_id: daFicha, tipo: '', motivo: '', especialidade: '', profissional: '', local: '', inicio_em: '', participantes: '', observacao: '' })
   const gerencia = pode('agenda:gerenciar')
+  // E5.3 (P26): criar é do Serviço Social, das especialidades e da RT; o backend decide.
+  const cria = pode('agenda:criar')
 
   const [pedido, setPedido] = useState<Pedido | null>(null)
   function encerrar(ev: Evento, acao: 'concluir' | 'cancelar', pergunta: string) {
@@ -134,21 +144,26 @@ export function Agenda() {
 
   async function criar(e: FormEvent) {
     e.preventDefault()
-    const ok = await agir(() => api.post('/agenda/', { ...f, inicio_em: (deCampoDataHora(f.inicio_em) ?? new Date(f.inicio_em)).toISOString() }))
-    if (ok) setF({ residente_id: daFicha, motivo: '', especialidade: '', profissional: '', local: '', inicio_em: '' })
+    // Campo vazio não vai: o backend guarda nulo, e o tipo só aceita valor da lista.
+    const preenchidos = Object.fromEntries(Object.entries(f).filter(([, v]) => v.trim()))
+    const ok = await agir(() => api.post('/agenda/', { ...preenchidos, inicio_em: (deCampoDataHora(f.inicio_em) ?? new Date(f.inicio_em)).toISOString() }))
+    if (ok) setF({ residente_id: daFicha, tipo: '', motivo: '', especialidade: '', profissional: '', local: '', inicio_em: '', participantes: '', observacao: '' })
   }
 
   return (
     <Tela titulo="Agenda" apoio="Consultas e compromissos dos residentes." proibido={proibido} erro={erro}>
       <PedirValor pedido={pedido} aoFechar={() => setPedido(null)} />
-      {gerencia && (
+      {cria && (
         <form onSubmit={criar} className="grid gap-4 md:grid-cols-2">
           <EscolheResidente residentes={residentes} valor={f.residente_id} onChange={v => setF({ ...f, residente_id: v })} />
+          <Campo id="tipo-compromisso" rotulo="Tipo"><select id="tipo-compromisso" className={SELECT} value={f.tipo} onChange={e => setF({ ...f, tipo: e.target.value })}><option value="">Não informado</option>{TIPOS_COMPROMISSO.map(t => <option key={t.valor} value={t.valor}>{t.rotulo}</option>)}</select></Campo>
           <Campo id="motivo" rotulo="Motivo"><Input id="motivo" required value={f.motivo} onChange={e => setF({ ...f, motivo: e.target.value })} /></Campo>
           <Campo id="inicio" rotulo="Data e hora"><Input id="inicio" type="datetime-local" required value={f.inicio_em} onChange={e => setF({ ...f, inicio_em: e.target.value })} /></Campo>
           <Campo id="profissional" rotulo="Profissional"><Input id="profissional" value={f.profissional} onChange={e => setF({ ...f, profissional: e.target.value })} /></Campo>
           <Campo id="especialidade" rotulo="Especialidade"><Input id="especialidade" value={f.especialidade} onChange={e => setF({ ...f, especialidade: e.target.value })} /></Campo>
           <Campo id="local" rotulo="Local"><Input id="local" value={f.local} onChange={e => setF({ ...f, local: e.target.value })} /></Campo>
+          <Campo id="participantes" rotulo="Participantes"><Input id="participantes" maxLength={500} placeholder="Ex.: filha Ana, psicóloga" value={f.participantes} onChange={e => setF({ ...f, participantes: e.target.value })} /></Campo>
+          <div className="md:col-span-2"><Campo id="observacao" rotulo="Observação"><textarea id="observacao" className={AREA_TEXTO} value={f.observacao} onChange={e => setF({ ...f, observacao: e.target.value })} /></Campo></div>
           <div className="md:col-span-2"><Button type="submit">Agendar</Button></div>
         </form>
       )}
@@ -157,10 +172,12 @@ export function Agenda() {
         {itens?.map(ev => (
           <Cartao key={ev.id}>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-semibold text-foreground">{ev.motivo}</p>
+              <p className="font-semibold text-foreground">{rotuloTipoCompromisso(ev.tipo) ? `${rotuloTipoCompromisso(ev.tipo)}: ` : ''}{ev.motivo}</p>
               <Badge>{ev.situacao}</Badge>
             </div>
             <p className="text-apoio text-muted-foreground">{formatDateTime(ev.inicio_em)} · {nomes.get(ev.residente_id) || 'Residente'}{ev.profissional ? ` · ${ev.profissional}` : ''}{ev.local ? ` · ${ev.local}` : ''}</p>
+            {ev.participantes && <p className="text-apoio text-muted-foreground">Participantes: {ev.participantes}</p>}
+            {ev.observacao && <p className="mt-1 whitespace-pre-wrap text-apoio">{ev.observacao}</p>}
             {(ev.resultado || ev.motivo_cancelamento) && <p className="mt-1 text-apoio">{ev.resultado || ev.motivo_cancelamento}</p>}
             {gerencia && ev.situacao === 'agendado' && (
               <div className="mt-3 flex flex-wrap gap-2">

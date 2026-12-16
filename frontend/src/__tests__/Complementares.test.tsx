@@ -106,4 +106,30 @@ describe('Complementares', () => {
     expect(lista.textContent).toContain('Apoio social: Ninguém')
     expect(lista.textContent).not.toContain('Filha e neto')
   })
+
+  it('E5.3: agenda com tipo, participantes e observação; campo vazio não vai', async () => {
+    responder({})
+    render(<MemoryRouter initialEntries={['/agenda?residente=r1']}><Agenda /></MemoryRouter>)
+    await screen.findByRole('option', { name: 'Dona Sintética' })
+    await userEvent.selectOptions(screen.getByLabelText('Tipo'), 'reuniao_familiar')
+    await userEvent.type(screen.getByLabelText('Motivo'), 'Adaptação')
+    await userEvent.type(screen.getByLabelText('Data e hora'), '2030-01-10T14:00')
+    await userEvent.type(screen.getByLabelText('Participantes'), 'Filha Ana')
+    await userEvent.type(screen.getByLabelText('Observação'), 'Trazer documentos')
+    await userEvent.click(screen.getByRole('button', { name: 'Agendar' }))
+    await waitFor(() => expect(mockPost).toHaveBeenCalled())
+    const [url, corpo] = mockPost.mock.calls[0] as [string, Record<string, unknown>]
+    expect(url).toBe('/agenda/')
+    expect(corpo).toMatchObject({ residente_id: 'r1', tipo: 'reuniao_familiar', motivo: 'Adaptação', participantes: 'Filha Ana', observacao: 'Trazer documentos' })
+    expect(corpo).not.toHaveProperty('local')
+    expect(corpo).not.toHaveProperty('autor_id')
+  })
+
+  it('E5.3: a lista mostra tipo e participantes', async () => {
+    responder({ '/agenda/': [{ id: 'e', residente_id: 'r1', tipo: 'reuniao_familiar', motivo: 'Adaptação', participantes: 'Filha Ana', observacao: null,
+      especialidade: null, profissional: null, local: null, inicio_em: '2030-01-10T12:00:00Z', situacao: 'agendado', resultado: null, motivo_cancelamento: null }] })
+    render(<MemoryRouter><Agenda /></MemoryRouter>)
+    expect(await screen.findByText('Reunião com a família: Adaptação')).toBeTruthy()
+    expect(screen.getByText('Participantes: Filha Ana')).toBeTruthy()
+  })
 })
