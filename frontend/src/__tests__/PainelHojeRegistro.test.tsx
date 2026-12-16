@@ -32,9 +32,12 @@ describe('Pós-QA E5.7 — registrar cuidado pelo prontuário', () => {
     const user = userEvent.setup()
     responde([BANHO])
     mockPost.mockResolvedValueOnce({ data: {} } as any)
-    render(<MemoryRouter><PainelHoje residenteId="res-1" pode={so(['plantao:ler', 'execucoes:criar'])} /></MemoryRouter>)
+    render(<MemoryRouter><PainelHoje residenteId="res-1" nomeResidente="Maria Sintética" pode={so(['plantao:ler', 'execucoes:criar'])} /></MemoryRouter>)
     await user.click(await screen.findByRole('button', { name: 'Registrar Banho assistido' }))
     const dialogo = within(await screen.findByRole('dialog', { name: 'Registrar cuidado' }))
+    // Revalidação 16/12 (E2.7): o diálogo mostra o nome, não o identificador interno.
+    expect(dialogo.getByText(/Maria Sintética/)).toBeTruthy()
+    expect(dialogo.queryByText(/res-1/)).toBeNull()
     responde([])
     await user.click(dialogo.getByRole('button', { name: 'Realizado' }))
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))

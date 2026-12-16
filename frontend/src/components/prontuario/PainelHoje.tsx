@@ -177,6 +177,7 @@ export function PainelHoje({ residenteId, nomeResidente, pode, versao = 0 }: {
       )}
       <RegistrarCuidado
         item={cuidadoAberto}
+        nomeResidente={nomeResidente}
         onFechar={() => setCuidadoAberto(null)}
         onSalvo={() => { setCuidadoAberto(null); setSucesso('Cuidado registrado.'); carregar() }}
         onFalha={carregar}

@@ -172,8 +172,8 @@ function Formulario({
       <div className="rounded-lg bg-muted px-4 py-3">
         <div className="font-medium text-foreground">{rotuloDoItem(item)}</div>
         <div className="mt-0.5 text-sm text-muted-foreground">
-          {nomeResidente || item.residente_id}
-          {item.previsto_em ? ` • ${formatDateTime(item.previsto_em)}` : ''}
+          {/* Revalidação 16/12: sem o nome, nunca o identificador interno. */}
+          {[nomeResidente, item.previsto_em ? formatDateTime(item.previsto_em) : null].filter(Boolean).join(' • ')}
         </div>
       </div>
 
