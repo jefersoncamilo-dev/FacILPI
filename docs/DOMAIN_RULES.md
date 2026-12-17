@@ -83,7 +83,16 @@ A leitura devolve o registro como gravado, inclusive valores anteriores ao contr
 
 O sistema registra a prescrição informada; não emite decisão clínica automaticamente. Prescritor clínico e autoria técnica são conceitos distintos.
 
-Estados e correções devem preservar histórico. Não trate Dose Prevista como Tarefa. Não introduza PRN/SOS, tolerância, classificação automática de cedo/tarde, estoque/lote ou decremento automático fora de uma Issue própria.
+Estados e correções devem preservar histórico. Não trate Dose Prevista como Tarefa. Não introduza tolerância, classificação automática de cedo/tarde, estoque/lote ou decremento automático fora de uma Issue própria.
+
+### Tipo de posologia: horários fixos, "a cada X horas" e "se necessário" (#434, migration 062)
+
+- **Tipo (`prescricoes.tipo_posologia`):** `horarios_fixos` (todo o legado), `intervalo` ou `se_necessario`. Os parâmetros de cada tipo só existem nele (CHECK no banco e validação na API).
+- **"A cada X horas" (D9):** `intervalo_horas` só aceita divisores de 24 (1, 2, 3, 4, 6, 8, 12, 24). Na ativação informa-se só o primeiro horário; o servidor gera os horários do dia (ex.: 06:00 a cada 8 h → 06:00, 14:00, 22:00) e grava a programação como horário fixo. Daí em diante materialização, janela de tolerância (048) e divergências são as do horário fixo. Intervalo que não divide 24 (36 h, 48 h, dias alternados) fica fora.
+- **"Se necessário" (SOS, D11):** a prescrição exige a indicação (texto do prescritor; o sistema não sugere limiar clínico), o intervalo mínimo entre doses (minutos) e o máximo de doses em 24 horas. A ativação cria a programação sem horários e sem dose prevista; o horizonte do plantão e a reconciliação ignoram o SOS. A dose do SOS nasce junto da administração (`doses_previstas.origem = 'sob_demanda'`, #435).
+- **Frequência:** no intervalo e no SOS é escrita pelo servidor ("a cada 8 h", "se necessário"). Em horário fixo, texto de SOS ou intervalo na frequência continua recusado, com a orientação de escolher o tipo de posologia.
+- **Quem (D10):** prescreve quem tem `prescricoes:criar` (com o vínculo médico da 052); nenhuma chave nova. A checagem de alergia e duplicidade (043) vale para os três tipos, inclusive um SOS do mesmo fármaco de uma prescrição fixa.
+- **Substituição:** a nova versão traz a própria posologia no payload de `substituir`, como dose e via.
 
 ### Alerta de alergia e duplicidade na prescrição (#345, migration 043)
 
@@ -98,7 +107,7 @@ O sistema avisa; a pessoa decide; a decisão fica registrada. Nada é bloqueado 
 - **Concorrência:** a ativação trava o residente antes de conferir; duas ativações do mesmo residente, ou uma ativação e um registro de alergia, passam uma de cada vez.
 - **Quem vê o alerta:** o texto do alerta (substância e gravidade da alergia, prescrição duplicada) vai a quem cria ou ativa a prescrição, mesmo sem `alergias:ler` num perfil personalizado: o aviso é o próprio controle de segurança.
 - **Registro:** cada alerta confirmado vira uma linha em `prescricao_alertas` (tipo, chave, retrato do texto, justificativa, quem e quando, da sessão), append-only no banco, com auditoria `prescricoes.confirmar_alerta`.
-- **Fora:** SOS/PRN, interações medicamentosas, reatividade por classe, banco nacional de fármacos, aviso na hora da dose e confirmação por segunda pessoa.
+- **Fora:** interações medicamentosas, reatividade por classe, banco nacional de fármacos, aviso na hora da dose e confirmação por segunda pessoa.
 
 ## PAIS
 

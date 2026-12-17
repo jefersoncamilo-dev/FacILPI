@@ -33,14 +33,19 @@ async def _criar_parametros_ilpi(url: str) -> None:
     try:
         async with engine.begin() as conn:
             await conn.run_sync(m.ParametrosIlpi.__table__.create)
-            # 054 (E4.1): colunas novas de `residentes`, que o ORM grava. Anulaveis e
-            # sem relacao com o catalogo: o recorte da 046 nao muda.
-            existentes = await conn.run_sync(
-                lambda c: {col["name"] for col in sa.inspect(c).get_columns("residentes")})
-            for coluna in m.Residente.__table__.columns:
-                if coluna.name not in existentes:
-                    tipo = coluna.type.compile(dialect=conn.dialect)
-                    await conn.execute(sa.text(f"ALTER TABLE residentes ADD COLUMN {coluna.name} {tipo}"))
+            # 054 (E4.1): colunas novas de `residentes`, que o ORM grava; 062 (#434):
+            # posologia em `prescricoes` e origem em `doses_previstas`, que a leitura do
+            # plantao consulta. Sem relacao com o catalogo: o recorte da 046 nao muda.
+            for modelo in (m.Residente, m.Prescricao, m.DosePrevista):
+                tabela = modelo.__tablename__
+                existentes = await conn.run_sync(
+                    lambda c, t=tabela: {col["name"] for col in sa.inspect(c).get_columns(t)})
+                for coluna in modelo.__table__.columns:
+                    if coluna.name not in existentes:
+                        tipo = coluna.type.compile(dialect=conn.dialect)
+                        padrao = coluna.server_default
+                        padrao = f" DEFAULT '{padrao.arg}'" if padrao is not None and isinstance(padrao.arg, str) else ""
+                        await conn.execute(sa.text(f"ALTER TABLE {tabela} ADD COLUMN {coluna.name} {tipo}{padrao}"))
     finally:
         await engine.dispose()
 

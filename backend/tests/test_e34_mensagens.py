@@ -48,6 +48,7 @@ def test_p17_sos_e_intervalo_dizem_que_so_horarios_fixos(c5_db, clock, frequenci
         r = await client.post(PRE, headers=headers, json=_prescription(resident, medicine, frequencia=frequencia))
         assert r.status_code == 422, r.text
         msgs = [d["msg"] for d in r.json()["detail"]]
-        assert len(msgs) == 1 and msgs[0].startswith("Por enquanto o sistema só aceita horários fixos"), msgs
+        # #434: SOS e intervalo passaram a ser tipos de posologia; o texto livre aponta para eles.
+        assert len(msgs) == 1 and msgs[0].startswith("Para \"se necessário\" (SOS) ou \"a cada X horas\", escolha o tipo de posologia"), msgs
         assert not TECNICO.search(msgs[0])
     asyncio.run(h._with_client(c5_db, scenario))

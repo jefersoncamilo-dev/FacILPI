@@ -983,6 +983,18 @@ class Prescricao(Base):
         CheckConstraint("situacao IN ('rascunho','ativa','suspensa','substituida','encerrada')", name="ck_prescricoes_situacao"),
         Index("uq_prescricoes_anterior", "anterior_id", unique=True, sqlite_where=sa.text("anterior_id IS NOT NULL"), postgresql_where=sa.text("anterior_id IS NOT NULL")),
         Index("ix_prescricoes_ilpi_residente_inicio", "ilpi_id", "residente_id", "inicio"),
+        # 062 (#434): posologia por tipo; os parametros de cada tipo so existem nele.
+        CheckConstraint("tipo_posologia IN ('horarios_fixos','intervalo','se_necessario')",
+                        name="ck_prescricoes_tipo_posologia"),
+        CheckConstraint("(tipo_posologia = 'intervalo' AND intervalo_horas IN (1,2,3,4,6,8,12,24)) OR "
+                        "(tipo_posologia <> 'intervalo' AND intervalo_horas IS NULL)",
+                        name="ck_prescricoes_intervalo"),
+        CheckConstraint("(tipo_posologia = 'se_necessario' AND sos_indicacao IS NOT NULL "
+                        "AND length(trim(sos_indicacao)) > 0 AND sos_intervalo_minimo_min > 0 "
+                        "AND sos_max_doses_24h > 0) OR (tipo_posologia <> 'se_necessario' "
+                        "AND sos_indicacao IS NULL AND sos_intervalo_minimo_min IS NULL "
+                        "AND sos_max_doses_24h IS NULL)",
+                        name="ck_prescricoes_sos"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
     residente_id: Mapped[str] = mapped_column(String(36), ForeignKey("residentes.id"), nullable=False, index=True)
@@ -1018,6 +1030,13 @@ class Prescricao(Base):
     substituido_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
     lock_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now())
+    # 062 (#434): "a cada X horas" vira horarios fixos na ativacao; o SOS nao tem horario.
+    tipo_posologia: Mapped[str] = mapped_column(String(20), nullable=False, default="horarios_fixos",
+                                                server_default="horarios_fixos")
+    intervalo_horas: Mapped[int] = mapped_column(Integer, nullable=True)
+    sos_indicacao: Mapped[str] = mapped_column(Text, nullable=True)
+    sos_intervalo_minimo_min: Mapped[int] = mapped_column(Integer, nullable=True)
+    sos_max_doses_24h: Mapped[int] = mapped_column(Integer, nullable=True)
 
 
 class ProgramacaoMedicacao(Base):
@@ -1051,6 +1070,8 @@ class DosePrevista(Base):
         UniqueConstraint("programacao_id", "previsto_em", name="uq_doses_programacao_horario"),
         CheckConstraint("situacao IN ('prevista','cancelada')", name="ck_doses_situacao"),
         Index("ix_doses_ilpi_residente_previsto", "ilpi_id", "residente_id", "previsto_em"),
+        # 062 (#434): a dose do SOS nasce com a administracao (#435), nunca da programacao.
+        CheckConstraint("origem IN ('programada','sob_demanda')", name="ck_doses_origem"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
     ilpi_id: Mapped[str] = mapped_column(String(36), nullable=False)
@@ -1063,6 +1084,7 @@ class DosePrevista(Base):
     cancelado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
     motivo_cancelamento: Mapped[str] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=False, server_default=func.now())
+    origem: Mapped[str] = mapped_column(String(20), nullable=False, default="programada", server_default="programada")
 
 
 class Administracao(Base):
