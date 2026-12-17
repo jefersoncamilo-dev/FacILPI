@@ -20,6 +20,7 @@ import pytest
 from sqlalchemy import select, update
 
 from src.application import alertas, passagem
+from src.application.tempo import zona
 from src.infrastructure import models as m
 from . import test_fase5a3b_sinais_vitais_rbac_tenant as h
 from .banco_modelo import migrar_de_modelo
@@ -326,8 +327,10 @@ def test_portal_nao_conta_sos(portal_db):
                            inicio=date.today() - timedelta(days=2), **SOS)
         db.add(pre)
         await db.flush()
+        # #446: a programação grava o fuso da ILPI (trava em tempo.py), como a ativação faz.
         prog = m.ProgramacaoMedicacao(ilpi_id=c.a.id, residente_id=c.ra, prescricao_id=pre.id, horarios=[],
-                                      timezone="UTC", vigencia_inicio=agora - timedelta(days=2), autor_id=c.adm.id)
+                                      timezone=zona(c.a.fuso_horario).key, vigencia_inicio=agora - timedelta(days=2),
+                                      autor_id=c.adm.id)
         db.add(prog)
         await db.flush()
         programada = m.DosePrevista(ilpi_id=c.a.id, residente_id=c.ra, prescricao_id=pre.id, programacao_id=prog.id,
