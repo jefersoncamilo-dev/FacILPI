@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   MODULOS,
+  destinoDoSlugAntigo,
   itensVisiveis,
   moduloDaRota,
   moduloPorSlug,
@@ -175,5 +176,23 @@ describe('UX-00A — rota atual e hubs', () => {
     expect(moduloPorSlug('instituicao')?.id).toBe('gestao')
     expect(moduloPorSlug('configuracoes')?.id).toBe('gestao')
     expect(moduloPorSlug('relatorios')?.id).toBe('coordenacao')
+  })
+
+  it('revalidação E5.1: hub antigo vai para o grupo novo que o perfil vê', () => {
+    // Enfermagem: sem Gestão, o antigo "Medicamentos" abre a ficha (medicação no prontuário).
+    expect(destinoDoSlugAntigo('medicamentos', com('residentes:ler', 'estoque:ler'))).toBe('/modulos/residentes')
+    expect(destinoDoSlugAntigo('medicamentos', com('configuracoes:ler', 'estoque:ler'))).toBe('/modulos/gestao')
+    // Fisio: sem plantão nem Coordenação, o antigo "Cuidado" abre Residentes e prontuário.
+    expect(destinoDoSlugAntigo('cuidado', com('residentes:ler', 'pia:ler'))).toBe('/modulos/residentes')
+    expect(destinoDoSlugAntigo('cuidado', com('plantao:ler'))).toBe('/modulos/plantao-agora')
+    // RT: o antigo "Equipe" (escala) abre Coordenação.
+    expect(destinoDoSlugAntigo('equipe', com('escala:gerenciar', 'escala:ler'))).toBe('/modulos/coordenacao')
+    // Nenhum grupo do hub antigo: fica no principal, que mostra "Sem acesso".
+    expect(destinoDoSlugAntigo('equipe', com('residentes:ler'))).toBe('/modulos/gestao')
+    // Módulo-link abre a própria tela; grupo atual e slug desconhecido não redirecionam.
+    expect(destinoDoSlugAntigo('plantao', tudo)).toBe('/plantao')
+    expect(destinoDoSlugAntigo('alertas', tudo)).toBe('/alertas')
+    expect(destinoDoSlugAntigo('residentes', tudo)).toBeNull()
+    expect(destinoDoSlugAntigo('nao-existe', tudo)).toBeNull()
   })
 })
