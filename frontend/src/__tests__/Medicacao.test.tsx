@@ -443,6 +443,42 @@ describe('Medicacao — doses do dia no mesmo cartão do plantão (E5.8)', () =>
     await user.click(dialogo.getByRole('button', { name: 'Confirmar' }))
     await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/administracoes/', expect.objectContaining({
       dose_prevista_id: 'd2', resultado: 'recusada', justificativa: 'Recusou' })))
-    expect(await screen.findByText('Administração registrada.')).toBeInTheDocument()
+    // Revalidação 16/12: a recusa não é "Administração registrada.".
+    expect(await screen.findByText('Recusa registrada.')).toBeInTheDocument()
+    expect(screen.queryByText('Administração registrada.')).toBeNull()
+  })
+
+  it('revalidação 16/12 (E1.5): dose anulada volta a pendente com a etiqueta "Anulada"', async () => {
+    prescricoes = [{ ...BASE, id: 'p-ativa', situacao: 'ativa' }]
+    montar(ADM)
+    const original = mockGet.getMockImplementation()!
+    mockGet.mockImplementation(((url: string, cfg?: unknown) => {
+      if (url === '/doses-previstas/') return Promise.resolve({ data: [{ ...DOSES[0], pendente: true }] } as any)
+      if (url === '/administracoes/') return Promise.resolve({ data: [{ ...FEITA, estornado_em: '2026-10-27T11:10:00Z',
+        motivo_estorno: 'Registrado na residente errada', anulada: true }] } as any)
+      return original(url, cfg as any)
+    }) as any)
+    const grade = await screen.findByRole('region', { name: 'Doses de hoje' })
+    expect(await within(grade).findByText(/^Anulada/)).toBeInTheDocument()
+    expect(within(grade).getByText('Atrasada')).toBeInTheDocument()
+    expect(within(grade).getAllByRole('button', { name: /^Registrar/ })).toHaveLength(1)
+    expect(within(grade).queryByRole('button', { name: /^Corrigir/ })).toBeNull()
+  })
+
+  it('revalidação 16/12: dose cancelada da versão substituída não se mistura à da vigente', async () => {
+    prescricoes = [{ ...BASE, id: 'p-velha', situacao: 'substituida', dose: '1' }, { ...BASE, id: 'p-ativa', situacao: 'ativa', dose: '2' }]
+    montar(ADM)
+    const original = mockGet.getMockImplementation()!
+    mockGet.mockImplementation(((url: string, cfg?: unknown) => {
+      if (url === '/doses-previstas/') return Promise.resolve({ data: [
+        { id: 'dv', residente_id: 'res-1', prescricao_id: 'p-velha', previsto_em: '2099-10-27T23:00:00Z', situacao: 'cancelada', pendente: false },
+        { ...DOSES[1] },
+      ] } as any)
+      if (url === '/administracoes/') return Promise.resolve({ data: [] } as any)
+      return original(url, cfg as any)
+    }) as any)
+    const grade = await screen.findByRole('region', { name: 'Doses de hoje' })
+    expect(await within(grade).findByText('Prevista')).toBeInTheDocument()
+    expect(within(grade).queryByText('Cancelada')).toBeNull()
   })
 })

@@ -1,5 +1,5 @@
 import { api } from './api'
-import { fusoIlpi } from '../lib/tempo'
+import { fusoIlpi, limitesDoDiaLocal } from '../lib/tempo'
 
 // Espelha os schemas C5 de backend/src/application/schemas.py e as rotas de
 // backend/src/application/medicacao.py. Sem PRN, estoque ou lote (DOMAIN_RULES,
@@ -174,10 +174,10 @@ export async function substituirPrescricao(
 }
 
 export async function getDosesDoDia(residenteId: string, dia = new Date()): Promise<DosePrevista[]> {
-  const desde = new Date(dia.getFullYear(), dia.getMonth(), dia.getDate())
-  const ate = new Date(desde.getTime() + 24 * 60 * 60 * 1000 - 1)
+  // Dia local da ILPI, não o do navegador.
+  const { inicio, fim } = limitesDoDiaLocal(dia)
   const { data } = await api.get<DosePrevista[]>('/doses-previstas/', {
-    params: { residente_id: residenteId, desde: desde.toISOString(), ate: ate.toISOString(), limit: 500 },
+    params: { residente_id: residenteId, desde: inicio.toISOString(), ate: fim.toISOString(), limit: 500 },
   })
   return data
 }

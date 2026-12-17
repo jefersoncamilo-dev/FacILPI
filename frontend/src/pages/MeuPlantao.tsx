@@ -28,6 +28,9 @@ import {
   getPlantao,
   getResidentesResumo,
   rotuloDoItem,
+  JANELA_ATRASO_PLANTAO_MS,
+  mensagemDoRegistroDeDose,
+  type ResultadoDose,
   type PlantaoItem,
   type PlantaoOrigem,
 } from '../services/plantao'
@@ -52,7 +55,7 @@ const ACAO_ORIGEM: Record<PlantaoOrigem, string> = {
   intercorrencia: 'Encerrar',
 }
 
-const JANELA_ATRASO_MS = 24 * 60 * 60 * 1000
+const JANELA_ATRASO_MS = JANELA_ATRASO_PLANTAO_MS
 
 // UX-GRAU G3b: botões da barra única da lista (mesma altura, cabem em 360 px).
 const BOTAO_BARRA = 'inline-flex min-h-[44px] min-w-0 items-center justify-center gap-1.5 rounded-lg border px-2 text-[13px] font-medium sm:px-3 sm:text-sm'
@@ -278,12 +281,12 @@ export function MeuPlantao() {
     setErroAcao('')
   }
 
-  async function doseSalva() {
+  async function doseSalva(resultado: ResultadoDose) {
     setDoseAberta(null)
     await carregar({ silencioso: true })
     // #126: a fonte mudou — o resumo da área (prioridades, atrasadas) também.
     carregarResumo()
-    setSucesso(SUCESSO_ACAO.medicacao)
+    setSucesso(mensagemDoRegistroDeDose(resultado))
   }
 
   async function confirmar() {
@@ -605,7 +608,7 @@ export function MeuPlantao() {
         item={doseAberta}
         nomeResidente={doseAberta ? nomes[doseAberta.residente_id] : undefined}
         onFechar={() => setDoseAberta(null)}
-        onSalvo={() => void doseSalva()}
+        onSalvo={(_, resultado) => void doseSalva(resultado)}
         onFalha={() => void carregar({ silencioso: true })}
       />
 

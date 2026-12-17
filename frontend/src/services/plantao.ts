@@ -1,4 +1,5 @@
 import { api } from './api'
+import { limitesDoDiaLocal } from '../lib/tempo'
 
 // Espelha PlantaoItem de backend/src/application/schemas.py e a projeção de
 // backend/src/application/rotina.py. `/plantao/` é READ-ONLY: nenhuma linha é
@@ -36,18 +37,40 @@ export interface PlantaoConsultaParams {
 // quando a projeção pode ter sido truncada e avise, em vez de omitir em silêncio.
 export const PLANTAO_LIMIT_PADRAO = 200
 
+// UX-01A.2: a fila começa 24 h atrás (a janela do alerta "sem registro"), senão
+// nada atrasado aparece. Revalidação 16/12: a aba Hoje usa a mesma janela.
+export const JANELA_ATRASO_PLANTAO_MS = 24 * 60 * 60 * 1000
+
 /**
  * Texto do item na tela (UX-11 / #101). A projeção devolve descrições técnicas
  * sem acento ("Dose prevista de medicacao", "Intercorrencia aberta: Queda");
  * o contrato não muda — só o que aparece para a equipe.
  */
-export function rotuloDoItem(item: Pick<PlantaoItem, 'origem' | 'descricao'>): string {
-  if (item.origem === 'medicacao') return 'Dose prevista de medicação'
+export function rotuloDoItem(item: Pick<PlantaoItem, 'origem' | 'descricao'> & Pick<Partial<PlantaoItem>, 'medicacao'>): string {
+  // Revalidação 16/12 (E5.8): a dose diz qual é o remédio, como na aba Medicação.
+  if (item.origem === 'medicacao') {
+    if (item.medicacao?.medicamento) return rotuloDaDose(item.medicacao)
+    return !item.descricao || /^Dose prevista de medica/i.test(item.descricao) ? 'Dose prevista de medicação' : item.descricao
+  }
   if (item.origem === 'intercorrencia') {
     const tipo = (item.descricao || '').replace(/^Intercorr[eê]ncia aberta:\s*/i, '').trim()
     return tipo ? `Intercorrência aberta: ${tipo}` : 'Intercorrência aberta'
   }
   return item.descricao || 'Cuidado programado'
+}
+
+/** "Losartana 50 mg 1 cp" — o mesmo nome da dose em todas as telas. */
+export function rotuloDaDose(medicacao?: PlantaoItem['medicacao']): string {
+  if (!medicacao?.medicamento) return 'Dose prevista de medicação'
+  const dose = [medicacao.dose, medicacao.unidade].filter(Boolean).join(' ')
+  return dose ? `${medicacao.medicamento} ${dose}` : medicacao.medicamento
+}
+
+/** Mensagem depois de registrar uma dose: a recusa não é "administração registrada". */
+export function mensagemDoRegistroDeDose(resultado: ResultadoDose): string {
+  if (resultado === 'recusada') return 'Recusa registrada.'
+  if (resultado === 'omitida') return 'Registrado: dose não administrada.'
+  return 'Dose registrada como dada.'
 }
 
 export const PLANTAO_ORIGENS: { value: PlantaoOrigem; label: string }[] = [
@@ -258,7 +281,9 @@ export async function listarDosesRecentes(aPartirDe: string): Promise<Administra
 
 /** Pós-QA E5.8: registros de dose do residente desde o começo do dia (local). */
 export async function listarDosesDoResidente(residenteId: string, dia = new Date()): Promise<AdministracaoRegistrada[]> {
-  const desde = new Date(dia.getFullYear(), dia.getMonth(), dia.getDate())
+  // Desde o começo do dia local da ILPI; registro antecipado de ontem para dose de hoje
+  // ainda é casado pelo dose_prevista_id, então a janela começa 24 h antes.
+  const desde = new Date(limitesDoDiaLocal(dia).inicio.getTime() - 24 * 60 * 60 * 1000)
   const { data } = await api.get<AdministracaoRegistrada[]>('/administracoes/', {
     params: { residente_id: residenteId, a_partir_de: desde.toISOString(), limit: 500 },
   })

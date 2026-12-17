@@ -141,4 +141,20 @@ describe('M4 — Resumo do residente', () => {
     expect(screen.getByRole('tab', { name: 'Linha do tempo' }).getAttribute('aria-selected')).toBe('true')
     expect(screen.queryByRole('region', { name: 'PAIS vigente' })).toBeNull()
   })
+
+  it('revalidação 16/12: prescrição substituída mostra os horários vigentes, não o texto copiado da anterior', async () => {
+    renderTela(TODAS, {
+      '/prescricoes/': [
+        { id: 'v1', situacao: 'substituida', dose: '1', unidade: 'cp', via: 'oral', frequencia: '04, 06, 08 e 14 h',
+          medicamento_snapshot: { nome: 'Paracetamol antigo' }, programacao: { horarios: ['04:00', '06:00', '08:00', '14:00'] } },
+        { id: 'v2', situacao: 'ativa', dose: '1', unidade: 'cp', via: 'oral', frequencia: '04, 06, 08 e 14 h',
+          medicamento_snapshot: { nome: 'Paracetamol' }, programacao: { horarios: ['04:00', '06:00', '08:00', '14:00', '22:00'] } },
+      ],
+    })
+    const presc = await screen.findByRole('region', { name: 'Prescrições ativas' })
+    expect(await within(presc).findByText('Paracetamol')).toBeTruthy()
+    expect(within(presc).queryByText('Paracetamol antigo')).toBeNull()
+    expect(within(presc).getByText(/5 vezes ao dia: 04:00, 06:00, 08:00, 14:00, 22:00/)).toBeTruthy()
+    expect(within(presc).queryByText(/04, 06, 08 e 14 h/)).toBeNull()
+  })
 })
