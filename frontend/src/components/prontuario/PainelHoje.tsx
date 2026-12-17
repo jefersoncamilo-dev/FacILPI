@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { Check, CircleCheck, Clock, HeartPulse, ListTodo, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { RegistrarCuidado } from '../plantao/RegistrarCuidado'
-import { getPlantao, type PlantaoItem } from '../../services/plantao'
+import { DosesDoDiaDoResidente } from '../medicacao/DosesDoDia'
+import { getPlantao, JANELA_ATRASO_PLANTAO_MS, rotuloDoItem, type PlantaoItem } from '../../services/plantao'
 import { getSinaisVitais, resumoForaDaFaixa, sinaisMedidos, type SinalVital } from '../../services/sinaisVitais'
 import { formatDateTime } from '../../services/api'
 import { MetricCard } from '../ui/metric-card'
@@ -16,6 +17,9 @@ import { formatarHoraDoItem } from '../../lib/tempo'
  * GET /sinais-vitais/?residente_id= (última aferição). Dose só aparece com
  * administracoes:ler. Pós-QA E5.7: o cuidado também se registra aqui, com o
  * mesmo diálogo do Meu Plantão (mesma API e mesma regra de janela do E1.4).
+ * Revalidação 16/12: a fila começa 24 h atrás, como no Meu Plantão (senão nada
+ * atrasado aparece), e as doses do dia usam o mesmo cartão da aba Medicação
+ * (feitas, recusadas, atrasadas, registrar e corrigir).
  */
 type Carga<T> = { status: 'carregando' } | { status: 'ok'; dados: T } | { status: 'erro' } | { status: 'sem_acesso' }
 
@@ -38,9 +42,16 @@ export function hora(iso?: string | null, agora = new Date()) {
   return formatarHoraDoItem(iso, agora)
 }
 
-export function PainelHoje({ residenteId, pode, versao = 0 }: { residenteId: string; pode: (chave?: string) => boolean; versao?: number }) {
+export function PainelHoje({ residenteId, nomeResidente, pode, versao = 0 }: {
+  residenteId: string
+  nomeResidente?: string
+  pode: (chave?: string) => boolean
+  versao?: number
+}) {
   const podePlantao = pode('plantao:ler')
   const podeDoses = pode('administracoes:ler')
+  // Com a lista de doses do dia, a dose sai de "O que está previsto" (fica no cartão dela).
+  const cartaoDeDoses = podeDoses && pode('doses_previstas:ler')
   const podeSinais = pode('sinais_vitais:ler')
   const [itens, setItens] = useState<Carga<PlantaoItem[]>>({ status: podePlantao ? 'carregando' : 'sem_acesso' })
   const [ultimo, setUltimo] = useState<Carga<SinalVital | null>>({ status: podeSinais ? 'carregando' : 'sem_acesso' })
@@ -51,7 +62,7 @@ export function PainelHoje({ residenteId, pode, versao = 0 }: { residenteId: str
   const carregar = useCallback(() => {
     if (podePlantao) {
       setItens({ status: 'carregando' })
-      getPlantao({ residente_id: residenteId })
+      getPlantao({ residente_id: residenteId, a_partir_de: new Date(Date.now() - JANELA_ATRASO_PLANTAO_MS).toISOString() })
         .then(d => setItens({ status: 'ok', dados: (d || []).filter(i => i.residente_id === residenteId && (podeDoses || i.origem !== 'medicacao')) }))
         .catch(() => setItens({ status: 'erro' }))
     }
@@ -68,10 +79,11 @@ export function PainelHoje({ residenteId, pode, versao = 0 }: { residenteId: str
 
   useEffect(() => { carregar() }, [carregar, versao])
 
-  const lista = itens.status === 'ok' ? itens.dados : []
-  const atrasados = lista.filter(i => situacaoDoItem(i).texto === 'Atrasado').length
-  const abertas = lista.filter(i => i.origem === 'intercorrencia').length
-  const pendentes = lista.filter(i => i.origem !== 'intercorrencia').length
+  const todos = itens.status === 'ok' ? itens.dados : []
+  const atrasados = todos.filter(i => situacaoDoItem(i).texto === 'Atrasado').length
+  const abertas = todos.filter(i => i.origem === 'intercorrencia').length
+  const pendentes = todos.filter(i => i.origem !== 'intercorrencia').length
+  const lista = cartaoDeDoses ? todos.filter(i => i.origem !== 'medicacao') : todos
 
   return (
     <div className="space-y-4">
@@ -140,14 +152,14 @@ export function PainelHoje({ residenteId, pode, versao = 0 }: { residenteId: str
                     <span className="shrink-0 text-sm font-semibold sm:w-[5.5rem]">{hora(item.previsto_em)}</span>
                     {/* Celular: hora e estado na 1ª linha, a descrição embaixo, inteira. */}
                     <span className="order-last min-w-0 basis-full text-sm sm:order-none sm:flex-1 sm:basis-auto">
-                      <span className="text-muted-foreground">{ROTULO_ORIGEM[item.origem]} · </span>{item.descricao}
+                      <span className="text-muted-foreground">{ROTULO_ORIGEM[item.origem]} · </span>{rotuloDoItem(item)}
                     </span>
                     <span className={cn('ml-auto inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold', s.classe)}>
                       <s.icone className="size-3.5" aria-hidden="true" />{s.texto}
                     </span>
                     {item.origem === 'cuidado' && podeRegistrarCuidado && (
                       <button type="button" onClick={() => { setSucesso(''); setCuidadoAberto(item) }}
-                        aria-label={`Registrar ${item.descricao}`}
+                        aria-label={`Registrar ${rotuloDoItem(item)}`}
                         className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg border border-border bg-card px-3 text-sm font-medium hover:bg-accent">
                         <Check className="size-4" aria-hidden="true" /> Registrar
                       </button>
@@ -159,8 +171,13 @@ export function PainelHoje({ residenteId, pode, versao = 0 }: { residenteId: str
           )}
         </section>
       )}
+      {cartaoDeDoses && (
+        <DosesDoDiaDoResidente residenteId={residenteId} nomeResidente={nomeResidente} pode={pode} versao={versao}
+          onRegistrado={carregar} />
+      )}
       <RegistrarCuidado
         item={cuidadoAberto}
+        nomeResidente={nomeResidente}
         onFechar={() => setCuidadoAberto(null)}
         onSalvo={() => { setCuidadoAberto(null); setSucesso('Cuidado registrado.'); carregar() }}
         onFalha={carregar}

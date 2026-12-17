@@ -354,6 +354,9 @@ def test_rbac_por_origem(prontuario_db):
         # full vê ambos
         r=await client.get(_pront_url(res.id), headers=h_full)
         assert {e["origem"] for e in r.json()["items"]} >= {"avaliacao","sinal_vital"}
+        # Revalidacao 16/12: resumo legivel, sem "T:36.5".
+        resumos={e["resumo"] for e in r.json()["items"] if e["origem"]=="sinal_vital"}
+        assert resumos=={"Sinais vitais: temperatura 36,5 °C"}, resumos
         # sem nenhuma permissao de leitura de origem -> 403
         none=await _create_ilpi_user(db, ilpi, permissions={"residentes:atualizar"}, profile_key="none2")
         await db.commit()

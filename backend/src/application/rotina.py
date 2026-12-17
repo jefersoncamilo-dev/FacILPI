@@ -209,16 +209,9 @@ def _janela(programacao, plano, now, desde=None):
     return start, end
 
 
-async def _materialize(db, programacao, plano, context, request, now, desde=None):
-    # Programações da versão anterior do PAIS deixam de gerar futuro.
-    if plano.situacao != "vigente":
-        _fail("PAIS fora de vigencia nao gera ocorrencias")
-    if programacao.situacao != "ativa":
-        _fail("Somente programacao ativa gera ocorrencias")
+def _instantes(programacao, start, end):
+    """Instantes UTC dos horários locais da programação em [start, end)."""
     zone = ZoneInfo(programacao.timezone)
-    start, end = _janela(programacao, plano, now, desde)
-    if end <= start:
-        return
     occurrences = []
     day = start.astimezone(zone).date()
     last = end.astimezone(zone).date()
@@ -228,6 +221,19 @@ async def _materialize(db, programacao, plano, context, request, now, desde=None
             if start <= instant < end:
                 occurrences.append(instant)
         day += timedelta(days=1)
+    return occurrences
+
+
+async def _materialize(db, programacao, plano, context, request, now, desde=None):
+    # Programações da versão anterior do PAIS deixam de gerar futuro.
+    if plano.situacao != "vigente":
+        _fail("PAIS fora de vigencia nao gera ocorrencias")
+    if programacao.situacao != "ativa":
+        _fail("Somente programacao ativa gera ocorrencias")
+    start, end = _janela(programacao, plano, now, desde)
+    if end <= start:
+        return
+    occurrences = _instantes(programacao, start, end)
     # Valida a janela inteira antes de inserir qualquer ocorrência.
     existing = {_utc(value) for value in (await db.scalars(select(m.OcorrenciaCuidado.previsto_em).where(
         m.OcorrenciaCuidado.programacao_id == programacao.id, m.OcorrenciaCuidado.ilpi_id == context.ilpi_id,

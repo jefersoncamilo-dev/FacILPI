@@ -226,9 +226,50 @@ export const SLUGS_ANTIGOS: Record<string, string> = {
   configuracoes: 'gestao',
 }
 
+/**
+ * Revalidação 16/12 (E5.1): o hub antigo juntava telas que hoje estão em mais
+ * de um grupo. Se o perfil não tem o grupo principal (ex.: Enfermagem com o
+ * antigo "Medicamentos", que agora é Gestão), o endereço vai para o próximo
+ * grupo que recebeu telas dele, em vez de parar em "Sem acesso".
+ */
+const DESTINOS_ALTERNATIVOS: Record<string, string[]> = {
+  assistencial: ['coordenacao', 'residentes'],
+  cuidado: ['coordenacao', 'residentes'],
+  farmacia: ['residentes'],
+  medicamentos: ['residentes'],
+  equipe: ['coordenacao'],
+  instituicao: ['coordenacao'],
+  configuracoes: ['coordenacao'],
+  relatorios: ['gestao'],
+}
+
+/** Módulos-link antigos que viraram item de grupo (Meu Plantão, no E5.1). */
+const LINKS_ANTIGOS: Record<string, string> = { plantao: '/plantao' }
+
 /** Endereço do hub de um módulo-grupo. */
 export function rotaDoHub(modulo: ModuloGrupo): string {
   return `/modulos/${modulo.id}`
+}
+
+/**
+ * Para onde vai `/modulos/:slug` quando o slug não é o de um grupo atual:
+ * módulo-link (`plantao`, `alertas`) abre a própria tela; hub antigo abre o
+ * primeiro grupo novo que o perfil vê, ou o principal (que mostra "Sem
+ * acesso") se não vê nenhum. `null` quando não há o que redirecionar.
+ */
+export function destinoDoSlugAntigo(slug: string | undefined, pode: Pode): string | null {
+  if (!slug) return null
+  if (LINKS_ANTIGOS[slug]) return LINKS_ANTIGOS[slug]
+  const link = MODULOS.find(m => m.tipo === 'link' && m.id === slug)
+  if (link?.tipo === 'link' && link.status === 'ativo') return link.to
+  const principal = SLUGS_ANTIGOS[slug]
+  if (!principal) return null
+  const candidatos = [principal, ...(DESTINOS_ALTERNATIVOS[slug] ?? [])]
+  const visivel = candidatos.find(id => {
+    const modulo = MODULOS.find(m => m.id === id)
+    return modulo ? moduloVisivel(modulo, pode) : false
+  })
+  return `/modulos/${visivel ?? principal}`
 }
 
 /** E5.1: o grupo é de quem tem uma das chaves que o definem (sem lista, de todos). */

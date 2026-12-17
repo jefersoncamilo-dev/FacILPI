@@ -32,9 +32,12 @@ describe('Pós-QA E5.7 — registrar cuidado pelo prontuário', () => {
     const user = userEvent.setup()
     responde([BANHO])
     mockPost.mockResolvedValueOnce({ data: {} } as any)
-    render(<MemoryRouter><PainelHoje residenteId="res-1" pode={so(['plantao:ler', 'execucoes:criar'])} /></MemoryRouter>)
+    render(<MemoryRouter><PainelHoje residenteId="res-1" nomeResidente="Maria Sintética" pode={so(['plantao:ler', 'execucoes:criar'])} /></MemoryRouter>)
     await user.click(await screen.findByRole('button', { name: 'Registrar Banho assistido' }))
     const dialogo = within(await screen.findByRole('dialog', { name: 'Registrar cuidado' }))
+    // Revalidação 16/12 (E2.7): o diálogo mostra o nome, não o identificador interno.
+    expect(dialogo.getByText(/Maria Sintética/)).toBeTruthy()
+    expect(dialogo.queryByText(/res-1/)).toBeNull()
     responde([])
     await user.click(dialogo.getByRole('button', { name: 'Realizado' }))
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
@@ -51,3 +54,47 @@ describe('Pós-QA E5.7 — registrar cuidado pelo prontuário', () => {
     expect(screen.queryByRole('button', { name: /Registrar/ })).toBeNull()
   })
 })
+
+describe('Revalidação 16/12 — aba Hoje igual ao Meu Plantão', () => {
+  it('a fila começa 24 h atrás: dose atrasada conta e não aparece "Nada atrasado"', async () => {
+    const ATRASADA = { ...DOSE, previsto_em: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+      medicacao: { medicamento: 'Paracetamol', dose: '1', unidade: 'cp', via: 'oral' } }
+    responde([ATRASADA])
+    render(<MemoryRouter><PainelHoje residenteId="res-1" pode={so(['plantao:ler', 'administracoes:ler'])} /></MemoryRouter>)
+    expect(await screen.findByText('1 atrasado')).toBeTruthy()
+    expect(screen.queryByText('Nada atrasado')).toBeNull()
+    // Sem a lista de doses do dia, a dose fica na fila com o nome do remédio.
+    expect(screen.getByText('Paracetamol 1 cp')).toBeTruthy()
+    const params = (mockGet.mock.calls.find(c => c[0] === '/plantao/')![1] as any).params
+    const desde = new Date(params.a_partir_de).getTime()
+    expect(Date.now() - desde).toBeGreaterThan(23 * 60 * 60 * 1000)
+  })
+
+  it('com doses_previstas:ler, as doses do dia usam o cartão da Medicação (feita, recusada, com o nome)', async () => {
+    const hoje = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+    mockGet.mockImplementation(((url: string) => {
+      if (url === '/plantao/') return Promise.resolve({ data: [BANHO, { ...DOSE, previsto_em: hoje }] } as any)
+      if (url === '/prescricoes/') return Promise.resolve({ data: [{ id: 'p1', residente_id: 'res-1', medicamento_id: 'm1', situacao: 'ativa',
+        dose: '1', unidade: 'cp', via: 'oral', medicamento_snapshot: { nome: 'Losartana' } }] } as any)
+      if (url === '/doses-previstas/') return Promise.resolve({ data: [
+        { id: 'd1', residente_id: 'res-1', prescricao_id: 'p1', previsto_em: hoje, situacao: 'prevista', pendente: false },
+        { id: 'd2', residente_id: 'res-1', prescricao_id: 'p1', previsto_em: hoje, situacao: 'prevista', pendente: false },
+      ] } as any)
+      if (url === '/administracoes/') return Promise.resolve({ data: [
+        { id: 'a1', residente_id: 'res-1', dose_prevista_id: 'd1', resultado: 'administrada', ocorrido_em: hoje, executor_nome: 'Juliana Prado' },
+        { id: 'a2', residente_id: 'res-1', dose_prevista_id: 'd2', resultado: 'recusada', ocorrido_em: hoje, executor_nome: 'Juliana Prado' },
+      ] } as any)
+      throw new Error(`URL inesperada: ${url}`)
+    }) as any)
+    render(<MemoryRouter><PainelHoje residenteId="res-1" pode={so(['plantao:ler', 'administracoes:ler', 'doses_previstas:ler'])} /></MemoryRouter>)
+    const doses = await screen.findByRole('region', { name: 'Doses de hoje' })
+    expect(await within(doses).findByText(/^Feita .* por Juliana Prado$/)).toBeTruthy()
+    expect(within(doses).getByText(/^Recusada .* por Juliana Prado$/)).toBeTruthy()
+    expect(within(doses).getAllByText('Losartana 1 cp')).toHaveLength(2)
+    // A dose não se repete na fila de "O que está previsto".
+    const fila = screen.getByRole('region', { name: 'O que está previsto' })
+    expect(within(fila).queryByText(/Dose prevista de medicação/)).toBeNull()
+    expect(within(fila).getByText('Banho assistido')).toBeTruthy()
+  })
+})
+

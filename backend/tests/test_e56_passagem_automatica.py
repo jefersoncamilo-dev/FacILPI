@@ -73,7 +73,8 @@ def test_passagem_traz_sinal_alterado_e_dose_recusada(passagem_db):
         assert fora["id"] not in {i.get("referencia_id") for i in previa["itens"]}
         d = doses[0]
         assert (d["origem"], d["residente_nome"]) == ("atividade", "Hilda Sintetica")
-        assert d["titulo"] == "Dose recusada: Medicamento Sintetico 1 (Recusou, disse estar enjoada)"
+        # Revalidação 16/12 (falha 9): com a unidade ("cp", "comprimido").
+        assert d["titulo"] == "Dose recusada: Medicamento Sintetico 1 comprimido (Recusou, disse estar enjoada)"
         # A intercorrência aberta continua entrando como antes.
         assert ("intercorrencia", x["leve"].id) in {(i["origem"], i["referencia_id"]) for i in previa["itens"]}
 
@@ -96,4 +97,9 @@ def test_passagem_traz_sinal_alterado_e_dose_recusada(passagem_db):
         [pendente] = await _ok(await client.get(URL + "/", headers=h_enf2))
         item = next(i for i in pendente["itens"] if i.get("regra") == "dose_nao_administrada")
         assert item["situacao_atual"] == "estornado"
+        # Anulada, a dose volta a ficar sem registro; a prévia diz qual é o remédio (duas doses
+        # do mesmo horário não parecem a mesma).
+        previa = await _ok(await client.get(f"{URL}/previa", headers=h_ju))
+        sem_registro = [i["titulo"] for i in previa["itens"] if i.get("regra") == "medicacao"]
+        assert sem_registro == ["Dose de medicação sem registro: Medicamento Sintetico 1 comprimido"], sem_registro
     asyncio.run(_client(passagem_db, op))

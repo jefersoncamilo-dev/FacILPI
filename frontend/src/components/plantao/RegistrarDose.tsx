@@ -28,7 +28,8 @@ export function RegistrarDose({ item, nomeResidente, onFechar, onSalvo, onFalha 
   item: DoseParaRegistrar | null
   nomeResidente?: string
   onFechar: () => void
-  onSalvo: (item: DoseParaRegistrar) => void
+  /** `resultado`: o que foi gravado, para a mensagem dizer "Recusa registrada" e não "Administração". */
+  onSalvo: (item: DoseParaRegistrar, resultado: ResultadoDose) => void
   /** Falha que não é divergência (ex.: outro plantonista já registrou): quem abriu recarrega. */
   onFalha?: () => void
 }) {
@@ -73,7 +74,7 @@ export function RegistrarDose({ item, nomeResidente, onFechar, onSalvo, onFalha 
         ...(divergencias && form.justificativaDivergencia.trim()
           ? { justificativa_divergencia: form.justificativaDivergencia.trim() } : {}),
       })
-      onSalvo(item)
+      onSalvo(item, form.resultadoDose)
     } catch (e) {
       // E1.3 (#372): divergência (quantidade, fora da janela) — mostra o que diverge e pede justificativa.
       const pendentes = divergenciasPendentes(e)

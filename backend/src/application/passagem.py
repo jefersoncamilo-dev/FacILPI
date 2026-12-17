@@ -207,6 +207,11 @@ async def _plantao_ativo(db, context, funcionario) -> Optional[m.Plantao]:
         m.Plantao.situacao == "em_andamento"))).scalar_one_or_none()
 
 
+def _dose_por_extenso(nome, dose, unidade) -> str:
+    """'Paracetamol 750 mg 1 cp': remédio, quantidade e unidade (revalidação 16/12, falha 9)."""
+    return " ".join(str(parte) for parte in (nome, dose, unidade) if parte)
+
+
 async def montar_previa(db: AsyncSession, context: SecurityContext, areas: list[tuple[str, str]],
                         janela_inicio: datetime, agora: datetime) -> list[dict]:
     """Parte automatica, so com dados reais e o RBAC de quem entrega."""
@@ -253,15 +258,20 @@ async def montar_previa(db: AsyncSession, context: SecurityContext, areas: list[
         for p in pendencias:
             if p["origem"] == "intercorrencia" or not no_escopo(p["residente_id"]):
                 continue
-            rotulo = "Cuidado sem registro" if p["origem"] == "cuidado" else "Dose de medicação sem registro"
+            if p["origem"] == "cuidado":
+                titulo = f"Cuidado sem registro: {p['descricao']}"
+            else:
+                # Revalidação 16/12 (falha 9): sem o remédio, duas doses do mesmo horário pareciam a mesma.
+                med = p.get("medicacao") or {}
+                titulo = (f"Dose de medicação sem registro: {_dose_por_extenso(med.get('medicamento'), med.get('dose'), med.get('unidade'))}"
+                          if med.get("medicamento") else "Dose de medicação sem registro")
             itens.append({"origem": "atividade", "regra": p["origem"], "referencia_id": p["registro_id"],
-                          "residente_id": p["residente_id"], "previsto_em": p["previsto_em"],
-                          "titulo": f"{rotulo}: {p['descricao']}" if p["origem"] == "cuidado" else rotulo})
+                          "residente_id": p["residente_id"], "previsto_em": p["previsto_em"], "titulo": titulo})
 
     if "plantao:ler" in chaves and "administracoes:ler" in chaves:
         # E5.6: dose recusada ou omitida neste plantão (registro vigente), com o medicamento e o motivo.
-        for adm, nome, dose in (await db.execute(
-                select(m.Administracao, m.Medicamento.nome, m.Prescricao.dose)
+        for adm, nome, dose, unidade in (await db.execute(
+                select(m.Administracao, m.Medicamento.nome, m.Prescricao.dose, m.Prescricao.unidade)
                 .join(m.Prescricao, (m.Prescricao.id == m.Administracao.prescricao_id) & (m.Prescricao.ilpi_id == m.Administracao.ilpi_id))
                 .join(m.Medicamento, (m.Medicamento.id == m.Prescricao.medicamento_id) & (m.Medicamento.ilpi_id == m.Prescricao.ilpi_id))
                 .where(m.Administracao.ilpi_id == context.ilpi_id, m.Administracao.resultado.in_(("recusada", "omitida")),
@@ -273,7 +283,8 @@ async def montar_previa(db: AsyncSession, context: SecurityContext, areas: list[
             como = "recusada" if adm.resultado == "recusada" else "não administrada"
             itens.append({"origem": "atividade", "regra": DOSE_NAO_ADMINISTRADA, "referencia_id": adm.id,
                           "residente_id": adm.residente_id, "previsto_em": _utc(adm.ocorrido_em),
-                          "titulo": f"Dose {como}: {nome} {dose}" + (f" ({adm.justificativa})" if adm.justificativa else "")})
+                          "titulo": f"Dose {como}: {_dose_por_extenso(nome, dose, unidade)}"
+                                    + (f" ({adm.justificativa})" if adm.justificativa else "")})
 
     if "ausencias:ler" in chaves:
         for a in (await db.scalars(select(m.Ausencia).where(

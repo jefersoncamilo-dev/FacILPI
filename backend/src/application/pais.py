@@ -23,7 +23,7 @@ from ..infrastructure import models as m
 from ..infrastructure.database import get_db
 from . import schemas as s
 from .audit import add_audit
-from .security import RESOURCE_NOT_FOUND, SecurityContext, require_ilpi_context, require_permission
+from .security import RESOURCE_NOT_FOUND, SecurityContext, registrar_negativa, require_ilpi_context, require_permission
 
 
 planos_router = APIRouter(prefix="/planos-cuidados", tags=["planos-cuidados"], dependencies=[Depends(require_ilpi_context)])
@@ -166,6 +166,9 @@ async def _plano_response(db, obj):
     result["aprovador_nome"] = nomes.get(obj.aprovador_funcionario_id)
     for meta in result["metas"]:
         meta["responsavel_nome"] = nomes.get(meta.get("responsavel_funcionario_id"))
+    sucessora = (await db.execute(select(m.PlanoCuidados.id, m.PlanoCuidados.versao).where(
+        m.PlanoCuidados.anterior_id == obj.id, m.PlanoCuidados.ilpi_id == obj.ilpi_id))).first()
+    result["sucessora_id"], result["sucessora_versao"] = (sucessora[0], sucessora[1]) if sucessora else (None, None)
     return result
 
 
@@ -309,10 +312,12 @@ async def aprovar_plano(id: str, request: Request, payload: s.FuncionarioRef | N
         # P14 (decisao do PO, 12/12): segregacao. Quem elaborou (autor do plano) ou
         # revisou nao da a aprovacao final; ela e de outra pessoa habilitada (ex.: RT).
         if obj.autor_id == context.user.id or obj.revisor_funcionario_id == aprovador.id:
-            raise HTTPException(status_code=403, detail={
-                "code": SEGREGACAO_PAIS,
-                "message": "Quem elaborou ou revisou este plano não pode aprová-lo. "
-                           "Peça a aprovação a outra pessoa habilitada (ex.: RT)."})
+            mensagem = ("Quem elaborou ou revisou este plano não pode aprová-lo. "
+                        "Peça a aprovação a outra pessoa habilitada (ex.: RT).")
+            # Revalidação 16/12 (falha 12): a tentativa recusada fica na auditoria.
+            await registrar_negativa(db, context, "planos_cuidados:aprovar", request, obj.residente_id,
+                                     motivo=mensagem)
+            raise HTTPException(status_code=403, detail={"code": SEGREGACAO_PAIS, "message": mensagem})
         await _completude(db, obj, context)
         before = _data(obj)
         obj.situacao, obj.aprovador_funcionario_id, obj.aprovado_em = "aprovado", aprovador.id, _now()
@@ -358,7 +363,13 @@ async def nova_versao_plano(id: str, payload: s.NovaVersao, request: Request,
         successor = await db.scalar(select(m.PlanoCuidados.id).where(
             m.PlanoCuidados.anterior_id == obj.id, m.PlanoCuidados.ilpi_id == context.ilpi_id))
         if successor is not None:
-            _fail("Versao ja possui sucessora; bifurcacao bloqueada")
+            versao = await db.scalar(select(m.PlanoCuidados.versao).where(m.PlanoCuidados.id == successor))
+            mensagem = (f"Este plano já tem uma versão mais nova (versão {versao}). "
+                        "Abra a versão mais nova para continuar ou criar a próxima.")
+            # Revalidação 16/12 (falhas 5 e 12): recusa com mensagem clara e na auditoria.
+            await registrar_negativa(db, context, "planos_cuidados:atualizar", request, obj.residente_id,
+                                     motivo=mensagem)
+            _fail(mensagem)
         new = m.PlanoCuidados(
             residente_id=obj.residente_id, ilpi_id=context.ilpi_id, autor_id=context.user.id,
             versao=obj.versao + 1, situacao="rascunho", data_inicial=obj.data_inicial,

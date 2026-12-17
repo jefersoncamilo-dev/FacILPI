@@ -23,9 +23,13 @@ beforeEach(() => {
       { id: 's1', alerta_id: 'cuidados_sem_registro:r2', regra: 'cuidados_sem_registro', residente_id: 'r2', por_nome: 'Bia',
         assumido_em: '2026-09-28T10:30:00Z', encerrado_em: '2026-09-28T11:30:00Z' },
     ] } as any)
+    if (url === '/administracoes/') return Promise.resolve({ data: doses } as any)
     return Promise.reject(new Error(`inesperado ${url}`))
   })
 })
+
+let doses: unknown[] = []
+beforeEach(() => { doses = [] })
 
 describe('Feitos/Expirados do turno (G5 #198)', () => {
   it('só carrega ao abrir, lê desde o início do plantão e nunca escreve', async () => {
@@ -42,5 +46,17 @@ describe('Feitos/Expirados do turno (G5 #198)', () => {
     expect(screen.getByText(/Rita Sintetica/)).toBeTruthy()
     expect(screen.getByText(/assumido por Bia/)).toBeTruthy()
     expect(mockPost).not.toHaveBeenCalled()
+  })
+
+  it('revalidação 16/12 (E5.8): doses feitas e recusadas do turno aparecem com o nome do remédio', async () => {
+    doses = [
+      { id: 'a1', residente_id: 'r1', dose_prevista_id: 'd1', resultado: 'recusada', ocorrido_em: '2026-09-28T11:30:00Z',
+        descricao: 'Paracetamol', dose_prescrita: '1', unidade: 'cp', executor_nome: 'Juliana' },
+    ]
+    render(<FeitosExpirados nomes={{ r1: 'Hilda Sintetica' }} iniciarAberto />)
+    expect(await screen.findByText('Paracetamol 1 cp')).toBeTruthy()
+    expect(screen.getByText(/Hilda Sintetica · Recusada/)).toBeTruthy()
+    expect(screen.getByText('Banho')).toBeTruthy()
+    expect(mockGet).toHaveBeenCalledWith('/administracoes/', { params: { a_partir_de: INICIO, limit: 200 } })
   })
 })

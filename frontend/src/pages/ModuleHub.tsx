@@ -2,7 +2,7 @@ import { Link, Navigate, useParams } from 'react-router'
 import { Lock } from 'lucide-react'
 import { usePermissoes } from '../context/PermissoesContext'
 import { ModuleHubCard } from '../components/shell/ModuleHubCard'
-import { itensVisiveis, moduloPorSlug } from '../components/shell/navegacao'
+import { destinoDoSlugAntigo, itensVisiveis, moduloPorSlug } from '../components/shell/navegacao'
 import { Button } from '../components/ui/button'
 import { Skeleton } from '../components/ui/feedback'
 import { EmptyState } from '../components/ui/states'
@@ -10,7 +10,8 @@ import { EmptyState } from '../components/ui/states'
 /**
  * UX-00C: página-hub de um módulo (`/modulos/:modulo`).
  *
- * - Slug desconhecido, módulo futuro ou módulo-link → volta ao Início.
+ * - Slug desconhecido ou módulo futuro → volta ao Início; módulo-link
+ *   (`/modulos/plantao`) abre a própria tela.
  * - Módulo ativo sem item permitido → "Sem acesso a este módulo" (rota
  *   válida, sem permissão — diferente de rota inválida).
  * - Só lista telas existentes e permitidas; nada aqui autoriza — cada rota
@@ -21,9 +22,14 @@ export function ModuleHub() {
   const { status, pode } = usePermissoes()
   const modulo = moduloPorSlug(slug)
 
+  // UX-NAV-1 e revalidação E5.1: hub antigo ou módulo-link vai para a tela
+  // nova que o perfil vê. Espera as permissões para escolher o grupo.
+  if (slug && (slug !== modulo?.id)) {
+    if (status === 'carregando') return <Skeleton className="h-[88px] w-full rounded-card" />
+    const destino = destinoDoSlugAntigo(slug, pode)
+    if (destino) return <Navigate to={destino} replace />
+  }
   if (!modulo) return <Navigate to="/" replace />
-  // UX-NAV-1: endereço de hub antigo vai para o hub da seção nova.
-  if (slug !== modulo.id) return <Navigate to={`/modulos/${modulo.id}`} replace />
 
   const Icone = modulo.icon
   const itens = itensVisiveis(modulo, pode)

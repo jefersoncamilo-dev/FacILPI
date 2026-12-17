@@ -36,10 +36,10 @@ const REGISTRO: Registro = {
   created_at: '2026-09-20T13:00:00Z', estornado_em: null, motivo_estorno: null,
 }
 
-function montar(permissoes: string[]) {
+function montar(permissoes: string[], registros: Registro[] = [REGISTRO]) {
   mockPermissoes.mockResolvedValue({ data: { scope: 'ilpi', permissoes } } as any)
   mockGet.mockImplementation(async (url: string) =>
-    (url.endsWith('/registro-violencia') ? { data: [REGISTRO] } : { data: [] }) as any)
+    (url.endsWith('/registro-violencia') ? { data: registros } : { data: [] }) as any)
   return render(
     <AuthProvider>
       <MemoryRouter>
@@ -75,6 +75,19 @@ describe('E4.5 registro restrito de violência', () => {
     expect(await within(cartao).findByText('Neto retinha o benefício')).toBeInTheDocument()
     expect(within(cartao).getByText('Houve denúncia ou registro: Delegacia do Idoso')).toBeInTheDocument()
     expect(within(cartao).queryByRole('button', { name: 'Estornar' })).not.toBeInTheDocument()
+  })
+
+  it('revalidação 16/12: com a chave de registrar, "Estornar" só aparece onde o backend permite (autor ou RT)', async () => {
+    const user = userEvent.setup()
+    const DE_OUTRA_PESSOA = { ...REGISTRO, id: 'rv-2', observacao: 'Registro de outra pessoa', pode_estornar: false }
+    const PROPRIO = { ...REGISTRO, id: 'rv-3', observacao: 'Registro próprio', pode_estornar: true }
+    montar(['registro_violencia:ler', 'registro_violencia:registrar'], [DE_OUTRA_PESSOA, PROPRIO])
+    const cartao = await screen.findByRole('region', { name: /registro restrito/i })
+    await user.click(within(cartao).getByRole('button', { name: 'Ver registros' }))
+    const outro = (await within(cartao).findByText('Registro de outra pessoa')).closest('li') as HTMLElement
+    const proprio = within(cartao).getByText('Registro próprio').closest('li') as HTMLElement
+    expect(within(outro).queryByRole('button', { name: 'Estornar' })).not.toBeInTheDocument()
+    expect(within(proprio).getByRole('button', { name: 'Estornar' })).toBeInTheDocument()
   })
 
   it('quem registra envia tipo, denúncia e observação, sem autoria', async () => {

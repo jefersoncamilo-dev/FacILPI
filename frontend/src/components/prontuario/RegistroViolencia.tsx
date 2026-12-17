@@ -78,7 +78,7 @@ export function RegistroViolencia({ residenteId }: { residenteId: string }) {
               <p className="text-xs text-muted-foreground">{r.autor_nome} · {formatDateTime(r.created_at)}</p>
               {r.estornado_em ? (
                 <p className="text-xs text-muted-foreground">Estornado em {formatDateTime(r.estornado_em)}: {r.motivo_estorno}</p>
-              ) : podeRegistrar && (
+              ) : podeRegistrar && r.pode_estornar && (
                 <Button variant="ghost" size="sm" onClick={() => setEstornando(r)}>Estornar</Button>
               )}
             </li>

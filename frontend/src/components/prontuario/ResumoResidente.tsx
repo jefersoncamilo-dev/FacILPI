@@ -28,6 +28,18 @@ type Prescricao = {
   via: string | null
   frequencia: string | null
   medicamento_snapshot: { nome?: string | null } | null
+  programacao?: { horarios?: string[] | null } | null
+}
+
+/**
+ * Revalidação 16/12: com horários, o resumo sai deles (mesma regra do cartão da
+ * Medicação, E3.4). O texto livre "frequência" é copiado da versão anterior na
+ * substituição e podia citar os horários antigos.
+ */
+export function horariosDaPrescricao(p: Pick<Prescricao, 'frequencia' | 'programacao'>): string | null {
+  const horarios = p.programacao?.horarios ?? []
+  if (horarios.length) return `${horarios.length === 1 ? '1 vez' : `${horarios.length} vezes`} ao dia: ${horarios.join(', ')}`
+  return p.frequencia || null
 }
 
 type Fonte<T> = { status: 'carregando' } | { status: 'ok'; dados: T } | { status: 'erro' }
@@ -111,7 +123,7 @@ function CardPrescricoes({ residenteId }: { residenteId: string }) {
                 <li key={p.id}>
                   <span className="font-medium text-foreground">{p.medicamento_snapshot?.nome || 'Medicamento'}</span>{' '}
                   <span className="text-muted-foreground">
-                    {[[p.dose, p.unidade].filter(Boolean).join(' '), p.via, p.frequencia].filter(Boolean).join(' · ')}
+                    {[[p.dose, p.unidade].filter(Boolean).join(' '), p.via, horariosDaPrescricao(p)].filter(Boolean).join(' · ')}
                   </span>
                 </li>
               ))}

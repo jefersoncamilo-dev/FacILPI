@@ -762,7 +762,7 @@ function AtividadeRecente({ nomes }: { nomes: Map<string, string> }) {
         <div className="space-y-3">
           {carga.parcial && <p className="text-xs text-alerta-forte">Parte da atividade não pôde ser consultada agora.</p>}
           {carga.registros.length === 0 ? (
-            carga.parcial ? null : <Vazio icon={Activity} titulo={`Nenhum registro nas últimas ${JANELA_ATIVIDADE_H} horas`} texto="Sinais vitais e intercorrências registrados aparecem aqui." />
+            carga.parcial ? null : <Vazio icon={Activity} titulo={`Nenhum sinal vital ou intercorrência nas últimas ${JANELA_ATIVIDADE_H} horas`} texto="Este quadro mostra só sinais vitais e intercorrências. Doses e cuidados ficam em Meu Plantão e na ficha de cada residente." />
           ) : (
             <ul className="relative space-y-0.5">
               {/* Trilho da linha do tempo, atrás dos pontos. */}

@@ -8,7 +8,8 @@ personalizado, mesmo que o banco as conceda.
 
 Cada leitura gera auditoria (``registro_violencia.lido``). A trilha guarda
 quem leu, quando e de qual residente, nunca o conteúdo: a auditoria é lida
-pelo Gestor. Registro não se apaga nem se edita: correção é estorno com motivo.
+pelo Gestor. Registro não se apaga nem se edita: correção é estorno com motivo,
+feito por quem registrou ou pela RT (revalidação 16/12, menor privilégio).
 """
 
 from __future__ import annotations
@@ -24,7 +25,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..infrastructure import models as m
 from ..infrastructure.database import get_db
 from .audit import add_audit
-from .security import RESOURCE_NOT_FOUND, SecurityContext, require_ilpi_context, require_permission
+from .security import (
+    RESOURCE_NOT_FOUND, SecurityContext, pode_estornar_registro_restrito, registrar_negativa, require_ilpi_context,
+    require_permission,
+)
 
 router = APIRouter(prefix="/residentes", tags=["registro-violencia"], dependencies=[Depends(require_ilpi_context)])
 
@@ -87,6 +91,13 @@ class RegistroSaida(BaseModel):
     created_at: datetime
     estornado_em: Optional[datetime] = None
     motivo_estorno: Optional[str] = None
+    # Calculado pela sessão (autor ou RT); a tela só esconde o botão.
+    pode_estornar: bool = False
+
+
+def _saida(obj, context) -> RegistroSaida:
+    return RegistroSaida.model_validate(obj).model_copy(update={
+        "pode_estornar": obj.estornado_em is None and pode_estornar_registro_restrito(context, obj.autor_id)})
 
 
 async def _residente(db, residente_id, context):
@@ -111,7 +122,7 @@ async def listar(residente_id: str, request: Request, db: AsyncSession = Depends
     # Toda leitura deixa trilha, mesmo quando não há registro.
     _auditar(db, request, context, "registro_violencia.lido", residente_id, residente_id)
     await db.commit()
-    return itens
+    return [_saida(i, context) for i in itens]
 
 
 @router.post("/{residente_id}/registro-violencia", response_model=RegistroSaida, status_code=201)
@@ -125,7 +136,7 @@ async def registrar(residente_id: str, payload: RegistroNovo, request: Request, 
     _auditar(db, request, context, "registro_violencia.registrado", obj.id, residente_id)
     await db.commit()
     await db.refresh(obj)
-    return obj
+    return _saida(obj, context)
 
 
 @router.post("/{residente_id}/registro-violencia/{registro_id}/estornar", response_model=RegistroSaida)
@@ -136,10 +147,17 @@ async def estornar(residente_id: str, registro_id: str, payload: Estorno, reques
         m.RegistroViolencia.residente_id == residente_id).with_for_update())
     if obj is None:
         _nao_encontrado()
+    # Depois do 404 (outra ILPI segue sem revelar existência) e antes do 409.
+    if not pode_estornar_registro_restrito(context, obj.autor_id):
+        # Nada foi alterado: o commit da negativa só grava a auditoria e solta a trava.
+        await registrar_negativa(db, context, REGISTRAR, request, residente_id)
+        raise HTTPException(status_code=403, detail={
+            "code": "ESTORNO_SO_AUTOR_OU_RT",
+            "message": "Só quem fez o registro ou a RT pode estorná-lo."})
     if obj.estornado_em is not None:
         raise HTTPException(status_code=409, detail={"code": "JA_ESTORNADO", "message": "Este registro já foi estornado."})
     obj.estornado_em, obj.estornado_por, obj.motivo_estorno = datetime.now(timezone.utc), context.user.id, payload.motivo
     _auditar(db, request, context, "registro_violencia.estornado", obj.id, residente_id)
     await db.commit()
     await db.refresh(obj)
-    return obj
+    return _saida(obj, context)
