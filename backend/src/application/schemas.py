@@ -941,6 +941,18 @@ class C5AdministracaoCreate(C5Resultado):
     justificativa_divergencia: Optional[Annotated[str, Field(min_length=1, max_length=2000)]] = None
 
 
+class C5AdministracaoSobDemandaCreate(C5Resultado):
+    """#435 (Fase B, M2): dose do SOS, criada junto da administracao.
+
+    D13: so `administrada` ou `recusada` (`omitida` nao se aplica a quem nao tem
+    horario). `motivo`: por que foi preciso agora; fica na dose sob demanda.
+    """
+    prescricao_id: C5ShortText
+    resultado: Literal["administrada", "recusada"]
+    motivo: Annotated[str, Field(min_length=1, max_length=500)]
+    justificativa_divergencia: Optional[Annotated[str, Field(min_length=1, max_length=2000)]] = None
+
+
 class C5Estorno(C5Motivo):
     substituto: Optional[C5Resultado] = None
 
@@ -983,6 +995,17 @@ class C5AlertaConfirmado(BaseModel):
     justificativa: Optional[str] = None
     confirmado_em: Optional[datetime] = None
     confirmado_por_nome: Optional[str] = None
+
+
+class C5SosResumo(BaseModel):
+    """#435: calculado na leitura, sobre os registros vigentes da prescricao e das
+    versoes que ela substituiu. Informa; quem decide dar e o profissional (D11)."""
+    ultimo_registro_em: Optional[datetime] = None
+    ultimo_resultado: Optional[str] = None
+    ultima_administrada_em: Optional[datetime] = None
+    # ultima administrada + intervalo minimo; None sem dose dada.
+    pode_a_partir_de: Optional[datetime] = None
+    administradas_24h: int = 0
 
 
 class C5PrescricaoResponse(BaseModel):
@@ -1031,6 +1054,8 @@ class C5PrescricaoResponse(BaseModel):
     # #387 (E2.7): motivo da substituicao (da versao seguinte) e alertas confirmados.
     motivo_substituicao: Optional[str] = None
     alertas_confirmados: list[C5AlertaConfirmado] = Field(default_factory=list)
+    # #435: so no SOS — o que foi dado do mesmo tratamento, para a tela da M4 (#437).
+    sos_resumo: Optional[C5SosResumo] = None
 
 
 class C5DoseResponse(BaseModel):
@@ -1048,6 +1073,8 @@ class C5DoseResponse(BaseModel):
     created_at: datetime
     # 062 (#434): `sob_demanda` e a dose do SOS, criada junto da administracao (#435).
     origem: str = "programada"
+    # 063 (#435): por que o SOS foi preciso naquela hora.
+    motivo_sob_demanda: Optional[str] = None
 
 
 class C5AdministracaoResponse(BaseModel):
@@ -1080,6 +1107,9 @@ class C5AdministracaoResponse(BaseModel):
     dose_prescrita: Optional[str] = None
     unidade: Optional[str] = None
     anulada: Optional[bool] = None
+    # #435: origem da dose ("sob_demanda" = SOS) e o motivo, no registro sob demanda e na listagem.
+    origem: Optional[str] = None
+    motivo_sob_demanda: Optional[str] = None
 
     @field_validator("quantidade_realizada", mode="before")
     @classmethod

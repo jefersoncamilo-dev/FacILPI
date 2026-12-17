@@ -715,6 +715,7 @@ async def meu_plantao(a_partir_de: AwareDatetime | None = None, ate: AwareDateti
     doses = [] if not ve_doses else (await db.execute(select(m.DosePrevista, True).where(
         m.DosePrevista.ilpi_id == context.ilpi_id,
         m.DosePrevista.situacao == "prevista",
+        m.DosePrevista.origem == "programada",  # #435: SOS nao e item a fazer do plantao
         m.DosePrevista.residente_id.not_in(saidos),
         m.DosePrevista.previsto_em >= inicio, m.DosePrevista.previsto_em < fim,
         ~_has_admin_vigente(),
