@@ -8,7 +8,7 @@ import {
 } from '../../services/anamneseSocial'
 import { avaliacoesApi, escalaCorrespondente, type Avaliacao, type Escala } from '../../services/avaliacoes'
 import { getIntercorrencias } from '../../services/intercorrencias'
-import { getPrescricoes } from '../../services/medicacao'
+import { getPrescricoes, rotuloPosologia } from '../../services/medicacao'
 import { useAlergiasResidente } from '../../hooks/useAlergias'
 import { useContextoResidente } from '../../hooks/useContextoResidente'
 import { Button } from '../ui/button'
@@ -274,7 +274,12 @@ export function ResumoDeLeitura({ residenteId }: { residenteId: string }) {
     }
     if (podePrescricoes) {
       getPrescricoes(residenteId).then(ps => {
-        const ativas = ps.filter(p => p.situacao === 'ativa').map(p => p.medicamento_snapshot?.nome).filter(Boolean)
+        // #436: SOS e "a cada X h" aparecem com o rótulo da posologia; horário fixo, só o nome.
+        const ativas = ps.filter(p => p.situacao === 'ativa' && p.medicamento_snapshot?.nome).map(p => {
+          const nome = p.medicamento_snapshot!.nome!
+          return p.tipo_posologia === 'se_necessario' || p.tipo_posologia === 'intervalo'
+            ? `${nome} (${rotuloPosologia(p, { comHorarios: false })})` : nome
+        })
         por('medicacao', { rotulo: 'Medicação em uso', texto: ativas.length ? ativas.join(', ') : 'Nenhuma prescrição ativa' })
       }).catch(() => undefined)
     }

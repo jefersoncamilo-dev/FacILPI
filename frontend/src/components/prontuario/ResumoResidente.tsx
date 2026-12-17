@@ -11,6 +11,7 @@ import { Badge } from '../ui/feedback'
 import { ResumoSocial } from './SocialFamilia'
 import { alergiasGraves } from '../residente/FaixaSeguranca'
 import type { Alergia } from '../../services/alergias'
+import { rotuloPosologia, type Posologia } from '../../services/medicacao'
 
 /**
  * M4 (#186): Resumo do residente. Cada card lê a sua fonte oficial e só existe
@@ -29,17 +30,16 @@ type Prescricao = {
   frequencia: string | null
   medicamento_snapshot: { nome?: string | null } | null
   programacao?: { horarios?: string[] | null } | null
-}
+} & Posologia
 
 /**
  * Revalidação 16/12: com horários, o resumo sai deles (mesma regra do cartão da
  * Medicação, E3.4). O texto livre "frequência" é copiado da versão anterior na
  * substituição e podia citar os horários antigos.
+ * #436: "Se necessário · indicação" e "a cada X h" vêm do tipo de posologia.
  */
-export function horariosDaPrescricao(p: Pick<Prescricao, 'frequencia' | 'programacao'>): string | null {
-  const horarios = p.programacao?.horarios ?? []
-  if (horarios.length) return `${horarios.length === 1 ? '1 vez' : `${horarios.length} vezes`} ao dia: ${horarios.join(', ')}`
-  return p.frequencia || null
+export function horariosDaPrescricao(p: Pick<Prescricao, 'frequencia' | 'programacao' | keyof Posologia>): string | null {
+  return rotuloPosologia(p)
 }
 
 type Fonte<T> = { status: 'carregando' } | { status: 'ok'; dados: T } | { status: 'erro' }
