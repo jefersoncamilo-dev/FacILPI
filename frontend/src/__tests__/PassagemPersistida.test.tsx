@@ -201,6 +201,20 @@ describe('Pós-QA E5.6 — itens automáticos e histórico', () => {
     expect(within(cartao).getAllByText('Ainda aberto')).toHaveLength(1)
   })
 
+  it('revalidação 16/12 (falha 9): pendência prevista antes do período diz que é de antes', async () => {
+    mockGet.mockResolvedValue({ data: [passagem({ itens: [
+      item({ id: 'h1', origem: 'atividade', regra: 'medicacao', titulo: 'Dose de medicação sem registro: Losartana 50 mg 1 cp',
+        previsto_em: '2026-09-28T08:00:00Z', situacao_atual: 'aberto' }),
+      item({ id: 'h2', origem: 'atividade', regra: 'cuidado', titulo: 'Cuidado sem registro: Banho',
+        previsto_em: '2026-09-28T12:00:00Z', situacao_atual: 'aberto' }),
+    ] })] } as any)
+    render(<PassagensAReceber podeReceber />)
+    const cartao = await screen.findByRole('article', { name: 'Passagem de Ana Sintetica' })
+    expect(within(cartao).getByText('Dose de medicação sem registro: Losartana 50 mg 1 cp').nextElementSibling?.textContent)
+      .toMatch(/antes deste período, ainda sem registro$/)
+    expect(within(cartao).getByText('Cuidado sem registro: Banho').nextElementSibling?.textContent).not.toMatch(/antes deste período/)
+  })
+
   it('o histórico lista as passagens confirmadas, com quem entregou e quem recebeu', async () => {
     mockGet.mockResolvedValue({ data: [passagem({ situacao: 'recebida', recebida_por_nome: 'Juliana Sintetica', recebida_em: '2026-09-28T22:10:00Z' })] } as any)
     render(<HistoricoPassagens />)
