@@ -2,10 +2,31 @@ import { api } from './api'
 import { fusoIlpi, limitesDoDiaLocal } from '../lib/tempo'
 
 // Espelha os schemas C5 de backend/src/application/schemas.py e as rotas de
-// backend/src/application/medicacao.py. Sem PRN, estoque ou lote (DOMAIN_RULES,
+// backend/src/application/medicacao.py. Sem estoque ou lote (DOMAIN_RULES,
 // seção Medicação). Tenant e autoria vêm da sessão; nada disso é enviado daqui.
+// #434/#436: posologia por horários fixos, "a cada X horas" ou "se necessário" (SOS).
 
 export type SituacaoPrescricao = 'rascunho' | 'ativa' | 'suspensa' | 'encerrada' | 'substituida'
+
+export type TipoPosologia = 'horarios_fixos' | 'intervalo' | 'se_necessario'
+
+/** D9: só divisores de 24, para o dia fechar sempre nos mesmos horários. */
+export const INTERVALOS_HORAS = [1, 2, 3, 4, 6, 8, 12, 24] as const
+
+export const ROTULO_TIPO_POSOLOGIA: Record<TipoPosologia, string> = {
+  horarios_fixos: 'Horários fixos',
+  intervalo: 'A cada X horas',
+  se_necessario: 'Se necessário',
+}
+
+/** Campos de posologia da prescrição (C5PrescricaoCreate/Response, 062). */
+export interface Posologia {
+  tipo_posologia?: TipoPosologia | string | null
+  intervalo_horas?: number | null
+  sos_indicacao?: string | null
+  sos_intervalo_minimo_min?: number | null
+  sos_max_doses_24h?: number | null
+}
 
 export interface Medicamento {
   id: string
@@ -25,7 +46,7 @@ export interface Programacao {
   situacao: string
 }
 
-export interface Prescricao {
+export interface Prescricao extends Posologia {
   id: string
   residente_id: string
   medicamento_id: string
@@ -67,7 +88,7 @@ export interface DosePrevista {
 
 // E2.1 (#381): sem prescritor no corpo. O backend grava quem prescreve, com o
 // nome e o conselho do cadastro dele.
-export interface PrescricaoNova {
+export interface PrescricaoNova extends Posologia {
   residente_id: string
   medicamento_id: string
   dose: string
@@ -79,7 +100,10 @@ export interface PrescricaoNova {
 }
 
 export interface Ativacao {
-  horarios: string[]
+  /** Horários fixos; vazio no intervalo e no SOS. */
+  horarios?: string[]
+  /** "A cada X horas": o servidor gera os horários do dia a partir deste. */
+  primeiro_horario?: string
   timezone: string
   vigencia_inicio: string
   /** #345: chaves dos alertas confirmados (todos os que exigem confirmação) + uma justificativa. */
@@ -123,6 +147,41 @@ export const SITUACOES: { value: SituacaoPrescricao; label: string }[] = [
 /** "08:00, 20:00" → ["08:00", "20:00"]; ordena e remove vazios. */
 export function lerHorarios(texto: string): string[] {
   return texto.split(/[\s,;]+/).map(h => h.trim()).filter(Boolean).sort()
+}
+
+/** Prévia do "a cada X horas" (mesma conta do servidor): primeiro horário + k·X, ordenados no dia. */
+export function horariosDoIntervalo(primeiro: string, intervaloHoras: number): string[] {
+  const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(primeiro)
+  if (!m || !INTERVALOS_HORAS.includes(intervaloHoras as (typeof INTERVALOS_HORAS)[number])) return []
+  const inicio = Number(m[1]) * 60 + Number(m[2])
+  return Array.from({ length: 24 / intervaloHoras }, (_, k) => (inicio + k * intervaloHoras * 60) % 1440)
+    .sort((a, b) => a - b)
+    .map(min => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`)
+}
+
+/** "360" min → "6 h"; "90" → "1 h 30 min". */
+export function rotuloMinutos(minutos: number): string {
+  const h = Math.floor(minutos / 60), m = minutos % 60
+  return [h ? `${h} h` : '', m ? `${m} min` : ''].filter(Boolean).join(' ') || '0 min'
+}
+
+/**
+ * Rótulo da posologia para listas, prontuário e anamnese (#436): "Se necessário · {indicação}",
+ * "a cada X h" ou, em horário fixo, "N vezes ao dia: 08:00, 20:00". Sem tipo nem horários,
+ * cai no texto livre da frequência (legado).
+ */
+export function rotuloPosologia(p: Posologia & { frequencia?: string | null; programacao?: { horarios?: string[] | null } | null },
+                                { comHorarios = true } = {}): string | null {
+  if (p.tipo_posologia === 'se_necessario') return `Se necessário${p.sos_indicacao ? ` · ${p.sos_indicacao}` : ''}`
+  const horarios = p.programacao?.horarios ?? []
+  if (p.tipo_posologia === 'intervalo' && p.intervalo_horas) {
+    return `a cada ${p.intervalo_horas} h${comHorarios && horarios.length ? `: ${horarios.join(', ')}` : ''}`
+  }
+  if (horarios.length) {
+    const vezes = `${horarios.length === 1 ? '1 vez' : `${horarios.length} vezes`} ao dia`
+    return comHorarios ? `${vezes}: ${horarios.join(', ')}` : vezes
+  }
+  return p.frequencia || null
 }
 
 export function fusoLocal(): string {

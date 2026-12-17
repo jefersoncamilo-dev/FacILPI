@@ -17,13 +17,20 @@ import {
   fusoLocal,
   getMedicamentos,
   getPrescricoes,
+  horariosDoIntervalo,
+  INTERVALOS_HORAS,
   lerHorarios,
+  ROTULO_TIPO_POSOLOGIA,
+  rotuloMinutos,
+  rotuloPosologia,
   substituirPrescricao,
   suspenderPrescricao,
   type AlertaPrescricao,
   type Medicamento,
+  type Ativacao,
   type Prescricao,
   type PrescricaoNova,
+  type TipoPosologia,
 } from '../services/medicacao'
 import { Button } from '../components/ui/button'
 import { Input, Label } from '../components/ui/input'
@@ -32,10 +39,12 @@ import { AcessoNegado, EmptyState, LoadingState } from '../components/ui/states'
 import { hojeLocal } from '../lib/tempo'
 import { AvisoHorariosPassados } from '../components/plantao/AvisoHorariosPassados'
 import { DosesDoDia } from '../components/medicacao/DosesDoDia'
+import { cn } from '../lib/utils'
 
 /**
  * M9: prescrições do residente por situação, rascunho (prescritor = quem prescreve, E2.1),
- * ativação com horários fixos, suspender/encerrar/substituir com motivo e a
+ * ativação por tipo de posologia (#436: horários fixos, "a cada X horas" com prévia dos
+ * horários, ou "se necessário" sem horários), suspender/encerrar/substituir com motivo e a
  * doses do dia (pós-QA E5.8: registrar e corrigir no mesmo cartão do Meu Plantão).
  * Ações só aparecem com a permissão correspondente; o backend é a autoridade.
  *
@@ -59,13 +68,49 @@ const ACOES_POR_SITUACAO: Record<string, Acao[]> = {
   suspensa: ['substituir', 'encerrar'],
 }
 
-const VAZIA: Omit<PrescricaoNova, 'residente_id' | 'inicio'> = {
+// Campos do formulário em texto; `paraPrescricao` converte e manda só os do tipo escolhido.
+const VAZIA = {
   medicamento_id: '',
   dose: '',
   unidade: '',
   via: 'oral',
   frequencia: '',
   orientacoes: '',
+  tipo_posologia: 'horarios_fixos' as TipoPosologia,
+  intervalo_horas: '',
+  sos_indicacao: '',
+  sos_intervalo_horas: '',
+  sos_max_doses_24h: '',
+}
+type FormNova = typeof VAZIA & { inicio: string }
+
+const TIPOS: TipoPosologia[] = ['horarios_fixos', 'intervalo', 'se_necessario']
+
+function paraPrescricao(f: FormNova, residenteId: string): PrescricaoNova {
+  const base = {
+    residente_id: residenteId, medicamento_id: f.medicamento_id, dose: f.dose, unidade: f.unidade, via: f.via,
+    inicio: f.inicio, orientacoes: f.orientacoes, tipo_posologia: f.tipo_posologia,
+  }
+  if (f.tipo_posologia === 'intervalo') return limpar({ ...base, intervalo_horas: Number(f.intervalo_horas) })
+  if (f.tipo_posologia === 'se_necessario') {
+    return limpar({
+      ...base, sos_indicacao: f.sos_indicacao.trim(),
+      sos_intervalo_minimo_min: Math.round(Number(f.sos_intervalo_horas.replace(',', '.')) * 60),
+      sos_max_doses_24h: Number(f.sos_max_doses_24h),
+    })
+  }
+  return limpar({ ...base, frequencia: f.frequencia })
+}
+
+/** Posologia copiada na substituição: a nova versão mantém o tipo; frequência só em horário fixo. */
+function posologiaDe(p: Prescricao): Partial<PrescricaoNova> {
+  const tipo = (p.tipo_posologia ?? 'horarios_fixos') as TipoPosologia
+  if (tipo === 'intervalo') return { tipo_posologia: tipo, intervalo_horas: p.intervalo_horas }
+  if (tipo === 'se_necessario') {
+    return { tipo_posologia: tipo, sos_indicacao: p.sos_indicacao, sos_intervalo_minimo_min: p.sos_intervalo_minimo_min,
+             sos_max_doses_24h: p.sos_max_doses_24h }
+  }
+  return { tipo_posologia: tipo, frequencia: p.frequencia ?? '' }
 }
 
 // E1.1 (#371): "hoje" é o dia local da ILPI, não o do navegador.
@@ -73,7 +118,7 @@ const hoje = () => hojeLocal()
 
 // Campos opcionais vazios não vão ao backend (o schema recusa string vazia).
 function limpar(p: PrescricaoNova): PrescricaoNova {
-  return Object.fromEntries(Object.entries(p).filter(([, v]) => v !== '' && v !== undefined)) as unknown as PrescricaoNova
+  return Object.fromEntries(Object.entries(p).filter(([, v]) => v !== '' && v !== undefined && v !== null)) as unknown as PrescricaoNova
 }
 
 function nomeDoMedicamento(p: Prescricao, medicamentos: Medicamento[]): string {
@@ -275,7 +320,7 @@ function NovaPrescricao({ residenteId, medicamentos, podeCadastrarMedicamento, a
   aoCancelar?: () => void
 }) {
   const [aberto, setAberto] = useState(false)
-  const [form, setForm] = useState({ ...VAZIA, inicio: hoje() })
+  const [form, setForm] = useState<FormNova>({ ...VAZIA, inicio: hoje() })
   const [novoMedicamento, setNovoMedicamento] = useState('')
   const [novoPrincipio, setNovoPrincipio] = useState('')
   const [erroMedicamento, setErroMedicamento] = useState('')
@@ -296,7 +341,7 @@ function NovaPrescricao({ residenteId, medicamentos, podeCadastrarMedicamento, a
 
   async function enviar(e: FormEvent) {
     e.preventDefault()
-    if (await aoSalvar(limpar({ ...form, residente_id: residenteId }))) {
+    if (await aoSalvar(paraPrescricao(form, residenteId))) {
       setForm({ ...VAZIA, inicio: hoje() })
       setAberto(false)
     }
@@ -338,9 +383,50 @@ function NovaPrescricao({ residenteId, medicamentos, podeCadastrarMedicamento, a
         <Campo id="np-dose" label="Dose" required inputMode="decimal" value={form.dose} onChange={set('dose')} />
         <Campo id="np-unidade" label="Unidade" required placeholder="cp, mL, gotas" value={form.unidade} onChange={set('unidade')} />
         <Campo id="np-via" label="Via" required value={form.via} onChange={set('via')} />
-        <Campo id="np-frequencia" label="Frequência" placeholder="ex.: 2 vezes ao dia (os horários vêm na ativação)" value={form.frequencia} onChange={set('frequencia')} />
         <Campo id="np-inicio" label="Início" type="date" required value={form.inicio} onChange={set('inicio')} />
       </div>
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">Como é dado</legend>
+        <div role="radiogroup" aria-label="Tipo de posologia" className="grid gap-2 sm:grid-cols-3">
+          {TIPOS.map(tipo => (
+            <label key={tipo} className={cn(
+              'flex min-h-12 cursor-pointer items-center gap-2 rounded-card border p-3 text-sm font-medium',
+              form.tipo_posologia === tipo ? 'border-primary bg-primary/10 text-primary' : 'border-border')}>
+              <input type="radio" name="np-tipo" value={tipo} className="size-4 accent-primary"
+                     checked={form.tipo_posologia === tipo} onChange={() => setForm(f => ({ ...f, tipo_posologia: tipo }))} />
+              {ROTULO_TIPO_POSOLOGIA[tipo]}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {form.tipo_posologia === 'horarios_fixos' && (
+        <Campo id="np-frequencia" label="Frequência" placeholder="ex.: 2 vezes ao dia (os horários vêm na ativação)" value={form.frequencia} onChange={set('frequencia')} />
+      )}
+      {form.tipo_posologia === 'intervalo' && (
+        <div className="space-y-1">
+          <Label htmlFor="np-intervalo">A cada</Label>
+          <select id="np-intervalo" className="input w-full sm:w-60" required value={form.intervalo_horas} onChange={set('intervalo_horas')}>
+            <option value="">Selecione</option>
+            {INTERVALOS_HORAS.map(x => <option key={x} value={x}>{x === 1 ? '1 hora' : `${x} horas`}</option>)}
+          </select>
+          <p className="text-sm text-textMuted">O primeiro horário é informado na ativação; os demais saem dele.</p>
+        </div>
+      )}
+      {form.tipo_posologia === 'se_necessario' && (
+        <div className="space-y-3">
+          <Campo id="np-sos-indicacao" label="Indicação (quando dar, como o prescritor orientou)" required maxLength={500}
+                 value={form.sos_indicacao} onChange={set('sos_indicacao')} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Campo id="np-sos-intervalo" label="Intervalo mínimo entre doses (horas)" required type="number" inputMode="decimal"
+                   min="0.5" max="24" step="0.5" value={form.sos_intervalo_horas} onChange={set('sos_intervalo_horas')} />
+            <Campo id="np-sos-maximo" label="Máximo de doses em 24 horas" required type="number" inputMode="numeric"
+                   min="1" max="48" step="1" value={form.sos_max_doses_24h} onChange={set('sos_max_doses_24h')} />
+          </div>
+          <p className="text-sm text-textMuted">
+            Dar antes do intervalo mínimo ou acima do máximo não é bloqueado: o registro pede justificativa.
+          </p>
+        </div>
+      )}
       {form.inicio && form.inicio < hoje() && (
         <p role="status" className="rounded-card border border-alerta bg-alerta-soft p-2 text-sm text-alerta-forte">
           O início ({formatDate(form.inicio)}) está no passado. Confira a data antes de salvar.
@@ -371,6 +457,11 @@ function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, podeConfirmarAle
   const [acao, setAcao] = useState<Acao | null>(null)
   const [motivo, setMotivo] = useState('')
   const [horarios, setHorarios] = useState(p.programacao?.horarios.join(', ') ?? '')
+  const tipo = (p.tipo_posologia ?? 'horarios_fixos') as TipoPosologia
+  // "A cada X horas": o primeiro horário gera os demais; a prévia usa a mesma conta do servidor.
+  const [primeiro, setPrimeiro] = useState(p.programacao?.horarios?.[0] ?? '')
+  const horariosDaAtivacao = tipo === 'intervalo' ? horariosDoIntervalo(primeiro, p.intervalo_horas ?? 0)
+    : tipo === 'se_necessario' ? [] : lerHorarios(horarios)
   const [dose, setDose] = useState(p.dose)
   // #345: avisos devolvidos pelo backend (409) e a justificativa de quem confirma.
   const [alertas, setAlertas] = useState<AlertaPrescricao[] | null>(null)
@@ -390,8 +481,9 @@ function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, podeConfirmarAle
     const confirmacao = exigem.length
       ? { confirmacoes: exigem.map(a => a.chave), justificativa_alerta: justificativa.trim() }
       : {}
-    const programacao = {
-      horarios: lerHorarios(horarios), timezone: fusoLocal(), vigencia_inicio: new Date().toISOString(), ...confirmacao,
+    const programacao: Ativacao = {
+      timezone: fusoLocal(), vigencia_inicio: new Date().toISOString(), ...confirmacao,
+      ...(tipo === 'intervalo' ? { primeiro_horario: primeiro } : tipo === 'se_necessario' ? {} : { horarios: lerHorarios(horarios) }),
     }
     let promessa: Promise<unknown>
     if (acao === 'ativar') promessa = ativarPrescricao(p.id, programacao)
@@ -402,7 +494,7 @@ function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, podeConfirmarAle
       programacao,
       prescricao: limpar({
         residente_id: p.residente_id, medicamento_id: p.medicamento_id, dose: dose.trim(), unidade: p.unidade ?? '', via: p.via ?? '',
-        frequencia: p.frequencia ?? '', inicio: hoje(), orientacoes: p.orientacoes ?? '',
+        inicio: hoje(), orientacoes: p.orientacoes ?? '', ...posologiaDe(p),
       }),
     })
     const mensagens: Record<Acao, string> = {
@@ -434,14 +526,18 @@ function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, podeConfirmarAle
         <div>
           <p className="font-semibold">{nome} — {p.dose} {p.unidade} · {p.via}</p>
           <p className="text-sm text-textMuted">
-            {/* E3.4 (D62): com horários, o resumo sai deles (o texto livre antigo podia citar outra quantidade). */}
-            {p.programacao?.horarios?.length
-              ? `${p.programacao.horarios.length === 1 ? '1 vez' : `${p.programacao.horarios.length} vezes`} ao dia · `
-              : p.frequencia ? `${p.frequencia} · ` : ''}Prescritor: {p.prescritor_nome ?? p.prescritor}
+            {/* E3.4 (D62): com horários, o resumo sai deles (o texto livre antigo podia citar outra quantidade).
+                #436: "Se necessário · indicação" e "a cada X h" vêm do tipo de posologia. */}
+            {(() => { const r = rotuloPosologia(p, { comHorarios: false }); return r ? `${r} · ` : '' })()}Prescritor: {p.prescritor_nome ?? p.prescritor}
             {p.prescritor_conselho && p.prescritor_numero ? ` (${p.prescritor_conselho} ${p.prescritor_numero}${p.prescritor_uf ? `/${p.prescritor_uf}` : ''})` : ''}
           </p>
           {p.inicio ? <p className="text-sm">Início: {formatDate(p.inicio)}</p> : null}
           {p.programacao?.horarios?.length ? <p className="text-sm">Horários: {p.programacao.horarios.join(', ')}</p> : null}
+          {tipo === 'se_necessario' && p.sos_intervalo_minimo_min && p.sos_max_doses_24h ? (
+            <p className="text-sm">
+              Intervalo mínimo: {rotuloMinutos(p.sos_intervalo_minimo_min)} · Máximo: {p.sos_max_doses_24h} {p.sos_max_doses_24h === 1 ? 'dose' : 'doses'} em 24 horas
+            </p>
+          ) : null}
           {motivoDaSituacao && <p className="text-sm">{rotuloMotivo}: {motivoDaSituacao}</p>}
           {p.motivo_versao && <p className="text-sm">Substitui a versão anterior. Motivo: {p.motivo_versao}</p>}
           {p.situacao === 'encerrada' && p.motivo_suspensao && <p className="text-sm text-textMuted">Antes, suspensa: {p.motivo_suspensao}</p>}
@@ -467,11 +563,23 @@ function PrescricaoCartao({ prescricao: p, nome, podeAtualizar, podeConfirmarAle
           {acao === 'substituir' && (
             <Campo id={`dose-${p.id}`} label="Nova dose" required value={dose} onChange={e => setDose(e.target.value)} />
           )}
-          {precisaHorarios && (
+          {precisaHorarios && tipo === 'horarios_fixos' && (
             <Campo id={`horarios-${p.id}`} label="Horários fixos (ex.: 08:00, 20:00)" required value={horarios}
                    onChange={e => setHorarios(e.target.value)} />
           )}
-          {precisaHorarios && <AvisoHorariosPassados horarios={lerHorarios(horarios)} oQue="A dose" />}
+          {precisaHorarios && tipo === 'intervalo' && (
+            <div className="space-y-1">
+              <Campo id={`primeiro-${p.id}`} label={`Primeiro horário (a cada ${p.intervalo_horas} h)`} type="time" required
+                     value={primeiro} onChange={e => setPrimeiro(e.target.value)} />
+              <p role="status" className="text-sm">
+                {horariosDaAtivacao.length ? `Horários do dia: ${horariosDaAtivacao.join(', ')}` : 'Informe o primeiro horário para ver os horários do dia.'}
+              </p>
+            </div>
+          )}
+          {precisaHorarios && tipo === 'se_necessario' && (
+            <p className="text-sm">Sem horários: a dose é registrada quando for necessária ({p.sos_indicacao}).</p>
+          )}
+          {precisaHorarios && tipo !== 'se_necessario' && <AvisoHorariosPassados horarios={horariosDaAtivacao} oQue="A dose" />}
           {precisaMotivo && (
             <Campo id={`motivo-${p.id}`} label="Motivo" required value={motivo} onChange={e => setMotivo(e.target.value)} />
           )}
