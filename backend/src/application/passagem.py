@@ -341,7 +341,8 @@ async def _situacao_atual(db, context, itens: list[dict]) -> None:
         m.OcorrenciaCuidado.ilpi_id == ilpi, m.OcorrenciaCuidado.situacao == "prevista", ~_has_execucao_vigente()),
         m.OcorrenciaCuidado.id, por_origem.get("atividade:cuidado", set()))
     doses_pendentes = await _em_lotes(db, select(m.DosePrevista.id).where(
-        m.DosePrevista.ilpi_id == ilpi, m.DosePrevista.situacao == "prevista", ~_has_admin_vigente()),
+        m.DosePrevista.ilpi_id == ilpi, m.DosePrevista.situacao == "prevista", ~_has_admin_vigente(),
+        m.DosePrevista.origem == "programada"),  # #435: SOS nao fica pendente
         m.DosePrevista.id, por_origem.get("atividade:medicacao", set()))
     doses_estornadas = await _em_lotes(db, select(m.Administracao.id).where(
         m.Administracao.ilpi_id == ilpi, m.Administracao.estornado_em.is_not(None)),

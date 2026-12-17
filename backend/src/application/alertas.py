@@ -297,6 +297,11 @@ async def _planos(db, ilpi, agora, cal: _Calendario, ativos, c: _Coletor):
                   detalhe=f"Data final: {_data_br(plano.data_final)}.", desde=prazo, prazo=prazo)
 
 
+def _so_programadas(modelo) -> tuple:
+    """#435: a dose do SOS (`sob_demanda`) nasce com o registro e nunca fica "sem registro"."""
+    return (m.DosePrevista.origem == "programada",) if modelo is m.DosePrevista else ()
+
+
 async def _plantao(db, ilpi, agora, c: _Coletor, *, doses: bool):
     inicio = agora - timedelta(hours=HORAS_JANELA_PLANTAO)
     fontes = (
@@ -308,7 +313,8 @@ async def _plantao(db, ilpi, agora, c: _Coletor, *, doses: bool):
         linhas = (await db.execute(
             select(modelo.residente_id, func.count(), func.min(modelo.previsto_em))
             .where(modelo.ilpi_id == ilpi, modelo.situacao == "prevista",
-                   modelo.previsto_em >= inicio, modelo.previsto_em < agora, ~registrado())
+                   modelo.previsto_em >= inicio, modelo.previsto_em < agora, ~registrado(),
+                   *_so_programadas(modelo))
             .group_by(modelo.residente_id).order_by(func.min(modelo.previsto_em))
         )).all()
         for residente_id, total, mais_antigo in linhas:
@@ -593,7 +599,8 @@ async def _expirou_sem_registro(db, ilpi: str, estado: m.AlertaEstado, agora: da
     assumido = _utc(estado.assumido_em)
     return (await db.execute(select(modelo.id).where(
         modelo.ilpi_id == ilpi, modelo.residente_id == estado.referencia_id, modelo.situacao == "prevista",
-        modelo.previsto_em >= assumido - janela, modelo.previsto_em < agora - janela, ~registrado())
+        modelo.previsto_em >= assumido - janela, modelo.previsto_em < agora - janela, ~registrado(),
+        *_so_programadas(modelo))
         .limit(1))).first() is not None
 
 

@@ -1072,6 +1072,11 @@ class DosePrevista(Base):
         Index("ix_doses_ilpi_residente_previsto", "ilpi_id", "residente_id", "previsto_em"),
         # 062 (#434): a dose do SOS nasce com a administracao (#435), nunca da programacao.
         CheckConstraint("origem IN ('programada','sob_demanda')", name="ck_doses_origem"),
+        # 063 (#435): o motivo de dar o SOS naquela hora e da dose, nao do registro.
+        CheckConstraint("(origem = 'sob_demanda' AND motivo_sob_demanda IS NOT NULL "
+                        "AND length(trim(motivo_sob_demanda)) > 0) OR "
+                        "(origem <> 'sob_demanda' AND motivo_sob_demanda IS NULL)",
+                        name="ck_doses_motivo_sob_demanda"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
     ilpi_id: Mapped[str] = mapped_column(String(36), nullable=False)
@@ -1085,6 +1090,7 @@ class DosePrevista(Base):
     motivo_cancelamento: Mapped[str] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=False, server_default=func.now())
     origem: Mapped[str] = mapped_column(String(20), nullable=False, default="programada", server_default="programada")
+    motivo_sob_demanda: Mapped[str] = mapped_column(Text, nullable=True)
 
 
 class Administracao(Base):

@@ -143,7 +143,29 @@ async def _prescricao_response(db, obj, context):
     result["alertas_confirmados"] = [
         {"texto": texto, "justificativa": just, "confirmado_em": em, "confirmado_por_nome": nome}
         for texto, just, em, nome in confirmados]
+    if obj.tipo_posologia == "se_necessario":
+        result["sos_resumo"] = await _sos_resumo(db, obj, context)
     return result
+
+
+async def _sos_resumo(db, obj, context) -> dict:
+    """#435: ultimo registro, "pode a partir de" e doses dadas nas ultimas 24 h."""
+    linhagem = await _linhagem(db, obj, context)
+    vigentes = select(m.Administracao.ocorrido_em, m.Administracao.resultado).where(
+        m.Administracao.ilpi_id == context.ilpi_id, m.Administracao.prescricao_id.in_(linhagem),
+        m.Administracao.estornado_em.is_(None))
+    ultimo = (await db.execute(vigentes.order_by(m.Administracao.ocorrido_em.desc()).limit(1))).first()
+    dada = (await db.execute(vigentes.where(m.Administracao.resultado == "administrada")
+                             .order_by(m.Administracao.ocorrido_em.desc()).limit(1))).first()
+    agora = _now_utc()
+    em_24h = len((await db.execute(vigentes.where(
+        m.Administracao.resultado == "administrada",
+        m.Administracao.ocorrido_em > agora - timedelta(hours=24), m.Administracao.ocorrido_em <= agora))).all())
+    ultima_dada = _utc(dada[0]) if dada else None
+    return {"ultimo_registro_em": _utc(ultimo[0]) if ultimo else None, "ultimo_resultado": ultimo[1] if ultimo else None,
+            "ultima_administrada_em": ultima_dada,
+            "pode_a_partir_de": ultima_dada + timedelta(minutes=obj.sos_intervalo_minimo_min) if ultima_dada else None,
+            "administradas_24h": em_24h}
 
 
 def _has_administracao():
@@ -505,7 +527,7 @@ async def _validate_fact(db, obj, dose, payload, context, now, historical=False)
 
 async def _record(db, dose, payload, context, request, now, substitui_id=None, divergencias=None,
                   justificativa_divergencia=None):
-    values = payload.model_dump(exclude={"dose_prevista_id", "justificativa_divergencia"})
+    values = payload.model_dump(exclude={"dose_prevista_id", "justificativa_divergencia", "prescricao_id", "motivo"})
     values["divergencias"], values["justificativa_divergencia"] = divergencias, justificativa_divergencia
     values["ocorrido_em"] = _utc(values["ocorrido_em"])
     obj = m.Administracao(**values, dose_prevista_id=dose.id, ilpi_id=context.ilpi_id,
@@ -741,8 +763,10 @@ async def listar_administracoes(residente_id: str | None = None, prescricao_id: 
     nomes = dict((await db.execute(select(m.User.id, m.User.nome).where(m.User.id.in_(executor_ids)))).all()) if executor_ids else {}
     # E1.5 (#372): horario previsto e dose prescrita para conferir; "anulada" = estorno sem substituto.
     dose_ids = {obj.dose_prevista_id for obj in objects}
-    previstos = dict((await db.execute(select(m.DosePrevista.id, m.DosePrevista.previsto_em).where(
-        m.DosePrevista.ilpi_id == context.ilpi_id, m.DosePrevista.id.in_(dose_ids)))).all()) if dose_ids else {}
+    dados_dose = {row[0]: row[1:] for row in (await db.execute(select(
+        m.DosePrevista.id, m.DosePrevista.previsto_em, m.DosePrevista.origem, m.DosePrevista.motivo_sob_demanda).where(
+        m.DosePrevista.ilpi_id == context.ilpi_id, m.DosePrevista.id.in_(dose_ids)))).all()} if dose_ids else {}
+    previstos = {k: v[0] for k, v in dados_dose.items()}
     doses = {row[0]: (row[1], row[2]) for row in (await db.execute(select(m.Prescricao.id, m.Prescricao.dose, m.Prescricao.unidade).where(
         m.Prescricao.ilpi_id == context.ilpi_id, m.Prescricao.id.in_(prescricao_ids)))).all()} if prescricao_ids else {}
     estornados = [obj.id for obj in objects if obj.estornado_em is not None]
@@ -752,7 +776,9 @@ async def listar_administracoes(residente_id: str | None = None, prescricao_id: 
              "previsto_em": _utc(previstos.get(obj.dose_prevista_id)),
              "dose_prescrita": doses.get(obj.prescricao_id, (None, None))[0],
              "unidade": doses.get(obj.prescricao_id, (None, None))[1],
-             "anulada": obj.estornado_em is not None and obj.id not in substituidos}
+             "anulada": obj.estornado_em is not None and obj.id not in substituidos,
+             "origem": dados_dose.get(obj.dose_prevista_id, (None, None, None))[1],
+             "motivo_sob_demanda": dados_dose.get(obj.dose_prevista_id, (None, None, None))[2]}
             for obj in objects]
 
 
@@ -769,6 +795,8 @@ async def registrar_administracao(payload: s.C5AdministracaoCreate, request: Req
         dose = await _get(db, m.DosePrevista, payload.dose_prevista_id, context)
         obj = await _lock_prescricao(db, dose.prescricao_id, context)
         dose = await _get(db, m.DosePrevista, payload.dose_prevista_id, context)
+        if dose.origem == "sob_demanda":
+            _fail("Dose \"se necessário\" já registrada. Para corrigir, estorne o registro anterior.")
         now = _now_utc()
         await _validate_fact(db, obj, dose, payload, context, now)
         if not (await _dose_response(db, dose))["pendente"]:
@@ -791,6 +819,75 @@ async def _divergencias_dose(db, prescricao, dose, payload, context):
     return dv.exigir_justificativa(itens, payload.justificativa_divergencia)
 
 
+async def _linhagem(db, prescricao, context) -> list[str]:
+    """A prescricao e as versoes que ela substituiu (anterior_id): o intervalo e o
+    maximo do SOS contam o que foi dado do mesmo tratamento, mesmo antes da troca."""
+    ids, atual = [prescricao.id], prescricao.anterior_id
+    while atual is not None and atual not in ids:
+        ids.append(atual)
+        atual = await db.scalar(select(m.Prescricao.anterior_id).where(
+            m.Prescricao.id == atual, m.Prescricao.ilpi_id == context.ilpi_id))
+    return ids
+
+
+async def _divergencias_sos(db, prescricao, payload, context, ocorrido):
+    """#435 (D11): no SOS, quantidade, intervalo minimo e maximo em 24 h pedem
+    justificativa e nao bloqueiam. A janela (048) nao se aplica: nao ha horario."""
+    if payload.resultado != "administrada":
+        return None, None
+    fuso = await fuso_da_ilpi(db, context.ilpi_id)
+    itens = dv.de_quantidade(dv.quantidade_prescrita(prescricao.dose), payload.quantidade_realizada, prescricao.unidade)
+    linhagem = await _linhagem(db, prescricao, context)
+    dadas = select(m.Administracao.ocorrido_em).where(
+        m.Administracao.ilpi_id == context.ilpi_id, m.Administracao.prescricao_id.in_(linhagem),
+        m.Administracao.resultado == "administrada", m.Administracao.estornado_em.is_(None))
+    intervalo = timedelta(minutes=prescricao.sos_intervalo_minimo_min)
+    perto = [_utc(v) for v in (await db.scalars(dadas.where(
+        m.Administracao.ocorrido_em > ocorrido - intervalo, m.Administracao.ocorrido_em < ocorrido + intervalo))).all()]
+    if perto:
+        mais_perto = min(perto, key=lambda v: abs(v - ocorrido))
+        itens.append({"chave": "intervalo_minimo", "texto": (
+            f"Outra dose registrada às {mais_perto.astimezone(fuso).strftime('%H:%M')}: intervalo menor que o "
+            f"mínimo prescrito ({prescricao.sos_intervalo_minimo_min} min).")})
+    em_24h = len((await db.scalars(dadas.where(
+        m.Administracao.ocorrido_em > ocorrido - timedelta(hours=24), m.Administracao.ocorrido_em <= ocorrido))).all())
+    if em_24h + 1 > prescricao.sos_max_doses_24h:
+        itens.append({"chave": "maximo_24h", "texto": (
+            f"Esta seria a dose {em_24h + 1} em 24 horas; o máximo prescrito é {prescricao.sos_max_doses_24h}.")})
+    return dv.exigir_justificativa(itens, payload.justificativa_divergencia)
+
+
+@administracoes_router.post("/sob-demanda", response_model=s.C5AdministracaoResponse, status_code=201)
+async def registrar_sob_demanda(payload: s.C5AdministracaoSobDemandaCreate, request: Request, db: AsyncSession = Depends(get_db),
+    context: SecurityContext = Depends(require_permission("administracoes:criar"))):
+    """#435: a dose do SOS nasce com a administracao, na mesma transacao, sob o lock da prescricao."""
+    async with _write(db):
+        obj = await _lock_prescricao(db, payload.prescricao_id, context)
+        if obj.tipo_posologia != "se_necessario":
+            _fail("Esta prescrição não é \"se necessário\": registre pela dose do horário.")
+        programacao = await _programacao(db, obj, context)
+        if programacao is None:
+            _fail("A prescrição ainda não foi ativada.")
+        now = _now_utc()
+        ocorrido = _utc(payload.ocorrido_em)
+        dose = m.DosePrevista(ilpi_id=context.ilpi_id, residente_id=obj.residente_id, prescricao_id=obj.id,
+                              programacao_id=programacao.id, previsto_em=ocorrido, situacao="prevista",
+                              origem="sob_demanda", motivo_sob_demanda=payload.motivo)
+        await _validate_fact(db, obj, dose, payload, context, now)
+        if await db.scalar(select(m.DosePrevista.id).where(
+                m.DosePrevista.ilpi_id == context.ilpi_id, m.DosePrevista.programacao_id == programacao.id,
+                m.DosePrevista.previsto_em == ocorrido)):
+            _fail("Já existe um registro deste medicamento neste mesmo horário.")
+        chaves, justificativa = await _divergencias_sos(db, obj, payload, context, ocorrido)
+        db.add(dose)
+        await _audit(db, dose, context, request, "prever")
+        registro = await _record(db, dose, payload, context, request, now, divergencias=chaves,
+                                 justificativa_divergencia=justificativa)
+        result = {**_data(registro), "previsto_em": ocorrido, "origem": dose.origem,
+                  "motivo_sob_demanda": dose.motivo_sob_demanda}
+    return result
+
+
 @administracoes_router.post("/{id}/estornar", response_model=s.C5AdministracaoResponse)
 async def estornar_administracao(id: str, payload: s.C5Estorno, request: Request, db: AsyncSession = Depends(get_db),
     context: SecurityContext = Depends(require_permission("administracoes:corrigir"))):
@@ -803,6 +900,8 @@ async def estornar_administracao(id: str, payload: s.C5Estorno, request: Request
         dose = await _get(db, m.DosePrevista, original.dose_prevista_id, context)
         now = _now_utc()
         if payload.substituto is not None:
+            if dose.origem == "sob_demanda" and payload.substituto.resultado == "omitida":
+                _fail("Dose \"se necessário\" é registrada como administrada ou recusada.", 422)
             await _validate_fact(db, obj, dose, payload.substituto, context, now, historical=True)
         before = _data(original)
         original.estornado_em, original.estornado_por, original.motivo_estorno = now, context.user.id, payload.motivo
@@ -811,8 +910,9 @@ async def estornar_administracao(id: str, payload: s.C5Estorno, request: Request
         result = _data(original)
         if payload.substituto is not None:
             result["substituto"] = _data(await _record(db, dose, payload.substituto, context, request, now, original.id))
-        elif obj.situacao != "ativa":
+        elif obj.situacao != "ativa" or dose.origem == "sob_demanda":
             # An isolated reversal must not resurrect an unexecutable dose.
+            # #435: a dose do SOS so existe pelo registro; sem ele, nao vira pendente.
             before = _data(dose)
             dose.situacao, dose.cancelado_em, dose.cancelado_por = "cancelada", now, context.user.id
             dose.motivo_cancelamento = payload.motivo

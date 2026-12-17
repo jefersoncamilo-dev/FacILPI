@@ -307,6 +307,7 @@ async def resumo_do_familiar(request: Request, db: AsyncSession = Depends(get_db
             m.Administracao, (m.Administracao.dose_prevista_id == m.DosePrevista.id)
             & (m.Administracao.ilpi_id == m.DosePrevista.ilpi_id) & m.Administracao.estornado_em.is_(None)).where(
             m.DosePrevista.ilpi_id == iid, m.DosePrevista.residente_id == rid, m.DosePrevista.situacao == "prevista",
+            m.DosePrevista.origem == "programada",  # #435 (D12): SOS fora do percentual
             m.DosePrevista.previsto_em >= desde, m.DosePrevista.previsto_em < agora))).all()
         resposta.medicacao = _pct(sum(1 for _, r in doses if r == "administrada"), len(doses))
     if "atividades" in ver or "alimentacao" in ver:

@@ -94,6 +94,16 @@ Estados e correções devem preservar histórico. Não trate Dose Prevista como 
 - **Quem (D10):** prescreve quem tem `prescricoes:criar` (com o vínculo médico da 052); nenhuma chave nova. A checagem de alergia e duplicidade (043) vale para os três tipos, inclusive um SOS do mesmo fármaco de uma prescrição fixa.
 - **Substituição:** a nova versão traz a própria posologia no payload de `substituir`, como dose e via.
 
+### Administração "se necessário" (#435, migration 063)
+
+- **Registro:** `POST /administracoes/sob-demanda`, com `administracoes:criar` (o cuidador não; D10). Sob a trava da prescrição, cria na mesma transação a dose (`origem = 'sob_demanda'`, horário previsto = horário do fato) e a administração. A dose guarda o motivo ("por que agora", `doses_previstas.motivo_sob_demanda`, obrigatório). Executor e ILPI vêm da sessão; prescrição de outra ILPI é 404.
+- **Só no SOS ativo:** prescrição de horário fixo ou intervalo, rascunho, suspensa ou encerrada responde 409; fato no futuro, antes da ativação ou fora da vigência, 422.
+- **Resultados (D13):** `administrada` ou `recusada` (com o motivo da recusa); `omitida` não se aplica.
+- **Divergências (D11):** quantidade diferente da prescrita, outra dose dada a menos que o intervalo mínimo (antes ou depois do horário informado) e mais doses que o máximo nas 24 h anteriores. Elas pedem justificativa (409 `REGISTRO_DIVERGENTE`, padrão 048), não bloqueiam e ficam gravadas no registro. Conta o que foi dado na prescrição e nas versões que ela substituiu. A janela de horário não se aplica ao SOS. Recusa não tem divergência.
+- **Estorno:** sem substituto, a dose sob demanda também é cancelada, com o motivo do estorno. Com substituto, a dose fica, e o substituto não recalcula divergência; `omitida` é recusada.
+- **Nunca pendente:** Central de Alertas (`doses_sem_registro`), passagem, plantão (agenda e Meu Plantão) e portal da família consideram só `origem = 'programada'`. No portal, o SOS fica fora do percentual de doses dadas (D12). O mapa do turno mostra o que foi registrado, inclusive o SOS.
+- **Resumo na prescrição:** `sos_resumo` (último registro e resultado, última dose dada, "pode a partir de" = última dose dada + intervalo mínimo, e doses dadas nas últimas 24 h). Informa; quem decide dar é o profissional.
+
 ### Alerta de alergia e duplicidade na prescrição (#345, migration 043)
 
 O sistema avisa; a pessoa decide; a decisão fica registrada. Nada é bloqueado de forma automática.
