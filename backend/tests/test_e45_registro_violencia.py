@@ -85,6 +85,62 @@ def test_sem_permissao_nao_ve_nem_pela_api_e_leitura_e_auditada(prontuario_db):
     asyncio.run(_with_client(prontuario_db, op))
 
 
+def test_estorno_so_de_quem_registrou_ou_da_rt(prontuario_db):
+    """Revalidação 16/12 (menor privilégio): Psicologia tem registro_violencia:registrar,
+    mas não estorna o registro de outra pessoa (403 auditado); quem registrou e a RT
+    estornam; outra ILPI recebe 404 sem revelar existência."""
+    async def op(client, db):
+        ilpi = _new_inst()
+        ss = await _create_ilpi_user(db, ilpi, permissions=CHAVES, profile_key="assistente_social")
+        psi = await _create_ilpi_user(db, ilpi, permissions=CHAVES, profile_key="psicologo")
+        rt = await _create_ilpi_user(db, ilpi, permissions=CHAVES, profile_key="responsavel_tecnico")
+        res = await _create_residente(db, ilpi.id)
+        await db.commit()
+        h_ss, h_psi, h_rt = (_headers(u, ilpi_id=ilpi.id) for u in (ss, psi, rt))
+        novo = {"tipo": "psicologica", "observacao": "Relato sintético"}
+        primeiro = (await client.post(_url(res.id), headers=h_ss, json=novo)).json()
+        segundo = (await client.post(_url(res.id), headers=h_ss, json=novo)).json()
+        assert primeiro["pode_estornar"] is True
+
+        # A tela só esconde o botão: o backend diz a quem cabe.
+        for h, esperado in ((h_ss, True), (h_psi, False), (h_rt, True)):
+            lista = (await client.get(_url(res.id), headers=h)).json()
+            assert {i["pode_estornar"] for i in lista} == {esperado}
+
+        # Outro perfil com a chave: 403, negativa auditada, registro intacto.
+        r = await client.post(f"{_url(res.id)}/{primeiro['id']}/estornar", headers=h_psi, json={"motivo": "Não concordo"})
+        assert r.status_code == 403, r.text
+        assert r.json()["detail"]["code"] == "ESTORNO_SO_AUTOR_OU_RT"
+        negativa = (await db.scalars(select(m.Auditoria).where(
+            m.Auditoria.acao == "acesso.negado", m.Auditoria.usuario_id == psi.id))).all()
+        assert len(negativa) == 1
+        valores = negativa[0].valores_posteriores
+        valores = json.loads(valores) if isinstance(valores, str) else valores
+        assert valores["permissao"] == "registro_violencia:registrar" and valores["perfil"] == "psicologo"
+        assert valores["residente_id"] == res.id
+        assert "Relato" not in json.dumps(valores, default=str)
+        lista = (await client.get(_url(res.id), headers=h_ss)).json()
+        assert all(i["estornado_em"] is None for i in lista)
+
+        # Outra ILPI, mesmo como RT: 404, sem negativa que revele o registro.
+        ilpi2 = _new_inst("Outra")
+        rt2 = await _create_ilpi_user(db, ilpi2, permissions=CHAVES, profile_key="responsavel_tecnico")
+        await db.commit()
+        r = await client.post(f"{_url(res.id)}/{primeiro['id']}/estornar", headers=_headers(rt2, ilpi_id=ilpi2.id),
+                              json={"motivo": "Tentativa cruzada"})
+        assert r.status_code == 404, r.text
+
+        # Quem registrou estorna o próprio; a RT estorna o de outra pessoa.
+        r = await client.post(f"{_url(res.id)}/{primeiro['id']}/estornar", headers=h_ss, json={"motivo": "Duplicado"})
+        assert r.status_code == 200, r.text
+        assert r.json()["pode_estornar"] is False
+        r = await client.post(f"{_url(res.id)}/{segundo['id']}/estornar", headers=h_rt, json={"motivo": "Revisão da RT"})
+        assert r.status_code == 200, r.text
+        estornos = (await db.scalars(select(m.RegistroViolencia).where(m.RegistroViolencia.residente_id == res.id))).all()
+        assert {e.estornado_por for e in estornos} == {ss.id, rt.id}
+    asyncio.run(_with_client(prontuario_db, op))
+
+
 def test_registro_valida_tipo_e_coerencia(prontuario_db):
     async def op(client, db):
         ilpi = _new_inst()
