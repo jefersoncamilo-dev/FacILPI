@@ -1831,6 +1831,10 @@ class PlanoCuidadosResponse(BaseModel):
     anterior_id: Optional[str] = None
     motivo_versao: Optional[str] = None
     superseded_by: Optional[str] = None
+    # Revalidação 16/12: versão seguinte já criada (em elaboração ou não). Com ela,
+    # esta não aceita outra nova versão (bifurcação) e a tela leva até a seguinte.
+    sucessora_id: Optional[str] = None
+    sucessora_versao: Optional[int] = None
     lock_version: int = 0
     created_at: Optional[datetime] = None
     necessidades: list[NecessidadeResponse] = []

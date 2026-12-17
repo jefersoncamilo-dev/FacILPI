@@ -96,6 +96,9 @@ export interface Plano {
   anterior_id: string | null
   motivo_versao: string | null
   superseded_by: string | null
+  // Revalidação 16/12: versão seguinte já criada (bifurcação bloqueada no backend).
+  sucessora_id?: string | null
+  sucessora_versao?: number | null
   created_at: string | null
   necessidades: Necessidade[]
   metas: Meta[]
