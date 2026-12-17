@@ -180,6 +180,14 @@ APLICAR_KATZ = "avaliacoes:aplicar_katz"
 # padrão "não vê") nem perfil criado pela ILPI, mesmo que o banco as conceda.
 MODULOS_DE_REGISTRO_RESTRITO = frozenset({"registro_violencia"})
 PERFIS_DO_REGISTRO_RESTRITO = frozenset({"assistente_social", "psicologo", "responsavel_tecnico"})
+# Revalidacao 16/12 (E4.5, menor privilegio): estornar o registro restrito e de
+# quem fez o registro e da RT. Os demais perfis que registram (Servico Social,
+# Psicologia) leem e registram, mas nao estornam o registro de outra pessoa.
+PERFIL_RT = "responsavel_tecnico"
+
+
+def pode_estornar_registro_restrito(context: "SecurityContext", autor_id: str | None) -> bool:
+    return context.perfil.chave == PERFIL_RT or (autor_id is not None and autor_id == context.user.id)
 # E5.3 (P26, padrão "criar só esses perfis e RT"): compromisso na Agenda é criado
 # por Serviço Social, Fisioterapia, Nutrição, Psicologia e RT. Os demais perfis
 # padrão não criam, mesmo que o banco conceda (o Gestor recebe pela guarda R2).

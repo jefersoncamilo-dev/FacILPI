@@ -28,6 +28,8 @@ export interface RegistroViolencia {
   created_at: string
   estornado_em: string | null
   motivo_estorno: string | null
+  /** Revalidação 16/12: o backend decide (quem registrou ou a RT); a tela só esconde o botão. */
+  pode_estornar?: boolean
 }
 
 export interface NovoRegistroViolencia {
