@@ -441,12 +441,15 @@ async def get_prontuario(
         substituido_por_map = await _substituidos_por(db, m.SinalVital, tenant, residente_id, [r.id for r in rows if r.estornado_em is not None])
         for r in rows:
             ocorr = _utc(r.data) or DATA_AUSENTE
+            # Revalidacao 16/12: texto para a equipe ("temperatura 36,5 °C"),
+            # nao a abreviacao tecnica "T:36.5" / "PA:184/88".
             parts = []
             if r.temperatura is not None:
-                parts.append(f"T:{r.temperatura}")
+                parts.append(f"temperatura {r.temperatura:g} °C".replace(".", ","))
             if r.pressao_sistolica is not None:
-                parts.append(f"PA:{r.pressao_sistolica}/{r.pressao_diastolica}")
-            resumo = "Sinais vitais " + ", ".join(parts) if parts else "Sinais vitais"
+                pa = f"{r.pressao_sistolica}/{r.pressao_diastolica}" if r.pressao_diastolica is not None else f"{r.pressao_sistolica}"
+                parts.append(f"PA {pa} mmHg")
+            resumo = "Sinais vitais: " + ", ".join(parts) if parts else "Sinais vitais"
             events.append(_event(
                 ocorrido_em=ocorr,
                 registrado_em=ocorr,
