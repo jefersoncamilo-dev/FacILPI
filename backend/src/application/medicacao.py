@@ -231,11 +231,9 @@ def _janela(programacao, now, desde=None):
     return start, end
 
 
-async def _materialize(db, prescricao, programacao, context, request, now, desde=None):
+def _instantes(programacao, start, end):
+    """Instantes UTC dos horários locais da programação em [start, end)."""
     zone = ZoneInfo(programacao.timezone)
-    start, end = _janela(programacao, now, desde)
-    if end <= start:
-        return
     occurrences = []
     day = start.astimezone(zone).date()
     last = end.astimezone(zone).date()
@@ -245,6 +243,14 @@ async def _materialize(db, prescricao, programacao, context, request, now, desde
             if start <= instant < end:
                 occurrences.append(instant)
         day += timedelta(days=1)
+    return occurrences
+
+
+async def _materialize(db, prescricao, programacao, context, request, now, desde=None):
+    start, end = _janela(programacao, now, desde)
+    if end <= start:
+        return
+    occurrences = _instantes(programacao, start, end)
     # Validate the entire window before inserting any occurrence.
     existing = {_utc(value) for value in (await db.scalars(select(m.DosePrevista.previsto_em).where(
         m.DosePrevista.programacao_id == programacao.id, m.DosePrevista.ilpi_id == context.ilpi_id,
