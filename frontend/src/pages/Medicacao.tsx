@@ -11,7 +11,6 @@ import {
   SITUACOES,
   alertasPendentes,
   ativarPrescricao,
-  criarMedicamento,
   criarPrescricao,
   encerrarPrescricao,
   fusoLocal,
@@ -39,6 +38,7 @@ import { AcessoNegado, EmptyState, LoadingState } from '../components/ui/states'
 import { hojeLocal } from '../lib/tempo'
 import { AvisoHorariosPassados } from '../components/plantao/AvisoHorariosPassados'
 import { DosesDoDia } from '../components/medicacao/DosesDoDia'
+import { CadastroMedicamento } from '../components/medicacao/CadastroMedicamento'
 import { cn } from '../lib/utils'
 
 /**
@@ -51,6 +51,10 @@ import { cn } from '../lib/utils'
  * #345: ativar/substituir confere alergia e duplicidade no backend. Havendo
  * alerta, a tela mostra os avisos e pede justificativa; só quem tem
  * `prescricoes:confirmar_alerta` confirma. O sistema avisa; a pessoa decide.
+ *
+ * #462: o cadastro no catálogo fica no topo, fora da prescrição, para quem tem
+ * `medicamentos:criar` (Enfermagem, RT e Gestor). O Médico prescreve e não
+ * cadastra: o formulário dele só orienta a pedir o cadastro.
  */
 
 type Acao = 'ativar' | 'suspender' | 'encerrar' | 'substituir'
@@ -218,6 +222,10 @@ export function Medicacao() {
         </p>
       </div>
 
+      {podeCadastrarMedicamento && (
+        <CadastroMedicamento aoCadastrar={m => setMedicamentos(l => [...l, m])} />
+      )}
+
       {!residenteDaRota && (
         <div className="max-w-md space-y-1">
           <Label htmlFor="med-residente">Residente</Label>
@@ -267,7 +275,6 @@ export function Medicacao() {
           {podeCriar && (
             <NovaPrescricao residenteId={residenteId} medicamentos={medicamentos}
                             podeCadastrarMedicamento={podeCadastrarMedicamento}
-                            aoCadastrarMedicamento={m => setMedicamentos(l => [...l, m])}
                             aoSalvar={salvarRascunho} aoCancelar={() => setErro('')} />
           )}
 
@@ -311,33 +318,16 @@ function Campo({ id, label, ...props }: { id: string; label: string } & React.In
   )
 }
 
-function NovaPrescricao({ residenteId, medicamentos, podeCadastrarMedicamento, aoCadastrarMedicamento, aoSalvar, aoCancelar }: {
+function NovaPrescricao({ residenteId, medicamentos, podeCadastrarMedicamento, aoSalvar, aoCancelar }: {
   residenteId: string
   medicamentos: Medicamento[]
   podeCadastrarMedicamento: boolean
-  aoCadastrarMedicamento: (m: Medicamento) => void
   aoSalvar: (p: PrescricaoNova) => Promise<boolean>
   aoCancelar?: () => void
 }) {
   const [aberto, setAberto] = useState(false)
   const [form, setForm] = useState<FormNova>({ ...VAZIA, inicio: hoje() })
-  const [novoMedicamento, setNovoMedicamento] = useState('')
-  const [novoPrincipio, setNovoPrincipio] = useState('')
-  const [erroMedicamento, setErroMedicamento] = useState('')
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm(f => ({ ...f, [k]: e.target.value }))
-
-  async function cadastrar() {
-    try {
-      const m = await criarMedicamento(novoMedicamento.trim(), novoPrincipio)
-      aoCadastrarMedicamento(m)
-      setForm(f => ({ ...f, medicamento_id: m.id }))
-      setNovoMedicamento('')
-      setNovoPrincipio('')
-      setErroMedicamento('')
-    } catch (e) {
-      setErroMedicamento(mensagemDeErro(e, 'Não foi possível cadastrar o medicamento.'))
-    }
-  }
 
   async function enviar(e: FormEvent) {
     e.preventDefault()
@@ -364,21 +354,11 @@ function NovaPrescricao({ residenteId, medicamentos, podeCadastrarMedicamento, a
           ))}
         </select>
       </div>
-      {podeCadastrarMedicamento && (
-        <div className="flex flex-wrap items-end gap-2">
-          <Campo id="np-novo-med" label="Cadastrar medicamento" value={novoMedicamento}
-                 onChange={e => setNovoMedicamento(e.target.value)} />
-          <Campo id="np-novo-principio" label="Princípio ativo" placeholder="ex.: dipirona" value={novoPrincipio}
-                 onChange={e => setNovoPrincipio(e.target.value)} />
-          <Button type="button" variant="outline" disabled={!novoMedicamento.trim()} onClick={cadastrar}>Cadastrar</Button>
-          {novoMedicamento.trim() && !novoPrincipio.trim() && (
-            <p className="w-full text-sm text-alerta">
-              Sem princípio ativo, a conferência de alergia e duplicidade usa só o nome do medicamento.
-            </p>
-          )}
-          {erroMedicamento && <Alert variant="error">{erroMedicamento}</Alert>}
-        </div>
-      )}
+      <p className="text-sm text-textMuted">
+        {podeCadastrarMedicamento
+          ? 'Medicamento fora da lista? Cadastre no catálogo, no topo da tela.'
+          : 'Medicamento fora da lista? Peça à Enfermagem ou à RT para cadastrar.'}
+      </p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Campo id="np-dose" label="Dose" required inputMode="decimal" value={form.dose} onChange={set('dose')} />
         <Campo id="np-unidade" label="Unidade" required placeholder="cp, mL, gotas" value={form.unidade} onChange={set('unidade')} />
@@ -437,7 +417,7 @@ function NovaPrescricao({ residenteId, medicamentos, podeCadastrarMedicamento, a
         <Button type="submit">Salvar rascunho</Button>
         {/* E3.4/E3.5: Cancelar limpa o formulário e o erro da tentativa anterior. */}
         <Button type="button" variant="outline" onClick={() => {
-          setForm({ ...VAZIA, inicio: hoje() }); setNovoMedicamento(''); setNovoPrincipio(''); setErroMedicamento('')
+          setForm({ ...VAZIA, inicio: hoje() })
           setAberto(false); aoCancelar?.()
         }}>Cancelar</Button>
       </div>
