@@ -304,7 +304,7 @@ describe('Medicacao (#345 alertas)', () => {
     expect(within(rascunhos).queryByRole('button', { name: /Confirmar/ })).toBeNull()
   })
 
-  it('rascunho criado mostra os avisos; cadastro rápido envia princípio ativo', async () => {
+  it('rascunho criado mostra os avisos; o medicamento cadastrado no catálogo entra na prescrição', async () => {
     const user = userEvent.setup()
     mockPost.mockImplementation(((url: string, corpo: any) => {
       if (url === '/medicamentos/') return Promise.resolve({ data: { id: 'med-2', situacao: 'ativo', ...corpo } })
@@ -319,14 +319,22 @@ describe('Medicacao (#345 alertas)', () => {
       throw new Error(url)
     }) as any)
     montar(TODAS)
-    await user.click(await screen.findByRole('button', { name: 'Nova prescrição' }))
-    const form = screen.getByRole('form', { name: 'Nova prescrição' })
-    await user.type(within(form).getByLabelText('Cadastrar medicamento'), 'Novalgina')
-    expect(within(form).getByText(/Sem princípio ativo/)).toBeInTheDocument()
-    await user.type(within(form).getByLabelText('Princípio ativo'), ' Dipirona ')
-    expect(within(form).queryByText(/Sem princípio ativo/)).toBeNull()
-    await user.click(within(form).getByRole('button', { name: 'Cadastrar' }))
+    // #462: o cadastro fica no catálogo, no topo; a prescrição só orienta.
+    await user.click(await screen.findByRole('button', { name: 'Cadastrar medicamento' }))
+    const cadastro = screen.getByRole('form', { name: 'Cadastrar medicamento' })
+    await user.type(within(cadastro).getByLabelText('Nome'), 'Novalgina')
+    expect(within(cadastro).getByText(/Sem princípio ativo/)).toBeInTheDocument()
+    await user.type(within(cadastro).getByLabelText('Princípio ativo'), ' Dipirona ')
+    expect(within(cadastro).queryByText(/Sem princípio ativo/)).toBeNull()
+    await user.click(within(cadastro).getByRole('button', { name: 'Cadastrar' }))
     await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/medicamentos/', { nome: 'Novalgina', principio_ativo: 'Dipirona' }))
+    expect(await screen.findByText('Novalgina cadastrado no catálogo.')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Nova prescrição' }))
+    const form = screen.getByRole('form', { name: 'Nova prescrição' })
+    expect(within(form).getByText('Medicamento fora da lista? Cadastre no catálogo, no topo da tela.')).toBeInTheDocument()
+    expect(within(form).queryByLabelText('Cadastrar medicamento')).toBeNull()
+    await user.selectOptions(within(form).getByLabelText('Medicamento'), 'med-2')
 
     await user.type(within(form).getByLabelText('Dose'), '1')
     await user.type(within(form).getByLabelText('Unidade'), 'cp')
@@ -338,6 +346,60 @@ describe('Medicacao (#345 alertas)', () => {
     await abrirAtivacao(user)
     expect(await screen.findByText('Prescrição ativada.')).toBeInTheDocument()
     expect(screen.queryByText('Atenção antes de ativar:')).toBeNull()
+  })
+
+  // #462: catálogo fora da prescrição (A + M1).
+  const ENFERMAGEM = ['medicamentos:ler', 'medicamentos:criar', 'prescricoes:ler', 'doses_previstas:ler']
+  const MEDICO = ['medicamentos:ler', 'prescricoes:ler', 'prescricoes:criar', 'prescricoes:atualizar']
+
+  it('Enfermagem cadastra no catálogo sem poder prescrever, mesmo sem residente escolhido', async () => {
+    const user = userEvent.setup()
+    mockPost.mockImplementation(((url: string, corpo: any) => {
+      if (url === '/medicamentos/') return Promise.resolve({ data: { id: 'med-9', situacao: 'ativo', ...corpo } })
+      throw new Error(url)
+    }) as any)
+    montar(ENFERMAGEM, '/medicacao')
+    await user.click(await screen.findByRole('button', { name: 'Cadastrar medicamento' }))
+    expect(screen.queryByRole('button', { name: 'Nova prescrição' })).toBeNull()
+    const cadastro = screen.getByRole('form', { name: 'Cadastrar medicamento' })
+    await user.type(within(cadastro).getByLabelText('Nome'), ' Metformina ')
+    await user.type(within(cadastro).getByLabelText('Concentração'), '500 mg')
+    await user.type(within(cadastro).getByLabelText('Princípio ativo'), 'metformina')
+    await user.click(within(cadastro).getByRole('button', { name: 'Cadastrar' }))
+    await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/medicamentos/',
+      { nome: 'Metformina', concentracao: '500 mg', principio_ativo: 'metformina' }))
+    expect(await screen.findByText('Metformina 500 mg cadastrado no catálogo.')).toBeInTheDocument()
+    expect(screen.queryByRole('form', { name: 'Cadastrar medicamento' })).toBeNull()
+  })
+
+  it('E3.6: medicamento repetido mostra a mensagem do backend e mantém o formulário', async () => {
+    const user = userEvent.setup()
+    const mensagem = "'Metformina 500 mg' já está no catálogo. Use o cadastro existente."
+    mockPost.mockRejectedValue({ response: { status: 409, data: { detail: { code: 'MEDICAMENTO_DUPLICADO', message: mensagem } } } })
+    montar(ENFERMAGEM)
+    await user.click(await screen.findByRole('button', { name: 'Cadastrar medicamento' }))
+    const cadastro = screen.getByRole('form', { name: 'Cadastrar medicamento' })
+    await user.type(within(cadastro).getByLabelText('Nome'), 'METFORMINA 500 MG')
+    await user.click(within(cadastro).getByRole('button', { name: 'Cadastrar' }))
+    expect(await within(cadastro).findByText(mensagem)).toBeInTheDocument()
+    expect(within(cadastro).getByLabelText('Nome')).toHaveValue('METFORMINA 500 MG')
+    expect(screen.queryByText(/cadastrado no catálogo/)).toBeNull()
+  })
+
+  it('Médico prescreve sem cadastrar: vê a orientação e não o cadastro (M1)', async () => {
+    const user = userEvent.setup()
+    montar(MEDICO)
+    await user.click(await screen.findByRole('button', { name: 'Nova prescrição' }))
+    expect(screen.queryByRole('button', { name: 'Cadastrar medicamento' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Catálogo de medicamentos' })).toBeNull()
+    const form = screen.getByRole('form', { name: 'Nova prescrição' })
+    expect(within(form).getByText('Medicamento fora da lista? Peça à Enfermagem ou à RT para cadastrar.')).toBeInTheDocument()
+  })
+
+  it('sem medicamentos:criar não há cadastro no catálogo', async () => {
+    montar(['medicamentos:ler', 'prescricoes:ler'])
+    expect(await screen.findByText('Nenhuma prescrição')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Cadastrar medicamento' })).toBeNull()
   })
 
   it('mostra as alergias do residente com alergias:ler', async () => {

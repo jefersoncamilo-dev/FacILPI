@@ -42,7 +42,7 @@ A linha integrada do projeto é a `main` (antes era `fase-3b/funcionarios-usuari
 - Vincular funcionário a usuário de outra ILPI devolve o mesmo 404 de id inexistente (N4, #178).
 - Cuidados programados criados e editados pela tela (M12, #185).
 - Aba Resumo do residente (M4, #186) com os familiares do residente, filtrados no servidor (M13, #194).
-- Medicação (migration 031, D1): Enfermagem e RT cadastram medicamento e transcrevem receita; o Médico mantém prescrever (M10, #188). Tela de medicação substitui o placeholder (M9, #192); a grade de doses ainda mostra o horário no fuso do navegador.
+- Medicação (migration 031, D1): Enfermagem e RT cadastram medicamento; desde o pós-QA E2.1 (migration 051) só o Médico prescreve, sem transcrição de receita externa (M10, #188). O cadastro no catálogo fica no topo da tela Medicação, fora da prescrição, para quem tem `medicamentos:criar` (Enfermagem, RT e Gestor); o Médico não cadastra (#462). Tela de medicação substitui o placeholder (M9, #192); a grade de doses ainda mostra o horário no fuso do navegador.
 - Onda 3: N5 (PR #201), G5 aba Feitos/Expirados (PR #202), UX do Início e da fila (PR #203), G7 cuidado em outro horário até 24 h (PR #205).
 - Onda 4: N6+N7 e CSP `img-src` (PR #209), N3 auditoria de acesso (PR #210), guard de 1 worker para o rate limit (PR #212), cookie HttpOnly + CSRF (#207, PR #216).
 - Onda 5: tokens de tema (PR #215), cores fixas em tokens (PRs #221, #224, #229), React Router 7 (PR #218), E2E Playwright (PR #223).

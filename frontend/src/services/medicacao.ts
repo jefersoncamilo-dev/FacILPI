@@ -194,9 +194,20 @@ export async function getMedicamentos(): Promise<Medicamento[]> {
   return data
 }
 
-export async function criarMedicamento(nome: string, principioAtivo?: string): Promise<Medicamento> {
-  const principio = principioAtivo?.trim()
-  const { data } = await api.post<Medicamento>('/medicamentos/', principio ? { nome, principio_ativo: principio } : { nome })
+export interface MedicamentoNovo {
+  nome: string
+  concentracao?: string
+  principio_ativo?: string
+}
+
+/** #462: campos vazios não vão (o backend recusa texto vazio); nome + concentração é a chave do E3.6. */
+export async function criarMedicamento(novo: MedicamentoNovo): Promise<Medicamento> {
+  const corpo: Record<string, string> = { nome: novo.nome.trim() }
+  for (const campo of ['concentracao', 'principio_ativo'] as const) {
+    const valor = novo[campo]?.trim()
+    if (valor) corpo[campo] = valor
+  }
+  const { data } = await api.post<Medicamento>('/medicamentos/', corpo)
   return data
 }
 
