@@ -2,11 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { Check, Pencil } from 'lucide-react'
 import { listarDosesDoResidente, mensagemDoRegistroDeDose, rotuloDaDose, type AdministracaoRegistrada } from '../../services/plantao'
 import { getDosesDoDia, getMedicamentos, getPrescricoes, type DosePrevista, type Medicamento, type Prescricao } from '../../services/medicacao'
-import { situacaoDaDose, type TomDose } from '../../lib/doses'
+import { ehSobDemanda, situacaoDaDose, type TomDose } from '../../lib/doses'
 import { formatarHoraDoItem } from '../../lib/tempo'
 import { cn } from '../../lib/utils'
 import { RegistrarDose, type DoseParaRegistrar } from '../plantao/RegistrarDose'
 import { CorrigirUmaDose } from '../plantao/CorrigirDoses'
+import { SeNecessario } from './SeNecessario'
 
 const CLASSE_TOM: Record<TomDose, string> = {
   feita: 'bg-accent text-primary',
@@ -28,6 +29,9 @@ const BOTAO = 'inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-lg b
  * pendente e mostra a etiqueta "Anulada" (E1.5); a mensagem diz o que foi
  * registrado; doses canceladas de uma versão substituída não se misturam às
  * da versão vigente.
+ *
+ * #437: a seção "Se necessário" (SOS) fica no mesmo cartão; a dose SOS
+ * registrada entra na lista com a etiqueta "Se necessário", nunca "Atrasada".
  */
 export function DosesDoDia({ residenteId, nomeResidente, prescricoes, nomeDoMedicamento, pode, versao = 0, onRegistrado }: {
   residenteId: string
@@ -42,6 +46,7 @@ export function DosesDoDia({ residenteId, nomeResidente, prescricoes, nomeDoMedi
   const [doses, setDoses] = useState<DosePrevista[] | null | 'erro'>(null)
   const [registros, setRegistros] = useState<Record<string, AdministracaoRegistrada>>({})
   const [anulados, setAnulados] = useState<Record<string, AdministracaoRegistrada>>({})
+  const [recentes, setRecentes] = useState<AdministracaoRegistrada[]>([])
   const [registrando, setRegistrando] = useState<DoseParaRegistrar | null>(null)
   const [corrigindo, setCorrigindo] = useState<AdministracaoRegistrada | null>(null)
   const [sucesso, setSucesso] = useState('')
@@ -62,6 +67,7 @@ export function DosesDoDia({ residenteId, nomeResidente, prescricoes, nomeDoMedi
       const anuladosPorDose: Record<string, AdministracaoRegistrada> = {}
       for (const r of feitos) if (r.anulada && !anuladosPorDose[r.dose_prevista_id]) anuladosPorDose[r.dose_prevista_id] = r
       setAnulados(anuladosPorDose)
+      setRecentes(feitos)
     } catch {
       setDoses('erro')
     }
@@ -85,11 +91,11 @@ export function DosesDoDia({ residenteId, nomeResidente, prescricoes, nomeDoMedi
 
   if (doses === null) return <p className="text-sm text-muted-foreground" role="status">Carregando doses…</p>
   if (doses === 'erro') return <p className="text-sm text-danger">Não foi possível carregar as doses de hoje. Isso não significa que não há doses.</p>
-  if (!visiveis.length) return <p className="text-sm">Nenhuma dose prevista para hoje.</p>
 
   return (
     <>
       {sucesso && <p role="status" className="text-sm font-medium text-brand">{sucesso}</p>}
+      {!visiveis.length ? <p className="text-sm">Nenhuma dose prevista para hoje.</p> : (
       <ul className="glass divide-y divide-border rounded-card">
         {[...visiveis].sort((a, b) => a.previsto_em.localeCompare(b.previsto_em)).map(d => {
           const p = prescricoes[d.prescricao_id]
@@ -101,6 +107,12 @@ export function DosesDoDia({ residenteId, nomeResidente, prescricoes, nomeDoMedi
             <li key={d.id} className="flex flex-wrap items-center gap-2 p-3 text-sm">
               <span className="shrink-0 font-semibold">{formatarHoraDoItem(d.previsto_em)}</span>
               <span className="min-w-0 flex-1">{nome}</span>
+              {ehSobDemanda(d) && (
+                <span className="inline-flex shrink-0 items-center rounded-full bg-brand-soft px-2.5 py-1 text-xs font-semibold text-primary"
+                  title={d.motivo_sob_demanda ? `Motivo: ${d.motivo_sob_demanda}` : undefined}>
+                  Se necessário
+                </span>
+              )}
               {anulado && (
                 <span className="inline-flex shrink-0 items-center rounded-full bg-critico-soft px-2.5 py-1 text-xs font-semibold text-critico-texto"
                   title={anulado.motivo_estorno ? `Motivo: ${anulado.motivo_estorno}` : undefined}>
@@ -124,6 +136,10 @@ export function DosesDoDia({ residenteId, nomeResidente, prescricoes, nomeDoMedi
           )
         })}
       </ul>
+      )}
+      <SeNecessario prescricoes={Object.values(prescricoes)} registros={recentes} nomeDoMedicamento={nomeDoMedicamento}
+        nomeResidente={() => nomeResidente} pode={pode}
+        onRegistrado={mensagem => { setSucesso(mensagem); void carregar(); onRegistrado?.() }} />
       <RegistrarDose
         item={registrando}
         nomeResidente={nomeResidente}
@@ -154,6 +170,8 @@ export function DosesDoDiaDoResidente({ residenteId, nomeResidente, pode, versao
 }) {
   const [prescricoes, setPrescricoes] = useState<Record<string, Prescricao> | null>(null)
   const [medicamentos, setMedicamentos] = useState<Medicamento[]>([])
+  // #437: depois de um registro, o resumo do SOS (último, "pode a partir de", 24 h) muda.
+  const [recargas, setRecargas] = useState(0)
   useEffect(() => {
     let vivo = true
     getPrescricoes(residenteId)
@@ -161,14 +179,14 @@ export function DosesDoDiaDoResidente({ residenteId, nomeResidente, pode, versao
       .catch(() => { if (vivo) setPrescricoes({}) })
     if (pode('medicamentos:ler')) getMedicamentos().then(m => { if (vivo) setMedicamentos(m) }).catch(() => {})
     return () => { vivo = false }
-  }, [residenteId, pode, versao])
+  }, [residenteId, pode, versao, recargas])
   if (!pode('doses_previstas:ler')) return null
   return (
     <section aria-label="Doses de hoje" className="space-y-2">
       <h2 className="text-base font-semibold text-foreground">Doses de hoje</h2>
       {prescricoes === null ? <p className="text-sm text-muted-foreground" role="status">Carregando doses…</p> : (
         <DosesDoDia residenteId={residenteId} nomeResidente={nomeResidente} prescricoes={prescricoes} pode={pode} versao={versao}
-          onRegistrado={onRegistrado}
+          onRegistrado={() => { setRecargas(n => n + 1); onRegistrado?.() }}
           nomeDoMedicamento={p => p.medicamento_snapshot?.nome || medicamentos.find(m => m.id === p.medicamento_id)?.nome || 'Medicamento'} />
       )}
     </section>

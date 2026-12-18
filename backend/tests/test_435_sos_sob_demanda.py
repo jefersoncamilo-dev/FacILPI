@@ -397,3 +397,26 @@ def test_063_downgrade_recusa_com_motivo(c5_head_db, clock):
     asyncio.run(h._with_client(c5_head_db, scenario))
     resultado = _migrate(c5_head_db, "downgrade", "062_posologia_sos", success=False)
     assert "063 recusa downgrade" in resultado.stdout + resultado.stderr
+
+
+def test_437_lista_so_sos_ativo_da_ilpi(c5_db, clock):
+    """#437: o Meu Plantão pede `situacao=ativa&tipo_posologia=se_necessario`; outra ILPI não aparece."""
+    async def scenario(client, db):
+        x = await _sos(client, db, clock)
+        outro = await _post(client, MED, x.headers, {"nome": "Losartana", "unidade": "comprimido"})
+        fixa = await _post(client, PRE, x.headers, _prescription(x.resident, outro))
+        rascunho_sos = await _post(client, PRE, x.headers, _prescription(x.resident, outro, **SOS))
+        _, _, other_resident, outra = await _setup(db)
+        med_outra = await _post(client, MED, outra, {"nome": "Dipirona", "unidade": "comprimido"})
+        sos_outra = await _post(client, PRE, outra, _prescription(other_resident, med_outra, **SOS))
+        await _post(client, PRE + sos_outra["id"] + "/ativar", outra, _ativacao(), 200)
+
+        r = await client.get(PRE, headers=x.headers, params={"situacao": "ativa", "tipo_posologia": "se_necessario"})
+        assert r.status_code == 200, r.text
+        assert [p["id"] for p in r.json()] == [x.row["id"]]
+        assert r.json()[0]["sos_resumo"]["administradas_24h"] == 0
+        todos = {p["id"] for p in (await client.get(PRE, headers=x.headers)).json()}
+        assert {x.row["id"], fixa["id"], rascunho_sos["id"]} <= todos and sos_outra["id"] not in todos
+        r = await client.get(PRE, headers=x.headers, params={"tipo_posologia": "outro"})
+        assert r.status_code == 422, r.text
+    asyncio.run(h._with_client(c5_db, scenario))

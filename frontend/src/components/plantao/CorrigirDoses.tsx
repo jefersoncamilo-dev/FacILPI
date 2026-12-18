@@ -229,6 +229,9 @@ function FormCorrecao({
   const [erro, setErro] = useState('')
 
   const exigeJustificativa = escolha === 'recusada' || escolha === 'omitida'
+  // #437: no SOS não há "não administrada" (D13) e anular cancela a dose (ela não fica pendente).
+  const sos = registro.origem === 'sob_demanda'
+  const escolhas = sos ? ESCOLHAS.filter(o => o.valor !== 'omitida') : ESCOLHAS
 
   async function salvar() {
     if (!escolha) return setErro('Escolha como o registro deve ficar.')
@@ -245,7 +248,8 @@ function FormCorrecao({
           : escolha === 'administrada' ? { resultado: escolha, quantidade_realizada: qtd }
           : { resultado: escolha, justificativa },
       })
-      await onCorrigido(escolha === 'anular' ? 'Registro anulado. A dose voltou a ficar pendente.' : 'Dose corrigida.')
+      await onCorrigido(escolha !== 'anular' ? 'Dose corrigida.'
+        : sos ? 'Registro anulado. A dose se necessário foi cancelada.' : 'Registro anulado. A dose voltou a ficar pendente.')
     } catch (e) {
       setErro(mensagemDeErro(e, 'Não foi possível salvar a correção. Tente novamente.'))
     } finally {
@@ -273,7 +277,7 @@ function FormCorrecao({
       </div>
 
       <div className="grid grid-cols-2 gap-2" role="group" aria-label="Como deve ficar">
-        {ESCOLHAS.map(opcao => (
+        {escolhas.map(opcao => (
           <button
             key={opcao.valor}
             type="button"
@@ -289,7 +293,10 @@ function FormCorrecao({
         ))}
       </div>
       {escolha === 'anular' && (
-        <p className="text-sm text-muted-foreground">O registro fica no histórico como anulado e a dose volta a ficar pendente.</p>
+        <p className="text-sm text-muted-foreground">
+          {sos ? 'O registro fica no histórico como anulado e a dose se necessário é cancelada.'
+            : 'O registro fica no histórico como anulado e a dose volta a ficar pendente.'}
+        </p>
       )}
 
       {escolha === 'administrada' && (
