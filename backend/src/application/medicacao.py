@@ -604,11 +604,18 @@ async def atualizar_medicamento(id: str, payload: s.C5MedicamentoPatch, request:
 
 @prescricoes_router.get("/", response_model=list[s.C5PrescricaoResponse])
 async def listar_prescricoes(residente_id: str | None = None, skip: int = Query(0, ge=0), limit: int = Query(100, ge=1, le=500),
+    # #437: o Meu Plantao lista so o SOS ativo da ILPI, sem baixar todas as prescricoes.
+    situacao: str | None = Query(None, max_length=30),
+    tipo_posologia: str | None = Query(None, pattern="^(horarios_fixos|intervalo|se_necessario)$"),
     db: AsyncSession = Depends(get_db), context: SecurityContext = Depends(require_permission("prescricoes:ler"))):
     await _parents(db, context, residente_id=residente_id)
     query = select(m.Prescricao).where(m.Prescricao.ilpi_id == context.ilpi_id)
     if residente_id is not None:
         query = query.where(m.Prescricao.residente_id == residente_id)
+    if situacao is not None:
+        query = query.where(m.Prescricao.situacao == situacao)
+    if tipo_posologia is not None:
+        query = query.where(m.Prescricao.tipo_posologia == tipo_posologia)
     objects = (await db.scalars(query.order_by(m.Prescricao.created_at.desc(), m.Prescricao.id).offset(skip).limit(limit))).all()
     return [await _prescricao_response(db, obj, context) for obj in objects]
 

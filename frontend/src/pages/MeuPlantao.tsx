@@ -15,6 +15,7 @@ import { FiltrosPlantao } from '../components/plantao/FiltrosPlantao'
 import { CorrigirRegistros } from '../components/plantao/CorrigirRegistros'
 import { CorrigirDoses } from '../components/plantao/CorrigirDoses'
 import { FeitosExpirados } from '../components/plantao/FeitosExpirados'
+import { SeNecessarioDaIlpi } from '../components/medicacao/SeNecessario'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../components/ui/dropdown-menu'
 import {
   FILTROS_PADRAO, SITUACOES, VISOES, agrupar, atendeSituacao, filtrar, marcavelEmGrupo,
@@ -557,6 +558,12 @@ export function MeuPlantao() {
             )
           })}
         </div>
+      )}
+
+      {/* #437: o SOS não é pendência da fila; fica numa seção própria, com o "Dar agora". */}
+      {!selecionando && (filtros.origem === 'todas' || filtros.origem === 'medicacao') && (
+        <SeNecessarioDaIlpi nomes={nomes} residenteId={filtros.residenteId} pode={pode}
+          onRegistrado={mensagem => { carregarResumo(); setSucesso(mensagem) }} />
       )}
 
       {selecionando && (
