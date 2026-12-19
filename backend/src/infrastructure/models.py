@@ -778,6 +778,8 @@ class PaisIntervencao(Base):
     instrucoes: Mapped[str] = mapped_column(Text, nullable=True)
     # #417 (059): qual refeição é, para o "Quanto comeu"; lista fixa validada na API.
     refeicao: Mapped[str] = mapped_column(String(20), nullable=True)
+    # S6.1 (#464, 064): tipo do cuidado; decide os campos rápidos da execução. Lista fixa na API.
+    tipo_cuidado: Mapped[str] = mapped_column(String(30), nullable=True)
     situacao: Mapped[str] = mapped_column(String(20), nullable=False, default="ativa")
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now())
 
@@ -914,6 +916,8 @@ class ExecucaoCuidado(Base):
     observacao: Mapped[str] = mapped_column(Text, nullable=True)
     justificativa: Mapped[str] = mapped_column(Text, nullable=True)
     percentual_consumido: Mapped[int] = mapped_column(Integer, nullable=True)
+    # S6.1 (#464, 064): campos rápidos do tipo de cuidado, validados pela API (cuidado_detalhes).
+    detalhes: Mapped[dict] = mapped_column(sa.JSON, nullable=True)
     # 048 (#372): divergencias confirmadas no registro (ex.: ["antecipada"]) e a justificativa.
     divergencias: Mapped[list] = mapped_column(sa.JSON, nullable=True)
     justificativa_divergencia: Mapped[str] = mapped_column(Text, nullable=True)
