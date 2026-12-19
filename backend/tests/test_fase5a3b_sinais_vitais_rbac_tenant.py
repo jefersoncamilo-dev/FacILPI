@@ -1367,7 +1367,8 @@ def test_48_catalogo_sem_novas_permissoes(sinais_db):
         # +2 permissoes e +8 vinculos: a 058 (#413, E4.5) cria registro_violencia:ler/registrar (SS, psicologo, RT e ilpi_admin; a matriz veta ao ilpi_admin).
         # +1 permissao e +5 vinculos: a 060 (#423, E5.2) cria planos_cuidados:propor (fisio, nutri, psico, SS e ilpi_admin; a matriz veta ao ilpi_admin).
         # +1 permissao e +10 vinculos: a 061 (#425, E5.3) cria agenda:criar (SS, fisio, nutri, psico, RT e ilpi_admin; a matriz veta ao ilpi_admin) e da agenda:gerenciar a SS, fisio, nutri e psico.
-        assert total == 141
+        # +1 permissao e +5 vinculos: a 064 (#439, S4.2a) cria ficha_transferencia:emitir (enfermagem, RT, medico, ilpi_admin e cuidador).
+        assert total == 142
         novas = (
             await db.execute(
                 select(m.Permissao).where(

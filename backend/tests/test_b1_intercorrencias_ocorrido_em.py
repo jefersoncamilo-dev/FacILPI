@@ -260,7 +260,8 @@ def test_019_concede_ao_template_cuidador_sem_atualizar(c4_db):
         # + 2 da 058 (E4.5, registro_violencia:ler/registrar).
         # + 1 da 060 (E5.2, planos_cuidados:propor).
         # + 1 da 061 (E5.3, agenda:criar).
-        assert (await db.execute(select(func.count()).select_from(m.Permissao))).scalar_one() == 141
+        # + 1 da 064 (#439, ficha_transferencia:emitir).
+        assert (await db.execute(select(func.count()).select_from(m.Permissao))).scalar_one() == 142
     asyncio.run(_with_client(c4_db, scenario))
 
 
@@ -290,12 +291,13 @@ def test_019_alcanca_clone_local_preexistente(c4_db):
         ), {"p": perfil_id})).all()}
         # Em head a 023 (#117), a 024 (#120), a 026 (#123) e a 042 (#344, alergias:ler)
         # tambem alcancam o clone preexistente; a 047 (#367, R3) acrescenta grau_dependencia:ler
-        # e sinais_vitais:criar ao cuidador; a 056 (#409) da a equipe a leitura de quem responde.
+        # e sinais_vitais:criar ao cuidador; a 056 (#409) da a equipe a leitura de quem responde;
+        # a 064 (#439) da ao cuidador a emissao da ficha de transferencia.
         assert chaves == CUIDADOR_KEYS | {"alertas:ler", "escala:ler", "plantao:registrar", "alertas:assumir",
                                           "passagem_plantao:ler", "passagem_plantao:registrar",
                                           "agenda:ler", "pia:ler", "alergias:ler",
                                           "grau_dependencia:ler", "sinais_vitais:criar",
-                                          "representacao_legal:ler"}
+                                          "representacao_legal:ler", "ficha_transferencia:emitir"}
     asyncio.run(_with_client(c4_db, conferir))
 
 
