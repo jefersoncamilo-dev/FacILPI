@@ -67,6 +67,15 @@ MATRIZ = [
     ("validar documento", "post", f"/api/documentos/{X}/validar", {}, {"ilpi_admin"}, {"administrativo"}),
     ("abrir auditoria", "get", "/api/auditoria/", None, {"ilpi_admin"}, {"responsavel_tecnico", "enfermagem"}),
     ("acesso clínico", "get", "/api/sinais-vitais/", None, {"enfermagem"}, {"administrativo"}),
+    # S6.3 (#465, D7): balanço hídrico.
+    ("registrar balanço hídrico", "post", "/api/balanco-hidrico/registros", {},
+     {"cuidador", "enfermagem", "responsavel_tecnico"}, {"medico", "nutricionista", "ilpi_admin", "administrativo"}),
+    ("corrigir balanço hídrico", "post", f"/api/balanco-hidrico/registros/{X}/estornar", {},
+     {"enfermagem", "responsavel_tecnico"}, {"cuidador", "ilpi_admin"}),
+    ("fechar balanço hídrico", "post", "/api/balanco-hidrico/fechamentos", {},
+     {"enfermagem", "responsavel_tecnico"}, {"cuidador", "medico", "nutricionista", "ilpi_admin", "administrativo"}),
+    ("ver balanço hídrico", "get", f"/api/balanco-hidrico/residentes/{X}", None,
+     {"cuidador", "enfermagem", "responsavel_tecnico", "medico", "nutricionista", "ilpi_admin"}, {"administrativo"}),
 ]
 
 
@@ -201,6 +210,13 @@ def test_regra_da_matriz():
     assert vedada_ao_perfil("enfermagem", "prescricoes:criar") and not vedada_ao_perfil("medico", "prescricoes:criar")
     assert vedada_ao_perfil("fisioterapeuta", "avaliacoes:aplicar_katz")
     assert not vedada_ao_perfil("perfil_da_casa", "prescricoes:criar")  # perfil criado pela ILPI: decisão dela
+    # S6.3 (#465, D7): fechar o balanço é da Enfermagem e do RT; o Gestor só lê.
+    for perfil in ("cuidador", "medico", "fisioterapeuta", "nutricionista", "psicologo", "assistente_social", "ilpi_admin"):
+        assert vedada_ao_perfil(perfil, "balanco_hidrico:fechar"), perfil
+    assert not vedada_ao_perfil("enfermagem", "balanco_hidrico:fechar")
+    assert not vedada_ao_perfil("responsavel_tecnico", "balanco_hidrico:fechar")
+    assert vedada_ao_perfil("ilpi_admin", "balanco_hidrico:registrar") and not vedada_ao_perfil("ilpi_admin", "balanco_hidrico:ler")
+    assert not vedada_ao_perfil("cuidador", "balanco_hidrico:registrar")
     # P12: aplica a Katz quem cria avaliação, menos Fisio, Nutri e Gestor (chave derivada).
     assert chaves_derivadas("enfermagem", {"avaliacoes:criar"}) == {APLICAR_KATZ}
     assert chaves_derivadas("perfil_da_casa", {"avaliacoes:criar"}) == {APLICAR_KATZ}
