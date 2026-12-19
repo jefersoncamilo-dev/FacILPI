@@ -13,6 +13,8 @@ import {
   type PercentualConsumido,
   type ResultadoCuidado,
 } from '../../services/plantao'
+import { detalhesDoRegistro, detalhesParaEnvio, type Detalhes } from '../../lib/cuidadoDetalhes'
+import { CamposDetalhesCuidado } from './CamposDetalhesCuidado'
 
 const BOTTOM_SHEET =
   'max-sm:bottom-0 max-sm:left-0 max-sm:top-auto max-sm:max-h-[92vh] max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-b-none max-sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]'
@@ -196,6 +198,8 @@ function FormCorrecao({
   // E3.7 (D53): na refeição, a correção também corrige quanto comeu.
   const refeicao = ehRefeicao(registro) || registro.percentual_consumido != null
   const [percentual, setPercentual] = useState<PercentualConsumido | null>(registro.percentual_consumido ?? null)
+  // S6.2 (#466): os campos rápidos do tipo de cuidado voltam preenchidos e podem ser corrigidos.
+  const [detalhes, setDetalhes] = useState<Detalhes>(() => detalhesDoRegistro(registro.detalhes))
   const [motivo, setMotivo] = useState('')
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
@@ -211,7 +215,11 @@ function FormCorrecao({
     try {
       await corrigirRegistro(registro, {
         motivo,
-        novo: escolha === 'anular' ? null : { resultado: escolha, justificativa, ...(escolha === 'executada' && refeicao ? { percentual_consumido: percentual } : {}) },
+        novo: escolha === 'anular' ? null : {
+          resultado: escolha, justificativa,
+          ...(escolha === 'executada' && refeicao ? { percentual_consumido: percentual } : {}),
+          ...(escolha === 'executada' ? { detalhes: detalhesParaEnvio(registro.tipo_cuidado, detalhes) } : {}),
+        },
       })
       await onCorrigido(escolha === 'anular' ? 'Registro anulado. O cuidado voltou para a fila.' : 'Registro corrigido.')
     } catch (e) {
@@ -267,6 +275,10 @@ function FormCorrecao({
             ))}
           </div>
         </div>
+      )}
+
+      {escolha === 'executada' && (
+        <CamposDetalhesCuidado tipo={registro.tipo_cuidado} valor={detalhes} onChange={setDetalhes} />
       )}
 
       {exigeJustificativa && (

@@ -129,6 +129,10 @@ class ParametrosIlpi(Base):
     documentos_obrigatorios_admissao: Mapped[list] = mapped_column(sa.JSON, nullable=True)
     escalas_obrigatorias_admissao: Mapped[list] = mapped_column(sa.JSON, nullable=True)
     grau_obrigatorio_admissao: Mapped[bool] = mapped_column(Boolean, nullable=True)
+    # S6.3 (#465): hora local (0–23) em que começa o período de 24 h do balanço hídrico; NULL = 07:00.
+    balanco_hidrico_hora_inicio: Mapped[int] = mapped_column(Integer, nullable=True)
+    # Medidas rápidas do balanço ([{"nome": "Copo", "volume_ml": 200}, ...]); NULL = nenhuma.
+    balanco_hidrico_medidas: Mapped[list] = mapped_column(sa.JSON, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), onupdate=func.now())
 
 
@@ -315,6 +319,94 @@ class RegistroViolencia(Base):
     estornado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
     estornado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
     motivo_estorno: Mapped[str] = mapped_column(String(500), nullable=True)
+
+
+class BalancoHidricoRegistro(Base):
+    """S6.3 (#465): entrada ou saída de líquidos em mL. Append-only: corrigir é estornar."""
+    __tablename__ = "balanco_hidrico_registros"
+    __table_args__ = (
+        ForeignKeyConstraint(["residente_id", "ilpi_id"], ["residentes.id", "residentes.instituicao_id"],
+                             name="fk_bh_registro_residente", ondelete="RESTRICT"),
+        UniqueConstraint("id", "ilpi_id", "residente_id", name="uq_bh_registro_cadeia"),
+        ForeignKeyConstraint(["substitui_id", "ilpi_id", "residente_id"],
+                             ["balanco_hidrico_registros.id", "balanco_hidrico_registros.ilpi_id",
+                              "balanco_hidrico_registros.residente_id"],
+                             name="fk_bh_registro_substitui", ondelete="RESTRICT"),
+        CheckConstraint("tipo IN ('entrada','saida')", name="ck_bh_registro_tipo"),
+        CheckConstraint(
+            "(tipo = 'entrada' AND via IN ('oral','enteral','parenteral','outra')) "
+            "OR (tipo = 'saida' AND via IN ('diurese','evacuacao','vomito','drenagem','outra'))",
+            name="ck_bh_registro_via"),
+        CheckConstraint(
+            "(sem_medida = false AND volume_ml IS NOT NULL AND volume_ml BETWEEN 1 AND 5000) "
+            "OR (sem_medida = true AND tipo = 'saida' AND volume_ml IS NULL)",
+            name="ck_bh_registro_volume"),
+        CheckConstraint("medida IS NULL OR (sem_medida = false AND volume_ml IS NOT NULL)", name="ck_bh_registro_medida"),
+        CheckConstraint(
+            "(estornado_em IS NULL AND estornado_por IS NULL AND motivo_estorno IS NULL) "
+            "OR (estornado_em IS NOT NULL AND estornado_por IS NOT NULL "
+            "AND motivo_estorno IS NOT NULL AND length(trim(motivo_estorno)) > 0)",
+            name="ck_bh_registro_estorno"),
+        Index("ix_bh_registro_residente_ocorrido", "ilpi_id", "residente_id", "ocorrido_em"),
+        Index("uq_bh_registro_substitui", "substitui_id", unique=True,
+              sqlite_where=sa.text("substitui_id IS NOT NULL"), postgresql_where=sa.text("substitui_id IS NOT NULL")),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
+    ilpi_id: Mapped[str] = mapped_column(String(36), ForeignKey("instituicoes.id", ondelete="RESTRICT"), nullable=False)
+    residente_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    tipo: Mapped[str] = mapped_column(String(10), nullable=False)
+    via: Mapped[str] = mapped_column(String(20), nullable=False)
+    volume_ml: Mapped[int] = mapped_column(Integer, nullable=True)
+    # Nome da medida rápida usada (foto do ato); NULL = mL digitado ou sem medida.
+    medida: Mapped[str] = mapped_column(String(40), nullable=True)
+    sem_medida: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=sa.false())
+    ocorrido_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=False)
+    registrado_em: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), nullable=False)
+    autor_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    observacao: Mapped[str] = mapped_column(Text, nullable=True)
+    estornado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
+    estornado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    motivo_estorno: Mapped[str] = mapped_column(Text, nullable=True)
+    substitui_id: Mapped[str] = mapped_column(String(36), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), nullable=True)
+
+
+class BalancoHidricoFechamento(Base):
+    """S6.3 (#465): foto dos totais de um período de 24 h. Append-only: reabrir é estornar."""
+    __tablename__ = "balanco_hidrico_fechamentos"
+    __table_args__ = (
+        ForeignKeyConstraint(["residente_id", "ilpi_id"], ["residentes.id", "residentes.instituicao_id"],
+                             name="fk_bh_fechamento_residente", ondelete="RESTRICT"),
+        CheckConstraint("periodo_fim > periodo_inicio", name="ck_bh_fechamento_periodo"),
+        CheckConstraint("total_entrada_ml >= 0 AND total_saida_ml >= 0 AND registros >= 0 AND saidas_sem_medida >= 0 "
+                        "AND saidas_sem_medida <= registros AND saldo_ml = total_entrada_ml - total_saida_ml",
+                        name="ck_bh_fechamento_totais"),
+        CheckConstraint(
+            "(estornado_em IS NULL AND estornado_por IS NULL AND motivo_estorno IS NULL) "
+            "OR (estornado_em IS NOT NULL AND estornado_por IS NOT NULL "
+            "AND motivo_estorno IS NOT NULL AND length(trim(motivo_estorno)) > 0)",
+            name="ck_bh_fechamento_estorno"),
+        Index("ix_bh_fechamento_residente_periodo", "ilpi_id", "residente_id", "periodo_inicio"),
+        Index("uq_bh_fechamento_vigente", "residente_id", "periodo_inicio", unique=True,
+              sqlite_where=sa.text("estornado_em IS NULL"), postgresql_where=sa.text("estornado_em IS NULL")),
+    )
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
+    ilpi_id: Mapped[str] = mapped_column(String(36), ForeignKey("instituicoes.id", ondelete="RESTRICT"), nullable=False)
+    residente_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    periodo_inicio: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=False)
+    periodo_fim: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=False)
+    total_entrada_ml: Mapped[int] = mapped_column(Integer, nullable=False)
+    total_saida_ml: Mapped[int] = mapped_column(Integer, nullable=False)
+    saldo_ml: Mapped[int] = mapped_column(Integer, nullable=False)
+    registros: Mapped[int] = mapped_column(Integer, nullable=False)
+    saidas_sem_medida: Mapped[int] = mapped_column(Integer, nullable=False)
+    observacao: Mapped[str] = mapped_column(Text, nullable=True)
+    fechado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
+    fechado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=False)
+    estornado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
+    estornado_por: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True)
+    motivo_estorno: Mapped[str] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now(), nullable=True)
 
 
 class PaisProposta(Base):
@@ -778,6 +870,8 @@ class PaisIntervencao(Base):
     instrucoes: Mapped[str] = mapped_column(Text, nullable=True)
     # #417 (059): qual refeição é, para o "Quanto comeu"; lista fixa validada na API.
     refeicao: Mapped[str] = mapped_column(String(20), nullable=True)
+    # S6.1 (#464, 064): tipo do cuidado; decide os campos rápidos da execução. Lista fixa na API.
+    tipo_cuidado: Mapped[str] = mapped_column(String(30), nullable=True)
     situacao: Mapped[str] = mapped_column(String(20), nullable=False, default="ativa")
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now())
 
@@ -914,6 +1008,8 @@ class ExecucaoCuidado(Base):
     observacao: Mapped[str] = mapped_column(Text, nullable=True)
     justificativa: Mapped[str] = mapped_column(Text, nullable=True)
     percentual_consumido: Mapped[int] = mapped_column(Integer, nullable=True)
+    # S6.1 (#464, 064): campos rápidos do tipo de cuidado, validados pela API (cuidado_detalhes).
+    detalhes: Mapped[dict] = mapped_column(sa.JSON, nullable=True)
     # 048 (#372): divergencias confirmadas no registro (ex.: ["antecipada"]) e a justificativa.
     divergencias: Mapped[list] = mapped_column(sa.JSON, nullable=True)
     justificativa_divergencia: Mapped[str] = mapped_column(Text, nullable=True)

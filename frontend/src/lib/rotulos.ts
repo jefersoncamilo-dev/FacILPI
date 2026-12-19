@@ -39,7 +39,7 @@ export function rotuloSituacaoEvento(valor?: string | null): string {
 const MODULO: Record<string, string> = {
   admissoes: 'Admissões', administracoes: 'Administração de medicamentos', agenda: 'Agenda', alergias: 'Alergias',
   alertas: 'Central de Alertas', auditoria: 'Auditoria', ausencias: 'Ausências e hospitalizações',
-  avaliacoes: 'Avaliações e escalas', configuracoes: 'Configurações', dimensionamento: 'Dimensionamento da equipe',
+  avaliacoes: 'Avaliações e escalas', balanco_hidrico: 'Balanço hídrico', configuracoes: 'Configurações', dimensionamento: 'Dimensionamento da equipe',
   documentos: 'Documentos', doses_previstas: 'Doses previstas', escala: 'Escala', estoque: 'Estoque',
   execucoes: 'Execução de cuidados', familiares: 'Familiares', financeiro: 'Mensalidades', funcionarios: 'Funcionários',
   grau_dependencia: 'Grau de dependência', ilpis: 'Dados da instituição', intercorrencias: 'Intercorrências',
@@ -62,7 +62,7 @@ const ACAO: Record<string, string> = {
   redefinir_senha: 'Redefinir senha', vincular_usuario: 'Vincular usuário', gerenciar: 'Gerenciar', registrar: 'Registrar',
   assumir: 'Assumir', movimentar: 'Movimentar', publicar: 'Publicar', confirmar_alerta: 'Confirmar alerta',
   registrar_saida: 'Registrar saída', estornar_saida: 'Estornar saída', ler_detalhes: 'Ver processo e documentos',
-  propor: 'Propor',
+  propor: 'Propor', fechar: 'Fechar',
 }
 
 const semSublinhado = (valor: string) => valor.replace(/_/g, ' ')
