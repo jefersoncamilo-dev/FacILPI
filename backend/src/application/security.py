@@ -267,6 +267,8 @@ _ILPI_ONLY_PERMISSIONS = frozenset(
         # N2 (030, #171): saida do residente e estorno.
         "residentes:registrar_saida",
         "residentes:estornar_saida",
+        # #439 (S4.2a): ficha de transferencia hospitalar, so no contexto da ILPI.
+        "ficha_transferencia:emitir",
         "admissoes:ler",
         "admissoes:criar",
         "admissoes:atualizar",
@@ -421,6 +423,8 @@ _CLINICAL_MODULES = frozenset(
         "escala",
         # 046 (#362): conta residentes por grau de dependencia.
         "dimensionamento",
+        # #439: a ficha de transferencia agrega dados clinicos do residente.
+        "ficha_transferencia",
         "multidisciplinar",
         "pia",
     }

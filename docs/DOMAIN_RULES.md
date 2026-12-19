@@ -71,6 +71,21 @@ Ocupação é derivada do residente atual; a edição do leito não a contorna. 
 
 **Higienização e capacidade (#361, migration 045).** Situações do leito: `livre | reservado | bloqueado | manutencao | higienizacao | inativo`. `higienizacao` é leito sem ocupante e indisponível: marcada e desmarcada pela edição (como as demais), recusada em leito ocupado e recusada por alocar e transferir, que exigem `livre`. Conta como indisponível no resumo da tela e no dashboard. Leitos não inativos acima de `instituicoes.capacidade` geram o alerta `leitos_acima_capacidade` e um aviso na tela de Quartos e leitos (`GET /quartos_leitos/capacidade`, com `quartos_leitos:ler`). Avisa, não bloqueia a criação nem a reativação de leito. Capacidade não informada não gera aviso. `isolamento` ficou fora (decisão D9 da Sprint 3): exige modelo próprio, porque o leito ocupado continua `livre`.
 
+**Internação hospitalar e pausa (#439, decisão do PO de 18/12).** Residente internado é o que tem ausência `hospitalizacao` em andamento: ela começa quando a equipe registra a ida ao hospital (`POST /ausencias`, com `ausencias:criar`) e termina no retorno ou na alta (`POST /ausencias/{id}/encerrar`, com `ausencias:atualizar`), as duas auditadas. A situação cadastral continua "Ativo": "Internado" é derivado da ausência, sem segunda fonte de verdade, e a transferência definitiva continua sendo a saída (`residente_saidas`). Dose prevista e cuidado programado com horário dentro da internação ficam **pausados**: não viram alerta "sem registro", não entram no Meu Plantão, na agenda nem nas pendências da passagem, e ficam fora do percentual do portal. As listas de doses e de ocorrências marcam o item com `pausada_internacao`. Nada é cancelado nem apagado: a dose segue `prevista`, o registro continua possível, o prontuário e as doses já registradas ficam intactos. Depois do retorno, o que é previsto volta a valer; o que caiu dentro da internação segue pausado. O que venceu antes da ida ao hospital continua "sem registro". Saída temporária não pausa. O leito não é liberado pela internação.
+
+## Ficha de transferência hospitalar (#439)
+
+`GET /residentes/{id}/ficha-transferencia`, com a chave própria `ficha_transferencia:emitir` (Enfermagem, RT, Médico, Gestor da ILPI e Cuidador, templates e clones; D5). A ficha não depende das chaves de cada seção, porque à noite às vezes só há cuidador. É um agregado só de leitura, do tenant da sessão, com:
+- identificação (nome, nome social, data de nascimento, CNS e CPF; D7) e a internação em andamento;
+- grau de dependência ativo;
+- alergias ativas;
+- prescrições ativas com a posologia (horários, "a cada X h" ou "se necessário" com indicação, intervalo mínimo e máximo em 24 h);
+- os 3 últimos sinais vitais não estornados;
+- contatos (familiares, curador da representação vigente e médico que acompanha);
+- nome, telefone e endereço da ILPI.
+
+Alergia inativa, prescrição suspensa ou encerrada e sinal vital estornado não entram. Seção vazia volta com aviso explícito ("Sem prescrição ativa"), nunca omitida. `emitida_em` e `emitida_por` vêm da sessão. Cada emissão grava `ficha_transferencia.emitida` com as seções e as vazias, sem valor clínico. Residente de outra ILPI dá 404; o Médico sem vínculo ativo recebe 403 (052); o Platform Superuser não emite. Nada exige médico escalado no turno.
+
 ## Intercorrências
 
 Intercorrência é evento relevante com histórico, gravidade/situação e providências/desfecho conforme contrato. Não transforme automaticamente todo cuidado, sinal vital ou ocorrência em Intercorrência e não gere tarefas/avisos fora de regra aprovada.
