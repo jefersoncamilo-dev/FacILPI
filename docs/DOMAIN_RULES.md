@@ -150,6 +150,7 @@ Pendências/atrasos derivados não devem ser materializados ou classificados aut
     - os demais tipos não têm campos rápidos.
   - Todos os campos são opcionais e descritivos: nenhum define faixa clínica nem classifica o registro. Campo de outro tipo, valor fora da lista, incoerência (ex.: sem diurese com aspecto da urina), detalhes com recusa/omissão ou em intervenção sem tipo: 422. A mesma regra vale no substituto do estorno.
   - O JSON gravado leva o próprio tipo, para continuar legível se a intervenção mudar de tipo depois. A Linha do tempo descreve os detalhes ("com diurese, urina clara").
+  - Na tela (#466): "Tipo de cuidado" é um select no item do PAIS. No registro e no substituto da correção, os campos aparecem como botões grandes e opcionais antes do resultado, e "Realizado" continua salvando com um toque. Tocar de novo desmarca. Com "Não realizado" ou "Recusado", nada dos detalhes é enviado.
   - `percentual_consumido` continua coluna própria (D2). Volume hídrico nunca entra nos detalhes: mora só no balanço hídrico (D8).
 
 ## Escrita clínica do administrador da ILPI (#15, decisão D3 = opção B, migration 034)

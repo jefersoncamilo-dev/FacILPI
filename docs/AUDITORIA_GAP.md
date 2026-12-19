@@ -70,7 +70,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | Referência | No FacILPI | Status | O que falta |
 |---|---|---|---|
 | Interface de toque rápido | Meu Plantão | ✅ | — |
-| Banho, fralda, decúbito, alimentação | Intervenções PAIS → `execucoes_cuidado`, com `tipo_cuidado` na intervenção e `detalhes` validados por tipo (#464, 064) | ⚠️ | Campos rápidos na tela (#466). |
+| Banho, fralda, decúbito, alimentação | Intervenções PAIS → `execucoes_cuidado`, com `tipo_cuidado` na intervenção e `detalhes` validados por tipo (#464, 064) | ⚠️ | Campos rápidos na tela (#466): tipo no PAIS e botões no registro e na correção. Faltam o balanço hídrico (#465, #467, #468) e a validação da lista pelo RT. |
 | Relógio postural | Posição do decúbito nos detalhes da execução (#464) | ⚠️ | Lembrete automático fora do escopo; o intervalo vem da programação do PAIS. |
 | Offline-first | — | ❌ | Sem service worker, IndexedDB ou fila. |
 | Alerta nutricional | `percentual_consumido` só no portal | ❌ 🔒 | Regra configurável por ILPI. |
