@@ -28,6 +28,10 @@ export interface Configuracoes {
   documentos_obrigatorios_admissao: string[] | null
   escalas_obrigatorias_admissao: string[] | null
   grau_obrigatorio_admissao: boolean | null
+  /** S6.3 (#465): hora de início do período de 24 h do balanço; null = 07:00. */
+  balanco_hidrico_hora_inicio: number | null
+  /** Medidas rápidas da casa (copo, xícara) com o volume em mL; null = nenhuma. */
+  balanco_hidrico_medidas: { nome: string; volume_ml: number }[] | null
 }
 
 /** Espelha ``sinais_limites.FaixaSinal`` (backend). Campo ausente = sem limite. */

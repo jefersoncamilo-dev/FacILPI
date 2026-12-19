@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { Check, CircleCheck, Clock, HeartPulse, ListTodo, TriangleAlert, type LucideIcon } from 'lucide-react'
 import { RegistrarCuidado } from '../plantao/RegistrarCuidado'
 import { DosesDoDiaDoResidente } from '../medicacao/DosesDoDia'
+import { BalancoHidrico } from './BalancoHidrico'
 import { getPlantao, JANELA_ATRASO_PLANTAO_MS, rotuloDoItem, type PlantaoItem } from '../../services/plantao'
 import { getSinaisVitais, resumoForaDaFaixa, sinaisMedidos, type SinalVital } from '../../services/sinaisVitais'
 import { formatDateTime } from '../../services/api'
@@ -174,6 +175,10 @@ export function PainelHoje({ residenteId, nomeResidente, pode, versao = 0 }: {
       {cartaoDeDoses && (
         <DosesDoDiaDoResidente residenteId={residenteId} nomeResidente={nomeResidente} pode={pode} versao={versao}
           onRegistrado={carregar} />
+      )}
+      {/* S6.4 (#467): balanço hídrico do residente, para quem tem balanco_hidrico:ler. */}
+      {pode('balanco_hidrico:ler') && (
+        <BalancoHidrico residenteId={residenteId} nomeResidente={nomeResidente} pode={pode} versao={versao} />
       )}
       <RegistrarCuidado
         item={cuidadoAberto}
