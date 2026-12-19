@@ -232,7 +232,7 @@ export function PaisDetalhe() {
       {(p.revisado_em || p.aprovado_em) && (
         <p className="text-xs text-muted-foreground">
           {p.revisado_em && <>Revisado em {formatDateTime(p.revisado_em)}{p.revisor_nome ? ` por ${p.revisor_nome}` : ''}. </>}
-          {p.aprovado_em && <>Aprovado em {formatDateTime(p.aprovado_em)}{p.aprovador_nome ? ` por ${p.aprovador_nome}` : ''}.</>}
+          {p.aprovado_em && <>Aprovado em {formatDateTime(p.aprovado_em)}{p.aprovador_nome ? ` por ${p.aprovador_nome}` : ''}{p.aprovador_registro ? ` (${p.aprovador_registro})` : ''}.</>}
         </p>
       )}
 

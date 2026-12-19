@@ -35,8 +35,9 @@ async def _criar_parametros_ilpi(url: str) -> None:
             await conn.run_sync(m.ParametrosIlpi.__table__.create)
             # 054 (E4.1): colunas novas de `residentes`, que o ORM grava; 062 (#434):
             # posologia em `prescricoes` e origem em `doses_previstas`, que a leitura do
-            # plantao consulta. Sem relacao com o catalogo: o recorte da 046 nao muda.
-            for modelo in (m.Residente, m.Prescricao, m.DosePrevista):
+            # plantao consulta; 065 (#473): foto do aprovador em `planos_cuidados`, que o
+            # plantao tambem le. Sem relacao com o catalogo: o recorte da 046 nao muda.
+            for modelo in (m.Residente, m.Prescricao, m.DosePrevista, m.PlanoCuidados):
                 tabela = modelo.__tablename__
                 existentes = await conn.run_sync(
                     lambda c, t=tabela: {col["name"] for col in sa.inspect(c).get_columns(t)})
