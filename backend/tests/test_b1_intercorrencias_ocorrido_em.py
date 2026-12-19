@@ -260,7 +260,8 @@ def test_019_concede_ao_template_cuidador_sem_atualizar(c4_db):
         # + 2 da 058 (E4.5, registro_violencia:ler/registrar).
         # + 1 da 060 (E5.2, planos_cuidados:propor).
         # + 1 da 061 (E5.3, agenda:criar).
-        assert (await db.execute(select(func.count()).select_from(m.Permissao))).scalar_one() == 141
+        # + 4 da 064 (#465, S6.3, balanco_hidrico:ler/registrar/corrigir/fechar).
+        assert (await db.execute(select(func.count()).select_from(m.Permissao))).scalar_one() == 145
     asyncio.run(_with_client(c4_db, scenario))
 
 
@@ -295,7 +296,9 @@ def test_019_alcanca_clone_local_preexistente(c4_db):
                                           "passagem_plantao:ler", "passagem_plantao:registrar",
                                           "agenda:ler", "pia:ler", "alergias:ler",
                                           "grau_dependencia:ler", "sinais_vitais:criar",
-                                          "representacao_legal:ler"}
+                                          "representacao_legal:ler",
+                                          # 064 (#465, S6.3): o cuidador le e registra o balanco hidrico.
+                                          "balanco_hidrico:ler", "balanco_hidrico:registrar"}
     asyncio.run(_with_client(c4_db, conferir))
 
 
