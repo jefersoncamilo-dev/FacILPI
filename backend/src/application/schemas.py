@@ -1892,6 +1892,12 @@ class PlanoCuidadosResponse(BaseModel):
     # E2.3 (#381): nomes resolvidos no backend.
     revisor_nome: Optional[str] = None
     aprovador_nome: Optional[str] = None
+    # #473: registro profissional do aprovador no ato ("COREN 123456/SP"); None em plano antigo.
+    aprovador_registro: Optional[str] = None
+    aprovador_snapshot_nome: Optional[str] = None
+    aprovador_snapshot_conselho: Optional[str] = None
+    aprovador_snapshot_numero: Optional[str] = None
+    aprovador_snapshot_uf: Optional[str] = None
     revisado_em: Optional[datetime] = None
     aprovado_em: Optional[datetime] = None
     motivo_encerramento: Optional[str] = None

@@ -32,6 +32,7 @@ from .security import (
     require_ilpi_context,
 )
 from . import cuidado_detalhes
+from .pais import registro_profissional
 from .audit import add_audit
 from .vinculo_medico import exigir_vinculo_medico
 from .tempo import fuso_da_ilpi
@@ -110,6 +111,16 @@ ORIGEM_CATEGORIA = {
 }
 
 EFFECTIVE_PAIS_STATES = {"aprovado", "vigente", "encerrado", "substituido"}
+
+
+def _resumo_pais(r) -> str:
+    """#473: com a foto do aprovador, a Linha do tempo diz quem aprovou, como era no ato."""
+    texto = f"PAIS versão {r.versao}: {_rotulo(r.situacao)}"
+    nome = getattr(r, "aprovador_snapshot_nome", None)
+    if not nome:
+        return texto
+    registro = registro_profissional(r.aprovador_snapshot_conselho, r.aprovador_snapshot_numero, r.aprovador_snapshot_uf)
+    return f"{texto}, aprovado por {nome}" + (f" ({registro})" if registro else "")
 
 PRESCRICAO_TRANSICOES = (
     ("ativado_em", "ativada", "ativa"),
@@ -625,7 +636,7 @@ async def get_prontuario(
                 registro_id=r.id,
                 residente_id=residente_id,
                 autor_id=r.autor_id,
-                resumo=f"PAIS versão {r.versao}: {_rotulo(r.situacao)}",
+                resumo=_resumo_pais(r),
                 situacao=r.situacao,
                 link=f"/plano/{r.id}",
                 substituido=r.situacao == "substituido",
