@@ -18,9 +18,40 @@ export const GRAVIDADES: { value: Gravidade; label: string }[] = [
   { value: 'grave', label: 'Grave' },
 ]
 
+/** #438 (064, D1): categoria enumerada do evento; o legado volta como "outra". */
+export type Categoria = 'queda' | 'lesao_pressao' | 'infeccao' | 'broncoaspiracao' | 'evasao' | 'outra'
+
+export const CATEGORIAS: { value: Categoria; label: string }[] = [
+  { value: 'queda', label: 'Queda' },
+  { value: 'lesao_pressao', label: 'Lesão por pressão' },
+  { value: 'infeccao', label: 'Infecção' },
+  { value: 'broncoaspiracao', label: 'Broncoaspiração' },
+  { value: 'evasao', label: 'Evasão' },
+  { value: 'outra', label: 'Outra' },
+]
+
+export const ehCategoria = (valor: unknown): valor is Categoria => CATEGORIAS.some(c => c.value === valor)
+
+/** Rótulo da categoria; sem categoria (resposta antiga) é "Outra", como o default da 064. */
+export function rotuloCategoria(categoria: string | null | undefined): string {
+  if (!categoria) return 'Outra'
+  return CATEGORIAS.find(c => c.value === categoria)?.label ?? categoria
+}
+
+/** #438 (decisão do PO): conta como queda a categoria "Queda" e, em "Outra"
+ * (o legado anterior à 064 ficou assim), o mesmo critério de texto de antes da
+ * #438. Outra categoria explícita não entra pelo texto: recategorizar vale. */
+export function contaComoQueda(i: Pick<Intercorrencia, 'categoria' | 'tipo'>): boolean {
+  if (i.categoria === 'queda') return true
+  if (i.categoria && i.categoria !== 'outra') return false
+  return /queda/i.test(i.tipo ?? '')
+}
+
 export interface IntercorrenciaPayload {
   residente_id: string
+  /** #438 (D2): a "descrição curta"; a classificação é a `categoria`. */
   tipo: string
+  categoria: Categoria
   gravidade: Gravidade
   /** Instante ISO com fuso. Opcional no backend; a tela sempre envia o que exibe. */
   ocorrido_em?: string
@@ -35,6 +66,8 @@ export interface Intercorrencia {
   id: string
   residente_id: string
   tipo: string
+  /** #438: categoria enumerada (064); o legado volta "outra". */
+  categoria?: string | null
   /**
    * Leitura sem a restrição da entrada (IntercorrenciaResponse): registro
    * anterior à C.4 pode vir sem gravidade (null) ou com texto fora de `Gravidade`.
@@ -91,6 +124,8 @@ export const INTERCORRENCIAS_LIMIT_PADRAO = 100
 
 export interface IntercorrenciasConsultaParams {
   residente_id?: string
+  /** #438: filtro opcional pela categoria. */
+  categoria?: Categoria
   skip?: number
   limit?: number
 }
@@ -128,6 +163,8 @@ export async function registrarIntercorrencia(
 
 export interface FormularioIntercorrencia {
   tipo: string
+  /** #438: começa vazia no registro novo, para a escolha ser deliberada. */
+  categoria: Categoria | ''
   gravidade: Gravidade
   /** Valor cru do input `datetime-local`, na hora local do dispositivo. */
   ocorridoEm: string
@@ -147,6 +184,7 @@ export function paraInputLocal(instante: Date): string {
 export function formularioVazio(agora: Date = new Date()): FormularioIntercorrencia {
   return {
     tipo: '',
+    categoria: '',
     gravidade: 'leve',
     // Default visual "agora": o plantonista costuma registrar no instante do
     // evento e só ajusta quando anota depois.
@@ -177,10 +215,11 @@ export type FormularioDadosIntercorrencia =
 
 const ehGravidade = (valor: unknown): valor is Gravidade => GRAVIDADES.some(g => g.value === valor)
 
-/** Formulário do substituto preenchido com o registro que será estornado. */
+/** Formulário do substituto preenchido com o registro que será estornado (#438: herda a categoria). */
 export function formularioDeIntercorrencia(registro: Intercorrencia): FormularioDadosIntercorrencia {
   return {
     tipo: registro.tipo ?? '',
+    categoria: ehCategoria(registro.categoria) ? registro.categoria : '',
     gravidade: ehGravidade(registro.gravidade) ? registro.gravidade : '',
     sbarSituacao: registro.sbar_situacao ?? '',
     sbarContexto: registro.sbar_contexto ?? '',
@@ -195,11 +234,12 @@ export function montarDadosIntercorrencia(
 ): { erro: string | null; dados: IntercorrenciaDados | null } {
   const tipo = form.tipo.trim()
   // Espelha `tipo_nao_vazio` e `Field(min_length=1, max_length=100)`.
-  if (!tipo) return { erro: 'Informe o tipo da intercorrência.', dados: null }
-  if (tipo.length > 100) return { erro: 'O tipo deve ter no máximo 100 caracteres.', dados: null }
+  if (!ehCategoria(form.categoria)) return { erro: 'Escolha a categoria da intercorrência.', dados: null }
+  if (!tipo) return { erro: 'Informe a descrição curta da intercorrência.', dados: null }
+  if (tipo.length > 100) return { erro: 'A descrição curta deve ter no máximo 100 caracteres.', dados: null }
   if (!ehGravidade(form.gravidade)) return { erro: 'Informe a gravidade.', dados: null }
 
-  const dados: IntercorrenciaDados = { tipo, gravidade: form.gravidade }
+  const dados: IntercorrenciaDados = { tipo, categoria: form.categoria, gravidade: form.gravidade }
   const opcionais: [keyof IntercorrenciaDados, string][] = [
     ['sbar_situacao', form.sbarSituacao],
     ['sbar_contexto', form.sbarContexto],

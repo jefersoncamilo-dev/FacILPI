@@ -125,7 +125,7 @@ def test_listings_never_return_datetime_without_timezone(sinais_db):
         for path, payload in (
             ("/api/avaliacoes/", {"residente_id": resident.id, "tipo": "Katz"}),
             ("/api/sinais-vitais/", {"residente_id": resident.id, "temperatura": 36.5}),
-            ("/api/intercorrencias/", {"residente_id": resident.id, "tipo": "queda", "gravidade": "leve"}),
+            ("/api/intercorrencias/", {"residente_id": resident.id, "tipo": "queda", "categoria": "queda", "gravidade": "leve"}),
             ("/api/documentos/", {"residente_id": resident.id, "tipo": "RG"}),
             ("/api/quartos_leitos/", {"quarto": "01", "leito": "A"}),
         ):
