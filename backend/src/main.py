@@ -18,7 +18,7 @@ from contextlib import asynccontextmanager
 
 from .infrastructure.database import get_db, Base, engine, DATABASE_URL
 from .infrastructure import models as m
-from .application import anamnese_social, escalas, registro_violencia, representacao_legal, schemas as s, sinais_limites
+from .application import anamnese_social, balanco_hidrico, escalas, registro_violencia, representacao_legal, schemas as s, sinais_limites
 from .application.mensagens_validacao import em_portugues
 from .application.portal_familia import familiar_portal_router, portal_router
 from .application.complementares import agenda_router, estoque_router, financeiro_router, multidisciplinar_router, pia_router
@@ -1961,6 +1961,8 @@ app.include_router(dimensionamento_router, prefix="/api")
 app.include_router(passagens_router, prefix="/api")
 # #126: Meu Plantao como destino operacional (agregador de apresentacao).
 app.include_router(meu_plantao_router, prefix="/api")
+# S6.3 (#465): balanço hídrico de 24 h.
+app.include_router(balanco_hidrico.balanco_router, prefix="/api")
 
 @app.get("/")
 async def root():

@@ -132,6 +132,16 @@ Programação não é execução. Ocorrência esperada não é execução. Profi
 
 Pendências/atrasos derivados não devem ser materializados ou classificados automaticamente sem regra aprovada. Não adicionar tolerâncias escondidas.
 
+### Balanço hídrico de 24 h (S6.3, #465, migration 064)
+- **Registro:** entrada (vias oral, enteral, parenteral, outra) ou saída (diurese, evacuação, vômito, drenagem, outra) em mL, de 1 a 5.000 por registro. O limite é trava de digitação, não faixa clínica (D8, D10). A saída que não dá para medir (fralda sem pesagem) entra como "sem medida", sem volume: o sistema não estima mL e avisa que o saldo é parcial (D9). Autor da sessão.
+- **Medidas rápidas (decisão do PO de 18/12):** a ILPI configura em Configurações até 12 medidas com nome e volume em mL (ex.: copo 200 mL, xícara 150 mL). O registro informa a medida **ou** o mL. Com a medida, o servidor grava o volume configurado e o nome da medida como foto do ato: mudar a medida depois não altera o que já foi registrado. Sem medida configurada, vale só o mL.
+- **Instante:** nada no futuro, e no máximo 24 h para trás (padrão G7). Residente que saiu da ILPI não recebe registro (409).
+- **Correção:** estorno com motivo e substituto opcional (`balanco_hidrico:corrigir`, Enfermagem e RT). O original fica, marcado.
+- **Período:** 24 h corridas a partir da hora de início da ILPI (`parametros_ilpi.balanco_hidrico_hora_inicio`, Configurações; vazio = 07:00), no fuso da ILPI (D5). Os subtotais por turno (manhã 7–13, tarde 13–19, noite 19–7) e por via são só informativos.
+- **Fechamento:** só depois do fim do período, por Enfermagem ou RT (`balanco_hidrico:fechar`, D7), com a foto dos totais (entrada, saída, saldo, nº de registros, nº de saídas sem medida) e observação opcional. Há no máximo um fechamento vigente por residente e período. Período fechado não recebe nem perde registro (409). Para corrigir, estorna-se o fechamento com motivo, corrige-se e fecha-se de novo (D11).
+- **Quem vê e registra:** ler: Cuidador, Enfermagem, RT, Médico, Nutrição e Gestor. Registrar: Cuidador, Enfermagem e RT. O módulo é de ato clínico, então o Gestor e o Administrativo não escrevem. A matriz veta `fechar` a todo perfil padrão fora da Enfermagem e do RT.
+- **Repercussão:** o fechamento aparece na Linha do tempo (categoria clínico). Os registros um a um ficam no cartão (D15). Sem alerta, meta ou faixa por saldo, volume ou período não fechado (D12). Nada na passagem de plantão (D13) nem no portal da família (D14).
+
 ### Meu Plantão (UX-01)
 - **Horizonte (G1):** a leitura do plantão (`/plantao`, `/meu-plantao`, prévia da passagem, central de alertas) renova a materialização de ocorrências e doses que tenham menos que o limiar à frente, reaproveitando a materialização idempotente e auditada. Nunca retroativa (a partir de agora), sempre no escopo da sessão; conflito concorrente não derruba a leitura.
 - **Local (G3) e grau na fila:** cada item traz o local do leito atual e o grau de dependência **ativo** do residente, como atributos de um item já autorizado por `plantao:ler`. Não concede listar quartos/leitos nem ler o histórico de graus (`grau_dependencia:ler` continua exigido para isso).

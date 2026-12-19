@@ -18,6 +18,7 @@ from ..infrastructure import models as m
 from ..infrastructure.database import get_db
 from .audit import add_audit
 from . import escalas
+from .balanco_hidrico import MEDIDAS_MAXIMO, MedidaRapida, validar_medidas
 from .sinais_limites import LimitesSinais
 from .security import SecurityContext, require_permission
 
@@ -48,6 +49,15 @@ class ConfiguracoesUpdate(BaseModel):
     documentos_obrigatorios_admissao: Optional[list[str]] = Field(None, max_length=30)
     escalas_obrigatorias_admissao: Optional[list[str]] = Field(None, max_length=10)
     grau_obrigatorio_admissao: Optional[bool] = None
+    # 064 (S6.3, #465, D5): hora local em que começa o balanço hídrico de 24 h; null = 07:00.
+    balanco_hidrico_hora_inicio: Optional[int] = Field(None, ge=0, le=23)
+    # Medidas rápidas do balanço (decisão do PO de 18/12): nome e volume em mL; [] ou null = nenhuma.
+    balanco_hidrico_medidas: Optional[list[MedidaRapida]] = Field(None, max_length=MEDIDAS_MAXIMO)
+
+    @field_validator("balanco_hidrico_medidas")
+    @classmethod
+    def _medidas(cls, v):
+        return validar_medidas(v)
 
     @field_validator("documentos_obrigatorios_admissao")
     @classmethod
@@ -130,12 +140,15 @@ class ConfiguracoesResponse(BaseModel):
     documentos_obrigatorios_admissao: Optional[list[str]] = None
     escalas_obrigatorias_admissao: Optional[list[str]] = None
     grau_obrigatorio_admissao: Optional[bool] = None
+    balanco_hidrico_hora_inicio: Optional[int] = None
+    balanco_hidrico_medidas: Optional[list[dict]] = None
 
 
 # 048 (#372): a janela fica em ``parametros_ilpi``; a API expõe tudo num só recurso.
 JANELAS = ("janela_dose_antes_min", "janela_dose_depois_min", "janela_cuidado_antes_min", "janela_cuidado_depois_min")
 PARAMETROS = (*JANELAS, "limites_sinais_vitais", "documentos_obrigatorios_admissao",
-              "escalas_obrigatorias_admissao", "grau_obrigatorio_admissao")
+              "escalas_obrigatorias_admissao", "grau_obrigatorio_admissao", "balanco_hidrico_hora_inicio",
+              "balanco_hidrico_medidas")
 
 
 def _resposta(obj: m.Instituicao, params) -> ConfiguracoesResponse:
@@ -171,6 +184,8 @@ async def atualizar_configuracoes(
         dados.pop("fuso_horario")  # toda ILPI tem fuso: vazio nao apaga.
     if dados.get("limites_sinais_vitais") is not None:
         dados["limites_sinais_vitais"] = payload.limites_sinais_vitais.model_dump(exclude_none=True) or None
+    if "balanco_hidrico_medidas" in dados and not dados["balanco_hidrico_medidas"]:
+        dados["balanco_hidrico_medidas"] = None  # lista vazia = nenhuma medida
     params = await db.get(m.ParametrosIlpi, obj.id)
     de_params = {k: dados[k] for k in PARAMETROS if k in dados}
     if de_params and params is None:
