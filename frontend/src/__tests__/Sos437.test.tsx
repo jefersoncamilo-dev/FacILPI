@@ -63,10 +63,10 @@ describe('#437 — regras do SOS no cartão de doses', () => {
     expect(resumoDoSos({ sos_max_doses_24h: 4, sos_resumo: null }).contador).toBe('0 de 4 nas últimas 24 h')
   })
 
-  it('"Quando" no minuto corrente vale agora (com segundos); minuto anterior vale o escolhido', () => {
+  it('"Quando" editado: no minuto corrente vale agora (com segundos); minuto anterior vale o escolhido', () => {
     const agora = new Date('2026-12-17T15:30:42Z')
-    expect(instanteDoSos(paraCampoDataHora(agora), agora)).toBe(agora)
-    const antes = instanteDoSos(paraCampoDataHora(new Date(agora.getTime() - 20 * 60_000)), agora)
+    expect(instanteDoSos(paraCampoDataHora(agora), true, agora)).toBe(agora)
+    const antes = instanteDoSos(paraCampoDataHora(new Date(agora.getTime() - 20 * 60_000)), true, agora)
     expect(agora.getTime() - antes.getTime()).toBe(20 * 60_000 + 42_000)
   })
 
