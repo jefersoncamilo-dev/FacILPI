@@ -284,8 +284,9 @@ export function ResumoDeLeitura({ residenteId }: { residenteId: string }) {
       }).catch(() => undefined)
     }
     if (podeIntercorrencias) {
-      getIntercorrencias({ residente_id: residenteId, limit: 100 }).then(is => {
-        const quedas = is.filter(i => /queda/i.test(i.tipo ?? '') && !i.estornado_em)
+      // #438: conta pela categoria enumerada (064), não por "queda" no texto.
+      getIntercorrencias({ residente_id: residenteId, categoria: 'queda', limit: 100 }).then(is => {
+        const quedas = is.filter(i => i.categoria === 'queda' && !i.estornado_em)
         const ultima = quedas.map(i => i.ocorrido_em ?? '').sort().at(-1)
         por('quedas', {
           rotulo: 'Quedas registradas',

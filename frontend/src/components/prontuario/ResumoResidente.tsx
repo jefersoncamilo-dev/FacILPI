@@ -6,7 +6,7 @@ import { recarregarCentralAlertas, useCentralAlertas } from '../../hooks/useCent
 import { destinoDoAlerta, ROTULO_GRAVIDADE } from '../../services/alertas'
 import { ROTULO_PAIS, type Plano } from '../../services/pais'
 import { sinaisMedidos, type SinalVital } from '../../services/sinaisVitais'
-import { rotuloTipo, type Intercorrencia } from '../../services/intercorrencias'
+import { rotuloCategoria, rotuloTipo, type Intercorrencia } from '../../services/intercorrencias'
 import { Badge } from '../ui/feedback'
 import { ResumoSocial } from './SocialFamilia'
 import { alergiasGraves } from '../residente/FaixaSeguranca'
@@ -178,7 +178,7 @@ function CardIntercorrencias({ residenteId }: { residenteId: string }) {
             <ul className="space-y-1 text-sm">
               {abertas.map(i => (
                 <li key={i.id}>
-                  <span className="font-medium text-foreground">{rotuloTipo(i.tipo)}</span>
+                  <span className="font-medium text-foreground">{rotuloCategoria(i.categoria)}: {rotuloTipo(i.tipo)}</span>
                   {i.gravidade && <> <Badge variant={i.gravidade === 'grave' ? 'danger' : 'warning'}>{i.gravidade}</Badge></>}
                   {i.ocorrido_em && <span className="text-muted-foreground"> · {formatDateTime(i.ocorrido_em)}</span>}
                 </li>

@@ -15,8 +15,8 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | 3. Rotina assistencial beira-leito | 1 | 1 | 5 | 2 |
 | 4. Prontuário e segurança medicamentosa | 3 | 3 | 1 | 1 |
 | 5. Farmácia, estoque e faturamento | 1 | 0 | 3 | 2 |
-| 6. Urgência, família e compliance | 1 | 3 | 2 | 1 |
-| **Total** | **6** | **14** | **18** | **8** |
+| 6. Urgência, família e compliance | 2 | 2 | 2 | 1 |
+| **Total** | **7** | **13** | **18** | **8** |
 
 ## De-para
 
@@ -33,7 +33,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | Aceitação alimentar | `execucoes_cuidado.percentual_consumido` |
 | Prescrição / aprazamento / checagem | `prescricoes` → `programacoes_medicacao` → `doses_previstas` → `administracoes` |
 | Errata / adendo | Estorno + `substitui_id` / nova versão |
-| Evento adverso / queda | `intercorrencias` (SBAR, tipo em texto livre) |
+| Evento adverso / queda | `intercorrencias` (SBAR, `categoria` enumerada desde a 064, descrição curta em texto) |
 | Farmácia / estoque | `estoque_itens`, `estoque_movimentos` |
 | Pré-fatura | `mensalidades` |
 | Boletim da família | `GET /portal/resumo` |
@@ -104,7 +104,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 |---|---|---|---|
 | Botão de emergência | `components/shell/Emergencia` | ⚠️ | Não gera evento estruturado. |
 | Ficha de transferência (SAMU) | — | ❌ | Página imprimível com dados existentes. |
-| Evento adverso estruturado | `intercorrencias` texto livre | ⚠️ | Categoria enumerada. |
+| Evento adverso estruturado | `intercorrencias.categoria` (064): queda, lesão por pressão, infecção, broncoaspiração, evasão ou outra; obrigatória na criação e no substituto, filtro na tela, rótulo nas listas e quedas da anamnese pela categoria (#438) | ✅ | — |
 | Boletim diário | `GET /portal/resumo` | ⚠️ 🔒 | Humor e fotos (#303). |
 | Auditoria LGPD append-only | `auditoria` + `add_audit()`; gatilho no banco (039), trilha no cadastro (#337) e `prontuario.acesso` em cada consulta à primeira página do prontuário (#339) | ✅ | — |
 | Indicadores ANVISA | Dashboard por contagem | ❌ | Taxas de queda, LPP, infecção e mortalidade. |

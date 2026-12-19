@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Modal } from '../Modal'
+import { EscolhaCategoria } from './EscolhaCategoria'
 import { mensagemDeErro } from '../../services/api'
 import {
   GRAVIDADES,
@@ -104,14 +105,16 @@ export function RegistrarIntercorrenciaModal({
           </div>
         )}
 
+        <EscolhaCategoria id="int" valor={form.categoria} aoMudar={categoria => setForm({ ...form, categoria })} />
+
         <div>
-          <label className="block text-sm font-medium mb-1" htmlFor="int-tipo">Tipo</label>
+          <label className="block text-sm font-medium mb-1" htmlFor="int-tipo">Descrição curta</label>
           <input
             id="int-tipo"
             className="input"
             maxLength={100}
             autoComplete="off"
-            placeholder="Queda, engasgo, alteração de comportamento…"
+            placeholder="ex.: escorregou no banheiro, engasgo no almoço"
             value={form.tipo}
             onChange={e => setForm({ ...form, tipo: e.target.value })}
           />
