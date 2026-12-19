@@ -216,6 +216,56 @@ def test_sem_chave_403_outra_ilpi_404_medico_sem_vinculo_403_platform_403(prontu
     asyncio.run(_with_client(prontuario_db, op))
 
 
+def test_ficha_lista_so_medico_com_vinculo_e_funcionario_ativos(prontuario_db):
+    async def op(client, db):
+        ilpi = _new_inst()
+        enf = await _create_ilpi_user(db, ilpi, permissions=SO_FICHA, profile_key="enfermagem")
+        res = await _create_residente(db, ilpi.id)
+        for nome, situacao in (("Dr. Ativo", "ativo"), ("Dr. Afastado", "afastado"), ("Dr. Inativo", "inativo")):
+            func = m.Funcionario(id=_new_id(), ilpi_id=ilpi.id, nome=nome, situacao=situacao)
+            db.add(func)
+            await db.flush()
+            # O vínculo segue ativo nos três: quem decide é a situação do funcionário.
+            db.add(m.ResidenteMedico(id=_new_id(), ilpi_id=ilpi.id, residente_id=res.id, funcionario_id=func.id,
+                                     situacao="ativo", criado_por=enf.id))
+        await db.commit()
+        f = (await client.get(FICHA.format(res.id), headers=_headers(enf, ilpi_id=ilpi.id))).json()
+        assert [x["nome"] for x in f["medico"]["itens"]] == ["Dr. Ativo"]
+        assert f["medico"]["aviso"] is None
+    asyncio.run(_with_client(prontuario_db, op))
+
+
+def test_ficha_lista_so_prescricao_vigente_no_dia_local_da_ilpi(prontuario_db, monkeypatch):
+    # 01:30 UTC de 20/12 = 22:30 de 19/12 em São Paulo: "hoje" da ILPI é 19/12, não a data UTC.
+    instante = datetime(2026, 12, 20, 1, 30, tzinfo=timezone.utc)
+
+    class _Relogio(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return instante.astimezone(tz) if tz else instante.replace(tzinfo=None)
+
+    monkeypatch.setattr("src.application.ficha_transferencia.datetime", _Relogio)
+
+    async def op(client, db):
+        ilpi = _new_inst()
+        ilpi.fuso_horario = "America/Sao_Paulo"
+        enf = await _create_ilpi_user(db, ilpi, permissions=SO_FICHA, profile_key="enfermagem")
+        res = await _create_residente(db, ilpi.id)
+        for nome, inicio, termino in (
+            ("Termina hoje local", date(2026, 12, 1), date(2026, 12, 19)),  # fora se usasse a data UTC
+            ("Sem término", date(2026, 12, 19), None),
+            ("Venceu ontem", date(2026, 12, 1), date(2026, 12, 18)),
+            ("Começa amanhã local", date(2026, 12, 20), None),  # dentro se usasse a data UTC
+        ):
+            _, presc = await _seed_medicacao_prescricao(db, ilpi.id, res.id, enf.id)
+            presc.medicamento_snapshot, presc.inicio, presc.termino = {"nome": nome}, inicio, termino
+        await db.commit()
+        f = (await client.get(FICHA.format(res.id), headers=_headers(enf, ilpi_id=ilpi.id))).json()
+        assert {p["medicamento"] for p in f["prescricoes"]["itens"]} == {"Termina hoje local", "Sem término"}
+        assert f["emitida_em"].startswith("2026-12-20T01:30")
+    asyncio.run(_with_client(prontuario_db, op))
+
+
 # ---------------------------------------------------------------- pausa na internação
 
 
@@ -277,6 +327,45 @@ def test_internacao_pausa_alerta_e_plantao_de_doses_e_cuidados(prontuario_db):
         assert doses[futura.id]["pausada_internacao"] is False
         fila = (await client.get("/api/plantao/", headers=h, params={"residente_id": res.id})).json()
         assert [i["registro_id"] for i in fila] == [futura.id]
+    asyncio.run(_with_client(prontuario_db, op))
+
+
+def test_detalhe_de_dose_e_ocorrencia_marca_a_pausa_como_a_lista(prontuario_db):
+    async def op(client, db):
+        ilpi, enf, res, presc, prog = await _cenario_pausa(db)
+        agora = _agora()
+        dose = await _dose(db, ilpi.id, res.id, presc.id, prog.id, agora - timedelta(hours=2))
+        oc = await _ocorrencia(db, ilpi.id, res.id, enf.id, agora - timedelta(hours=2))
+        au = await _seed_ausencia(db, ilpi.id, res.id, enf.id, when=agora - timedelta(hours=3))
+        await db.commit()
+        h = _headers(enf, ilpi_id=ilpi.id)
+
+        async def detalhe(caminho, item_id):
+            r = await client.get(f"/api/{caminho}/{item_id}", headers=h)
+            assert r.status_code == 200, r.text
+            return r.json()
+
+        async def lista(caminho):
+            r = await client.get(f"/api/{caminho}/", headers=h, params={"residente_id": res.id})
+            return {x["id"]: x for x in r.json()}
+
+        d, o = await detalhe("doses-previstas", dose.id), await detalhe("ocorrencias-cuidado", oc.id)
+        assert d["pausada_internacao"] is True and d["pendente"] is True and d["situacao"] == "prevista"
+        assert o["pausada_internacao"] is True and o["pendente"] is True and o["situacao"] == "prevista"
+        assert (await lista("doses-previstas"))[dose.id]["pausada_internacao"] is True
+        assert (await lista("ocorrencias-cuidado"))[oc.id]["pausada_internacao"] is True
+
+        # Depois do retorno: o que caiu dentro segue pausado; o previsto depois não.
+        au.data_fim = agora - timedelta(minutes=30)
+        depois = await _dose(db, ilpi.id, res.id, presc.id, prog.id, agora - timedelta(minutes=10))
+        oc_depois = await _ocorrencia(db, ilpi.id, res.id, enf.id, agora - timedelta(minutes=10))
+        await db.commit()
+        assert (await detalhe("doses-previstas", dose.id))["pausada_internacao"] is True
+        assert (await detalhe("ocorrencias-cuidado", oc.id))["pausada_internacao"] is True
+        assert (await detalhe("doses-previstas", depois.id))["pausada_internacao"] is False
+        assert (await detalhe("ocorrencias-cuidado", oc_depois.id))["pausada_internacao"] is False
+        assert (await lista("doses-previstas"))[depois.id]["pausada_internacao"] is False
+        assert (await lista("ocorrencias-cuidado"))[oc_depois.id]["pausada_internacao"] is False
     asyncio.run(_with_client(prontuario_db, op))
 
 

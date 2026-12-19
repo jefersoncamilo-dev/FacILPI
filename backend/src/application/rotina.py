@@ -181,6 +181,10 @@ async def _ocorrencia_response(db, ocorrencia):
         m.ExecucaoCuidado.ilpi_id == ocorrencia.ilpi_id,
         m.ExecucaoCuidado.estornado_em.is_(None)))
     result["pendente"] = ocorrencia.situacao == "prevista" and vigente is None
+    # #439: o detalhe marca a pausa como a lista (listar_ocorrencias), sem divergir dela.
+    result["pausada_internacao"] = bool(await db.scalar(
+        select(em_internacao(m.OcorrenciaCuidado)).select_from(m.OcorrenciaCuidado).where(
+            m.OcorrenciaCuidado.id == ocorrencia.id, m.OcorrenciaCuidado.ilpi_id == ocorrencia.ilpi_id)))
     return result
 
 

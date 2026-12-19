@@ -8,7 +8,7 @@ sem segunda fonte de verdade.
 
 Dose prevista ou cuidado programado cujo horário cai dentro de uma internação
 fica **pausado**: não vira alerta "sem registro", não aparece como pendência no
-Meu Plantão, na agenda nem na passagem, e não entra no percentual do portal.
+Meu Plantão nem na passagem, e não entra no percentual do portal.
 Nada é cancelado nem apagado: a dose segue ``prevista``, o histórico das doses
 já registradas fica intacto e o registro continua possível. No retorno, o que é
 previsto depois volta a valer; o que caiu dentro da internação continua pausado.

@@ -179,8 +179,11 @@ def _has_administracao():
 
 async def _dose_response(db, dose):
     result = _data(dose)
-    completed = await db.scalar(select(_has_administracao()).select_from(m.DosePrevista).where(
-        m.DosePrevista.id == dose.id, m.DosePrevista.ilpi_id == dose.ilpi_id))
+    completed, pausada = (await db.execute(select(
+        _has_administracao(), em_internacao(m.DosePrevista)).select_from(m.DosePrevista).where(
+        m.DosePrevista.id == dose.id, m.DosePrevista.ilpi_id == dose.ilpi_id))).one()
+    # #439: o detalhe marca a pausa como a lista (listar_doses), sem divergir dela.
+    result["pausada_internacao"] = bool(pausada)
     result["pendente"] = dose.situacao == "prevista" and not completed
     return result
 
