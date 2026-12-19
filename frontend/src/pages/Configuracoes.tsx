@@ -9,6 +9,7 @@ import { AcessoNegado } from '../components/ui/states'
 import { PortalFamiliaConfig } from '../components/portal/PortalFamiliaConfig'
 import { FaixasSinaisConfig } from '../components/configuracoes/FaixasSinaisConfig'
 import { RequisitosAdmissaoConfig } from '../components/configuracoes/RequisitosAdmissaoConfig'
+import { BalancoHidricoConfig } from '../components/configuracoes/BalancoHidricoConfig'
 
 const CAMPOS: { chave: keyof Dados; rotulo: string; tipo?: string }[] = [
   { chave: 'nome_fantasia', rotulo: 'Nome fantasia' },
@@ -94,6 +95,7 @@ export function Configuracoes() {
       </form>
       <FaixasSinaisConfig dados={dados} editavel={editavel} aoSalvar={setDados} />
       <RequisitosAdmissaoConfig dados={dados} editavel={editavel} aoSalvar={setDados} />
+      <BalancoHidricoConfig dados={dados} editavel={editavel} aoSalvar={setDados} />
       {pode('portal_familia:publicar') && <PortalFamiliaConfig />}
     </div>
   )

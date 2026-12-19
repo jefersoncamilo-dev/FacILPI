@@ -33,7 +33,7 @@ const AREA_DO_MODULO: Record<string, AreaId> = {
   ausencias: 'residentes', documentos: 'residentes', alergias: 'residentes', portal_familia: 'residentes',
   representacao_legal: 'residentes', anamnese_social: 'residentes', registro_violencia: 'residentes',
   programacoes: 'cuidado', ocorrencias: 'cuidado', execucoes: 'cuidado', sinais_vitais: 'cuidado',
-  intercorrencias: 'cuidado', agenda: 'cuidado', avaliacoes: 'cuidado', grau_dependencia: 'cuidado', pia: 'cuidado',
+  intercorrencias: 'cuidado', agenda: 'cuidado', balanco_hidrico: 'cuidado', avaliacoes: 'cuidado', grau_dependencia: 'cuidado', pia: 'cuidado',
   planos_cuidados: 'cuidado',
   'multidisciplinar.enfermagem': 'cuidado', 'multidisciplinar.fisioterapia': 'cuidado',
   'multidisciplinar.nutricao': 'cuidado', 'multidisciplinar.psicologia': 'cuidado',
