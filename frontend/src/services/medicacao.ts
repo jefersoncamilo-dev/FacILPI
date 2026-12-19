@@ -75,6 +75,17 @@ export interface Prescricao extends Posologia {
   /** #387 (E2.7): motivo da substituição (vem da versão seguinte) e alertas confirmados. */
   motivo_substituicao?: string | null
   alertas_confirmados?: { texto: string; justificativa?: string | null; confirmado_em?: string | null; confirmado_por_nome?: string | null }[]
+  /** #435: só no SOS; calculado na leitura sobre os registros vigentes. Informa, não bloqueia. */
+  sos_resumo?: SosResumo | null
+}
+
+export interface SosResumo {
+  ultimo_registro_em?: string | null
+  ultimo_resultado?: string | null
+  ultima_administrada_em?: string | null
+  /** Última dada + intervalo mínimo; null sem dose dada. */
+  pode_a_partir_de?: string | null
+  administradas_24h: number
 }
 
 export interface DosePrevista {
@@ -84,6 +95,9 @@ export interface DosePrevista {
   previsto_em: string
   situacao: string
   pendente: boolean
+  /** #435: "sob_demanda" = dose do SOS, nascida com o registro (nunca pendente). */
+  origem?: 'programada' | 'sob_demanda' | string
+  motivo_sob_demanda?: string | null
 }
 
 // E2.1 (#381): sem prescritor no corpo. O backend grava quem prescreve, com o
@@ -213,6 +227,14 @@ export async function criarMedicamento(novo: MedicamentoNovo): Promise<Medicamen
 
 export async function getPrescricoes(residenteId: string): Promise<Prescricao[]> {
   const { data } = await api.get<Prescricao[]>('/prescricoes/', { params: { residente_id: residenteId, limit: 500 } })
+  return data
+}
+
+/** #437: SOS ativo de todos os residentes da ILPI (seção "Se necessário" do Meu Plantão). */
+export async function getSosAtivos(): Promise<Prescricao[]> {
+  const { data } = await api.get<Prescricao[]>('/prescricoes/', {
+    params: { situacao: 'ativa', tipo_posologia: 'se_necessario', limit: 500 },
+  })
   return data
 }
 

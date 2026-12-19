@@ -83,7 +83,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 |---|---|---|---|
 | Alerta de alergia na prescrição | Alergias estruturadas (#344, 042) conferidas na ativação/substituição, com confirmação justificada e registrada (#345, 043) | ✅ | Só por nome/princípio ativo; sem classe nem reatividade cruzada. |
 | Interações graves | Duplicidade terapêutica (mesmo medicamento, princípio ativo ou nome) na ativação (#345) | ⚠️ | Interações entre fármacos diferentes seguem abertas. |
-| Aprazamento | Horários fixos → `doses_previstas`; "a cada X h" (divisores de 24) vira horário fixo e "se necessário" tem indicação, intervalo mínimo e máximo em 24 h na prescrição (#434, 062); administração sob demanda do SOS com intervalo mínimo e máximo em 24 h pedindo justificativa (#435, 063) | ⚠️ | Telas (#436, #437). |
+| Aprazamento | Horários fixos → `doses_previstas`; "a cada X h" (divisores de 24) vira horário fixo e "se necessário" tem indicação, intervalo mínimo e máximo em 24 h na prescrição (#434, 062); administração sob demanda do SOS com intervalo mínimo e máximo em 24 h pedindo justificativa (#435, 063); tela de prescrição (#436) e seção "Se necessário" no cartão de doses e no Meu Plantão (#437) | ✅ | — |
 | Checagem por QR | — | ❌ | Depende do offline. |
 | Justificativa de recusa/omissão | Obrigatória | ✅ | — |
 | Justificativa de atraso | Atraso não persistido | ⚠️ 🔒 | Janela configurável e visível. |
@@ -116,7 +116,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | 1 | Cadastros sem auditoria: POST/PUT de residentes, familiares e documentos sem trilha | Alto | ✅ Resolvido (#337): `make_crud_router` grava antes/depois, autor e tenant da sessão. |
 | 2 | Registro clínico sobrescrito: `PUT /avaliacoes/{id}` e `PATCH /intercorrencias/{id}` | Alto | Resolvido (#339): avaliação, sinal vital e intercorrência corrigem por estorno + substituto; `PUT /avaliacoes` e `PATCH /intercorrencias` respondem 410. |
 | 3 | `auditoria` sem proteção no banco | Alto | ✅ Resolvido (#337): migration 039 bloqueia UPDATE, DELETE, TRUNCATE e substituição. |
-| 4 | Alergia nunca confrontada com a prescrição; sem SOS | Médio | Alergia e duplicidade resolvidas na Sprint 1 (#344, 042; #345, 043). SOS em andamento na Fase B: prescrição "a cada X h" e "se necessário" (#434, 062) e administração sob demanda (#435, 063); telas em #436 e #437. |
+| 4 | Alergia nunca confrontada com a prescrição; sem SOS | Médio | Alergia e duplicidade resolvidas na Sprint 1 (#344, 042; #345, 043). SOS resolvido na Fase B: prescrição "a cada X h" e "se necessário" (#434, 062) e administração sob demanda (#435, 063), com as telas de prescrição (#436) e de administração (#437). |
 | 5 | Escore das escalas digitado pelo cliente | Médio | Sprint 2: escala do catálogo tem escore calculado no servidor, e escore enviado junto é recusado (#354, 044). A tela por escala chegou na #355. A avaliação livre segue aceita e marcada como "informada". |
 | 6 | Sem operação offline | Médio | Aberto: Sprint 7. |
 | 7 | Performance: projeção de alertas, escrita em GET (`garantir_horizonte`), rate limit em memória | Médio | Aberto; rate limit em #313. |

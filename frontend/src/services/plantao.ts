@@ -223,6 +223,23 @@ export interface AdministracaoPayload {
   justificativa_divergencia?: string
 }
 
+/** #435: registro "se necessário" (SOS); a dose nasce junto, com o motivo. */
+export interface AdministracaoSobDemandaPayload {
+  prescricao_id: string
+  resultado: Extract<ResultadoDose, 'administrada' | 'recusada'>
+  ocorrido_em: string
+  motivo: string
+  quantidade_realizada?: number
+  justificativa?: string
+  observacao?: string
+  justificativa_divergencia?: string
+}
+
+export async function registrarAdministracaoSobDemanda(payload: AdministracaoSobDemandaPayload) {
+  const { data } = await api.post('/administracoes/sob-demanda', payload)
+  return data
+}
+
 export interface Divergencia { chave: string; texto: string }
 
 /** E1.3/E1.4 (#372): 409 REGISTRO_DIVERGENTE traz o que diverge; o registro só entra com justificativa. */
@@ -272,6 +289,9 @@ export interface AdministracaoRegistrada {
   dose_prescrita?: string | null
   unidade?: string | null
   anulada?: boolean | null
+  /** #435: "sob_demanda" = dose do SOS; o motivo vem junto. */
+  origem?: string | null
+  motivo_sob_demanda?: string | null
 }
 
 export async function listarDosesRecentes(aPartirDe: string): Promise<AdministracaoRegistrada[]> {

@@ -300,7 +300,8 @@ export function Medicacao() {
             <section aria-label="Doses de hoje" className="space-y-2">
               <h2 className="font-display text-titulo-secao text-brand-ink">Doses de hoje</h2>
               <DosesDoDia residenteId={residenteId} nomeResidente={nomeResidente} prescricoes={porPrescricao}
-                nomeDoMedicamento={p => nomeDoMedicamento(p, medicamentos)} pode={pode} versao={versaoDoses} />
+                nomeDoMedicamento={p => nomeDoMedicamento(p, medicamentos)} pode={pode} versao={versaoDoses}
+                onRegistrado={() => void carregar()} />
             </section>
           )}
         </>
