@@ -57,7 +57,10 @@ export function BalancoHidrico({ residenteId, nomeResidente, pode, versao = 0 }:
 
   const carregar = useCallback(() => {
     setCarga({ status: 'carregando' })
-    getBalanco(residenteId, dia).then(dados => setCarga({ status: 'ok', dados })).catch(() => setCarga({ status: 'erro' }))
+    // Resposta fora do contrato vira o estado de erro do cartão, sem derrubar a aba inteira.
+    getBalanco(residenteId, dia)
+      .then(dados => setCarga(dados?.totais && Array.isArray(dados.registros) ? { status: 'ok', dados } : { status: 'erro' }))
+      .catch(() => setCarga({ status: 'erro' }))
   }, [residenteId, dia])
 
   useEffect(() => { carregar() }, [carregar, versao])

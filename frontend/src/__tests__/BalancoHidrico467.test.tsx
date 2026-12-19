@@ -213,6 +213,12 @@ describe('S6.4 (#467): cartão do balanço hídrico', () => {
     expect(await screen.findByRole('heading', { name: /Balanço hídrico/ })).toBeTruthy()
   })
 
+  it('resposta fora do contrato mostra o erro do cartão, sem quebrar a tela', async () => {
+    mockGet.mockResolvedValue({ data: [] } as any)
+    render(<BalancoHidrico residenteId="res-1" pode={so(TUDO)} />)
+    expect(await screen.findByText('Não foi possível carregar o balanço')).toBeTruthy()
+  })
+
   it('utilitários: saldo com sinal e troca de dia sem fuso', () => {
     expect(formatarSaldo(-150)).toBe('−150 mL')
     expect(formatarSaldo(0)).toBe('0 mL')
