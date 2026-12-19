@@ -38,6 +38,15 @@ export function rotuloCategoria(categoria: string | null | undefined): string {
   return CATEGORIAS.find(c => c.value === categoria)?.label ?? categoria
 }
 
+/** #438 (decisão do PO): conta como queda a categoria "Queda" e, em "Outra"
+ * (o legado anterior à 064 ficou assim), o mesmo critério de texto de antes da
+ * #438. Outra categoria explícita não entra pelo texto: recategorizar vale. */
+export function contaComoQueda(i: Pick<Intercorrencia, 'categoria' | 'tipo'>): boolean {
+  if (i.categoria === 'queda') return true
+  if (i.categoria && i.categoria !== 'outra') return false
+  return /queda/i.test(i.tipo ?? '')
+}
+
 export interface IntercorrenciaPayload {
   residente_id: string
   /** #438 (D2): a "descrição curta"; a classificação é a `categoria`. */

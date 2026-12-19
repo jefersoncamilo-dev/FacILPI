@@ -7,7 +7,7 @@ import {
   anamneseApi, CAMPOS_ANAMNESE, type CampoAnamnese, type ConteudoAnamnese, type VersaoAnamnese,
 } from '../../services/anamneseSocial'
 import { avaliacoesApi, escalaCorrespondente, type Avaliacao, type Escala } from '../../services/avaliacoes'
-import { getIntercorrencias } from '../../services/intercorrencias'
+import { contaComoQueda, getIntercorrencias } from '../../services/intercorrencias'
 import { getPrescricoes, rotuloPosologia } from '../../services/medicacao'
 import { useAlergiasResidente } from '../../hooks/useAlergias'
 import { useContextoResidente } from '../../hooks/useContextoResidente'
@@ -284,9 +284,8 @@ export function ResumoDeLeitura({ residenteId }: { residenteId: string }) {
       }).catch(() => undefined)
     }
     if (podeIntercorrencias) {
-      // #438: conta pela categoria enumerada (064), não por "queda" no texto.
-      getIntercorrencias({ residente_id: residenteId, categoria: 'queda', limit: 100 }).then(is => {
-        const quedas = is.filter(i => i.categoria === 'queda' && !i.estornado_em)
+      getIntercorrencias({ residente_id: residenteId, limit: 100 }).then(is => {
+        const quedas = is.filter(i => contaComoQueda(i) && !i.estornado_em)
         const ultima = quedas.map(i => i.ocorrido_em ?? '').sort().at(-1)
         por('quedas', {
           rotulo: 'Quedas registradas',

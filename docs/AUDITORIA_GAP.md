@@ -104,7 +104,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 |---|---|---|---|
 | Botão de emergência | `components/shell/Emergencia` | ⚠️ | Não gera evento estruturado. |
 | Ficha de transferência (SAMU) | — | ❌ | Página imprimível com dados existentes. |
-| Evento adverso estruturado | `intercorrencias.categoria` (064): queda, lesão por pressão, infecção, broncoaspiração, evasão ou outra; obrigatória na criação e no substituto, filtro na tela, rótulo nas listas e quedas da anamnese pela categoria (#438) | ✅ | — |
+| Evento adverso estruturado | `intercorrencias.categoria` (064): queda, lesão por pressão, infecção, broncoaspiração, evasão ou outra; obrigatória na criação e no substituto, filtro na tela, rótulo nas listas e quedas da anamnese pela categoria, mais as antigas pelo texto (#438) | ✅ | — |
 | Boletim diário | `GET /portal/resumo` | ⚠️ 🔒 | Humor e fotos (#303). |
 | Auditoria LGPD append-only | `auditoria` + `add_audit()`; gatilho no banco (039), trilha no cadastro (#337) e `prontuario.acesso` em cada consulta à primeira página do prontuário (#339) | ✅ | — |
 | Indicadores ANVISA | Dashboard por contagem | ❌ | Taxas de queda, LPP, infecção e mortalidade. |

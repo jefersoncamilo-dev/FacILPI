@@ -8,7 +8,7 @@ import { ResumoDeLeitura } from '../components/prontuario/AnamneseSocial'
 import { Intercorrencias } from '../pages/Intercorrencias'
 import { api } from '../services/api'
 import { contextApi } from '../services/context'
-import { CATEGORIAS, formularioVazio, montarPayload, rotuloCategoria } from '../services/intercorrencias'
+import { CATEGORIAS, contaComoQueda, formularioVazio, montarPayload, rotuloCategoria } from '../services/intercorrencias'
 
 vi.mock('../services/api', async () => {
   const actual = await vi.importActual<typeof import('../services/api')>('../services/api')
@@ -110,26 +110,39 @@ describe('#438 — tela Intercorrências', () => {
   })
 })
 
-describe('#438 — anamnese conta quedas pela categoria', () => {
-  it('pede só as quedas e não conta "queda" escrita no texto de outra categoria', async () => {
+describe('#438 — anamnese: categoria "Queda" e quedas antigas pelo texto (decisão do PO)', () => {
+  it('regra: "Queda" conta; "Outra"/legado conta pelo texto de antes; outra categoria explícita não', () => {
+    // Queda nova categorizada, mesmo sem "queda" no texto.
+    expect(contaComoQueda({ categoria: 'queda', tipo: 'Escorregou no banho' })).toBe(true)
+    // Queda antiga só no texto: legado ficou "Outra" (ou veio sem categoria).
+    expect(contaComoQueda({ categoria: 'outra', tipo: 'Queda da cadeira' })).toBe(true)
+    expect(contaComoQueda({ categoria: null, tipo: 'QUEDA no corredor' })).toBe(true)
+    // "Outra" que não é queda.
+    expect(contaComoQueda({ categoria: 'outra', tipo: 'Febre à noite' })).toBe(false)
+    // Recategorizada: categoria explícita vence o texto.
+    expect(contaComoQueda({ categoria: 'lesao_pressao', tipo: 'Lesão após queda' })).toBe(false)
+  })
+
+  it('conta queda categorizada e queda antiga só no texto; não conta "Outra" sem queda, outra categoria nem estornada', async () => {
     mockPermissoes.mockResolvedValue({ data: { scope: 'ilpi', permissoes: ['intercorrencias:ler'] } } as any)
-    mockGet.mockImplementation((async (url: string, config?: { params?: Record<string, unknown> }) => {
+    mockGet.mockImplementation((async (url: string) => {
       if (url === '/intercorrencias/') {
         return { data: [
           { ...BASE, id: 'q1', tipo: 'Escorregou no banho', categoria: 'queda', ocorrido_em: '2026-12-01T12:00:00Z' },
+          { ...BASE, id: 'antiga', tipo: 'Queda da cadeira (registro antigo)', categoria: 'outra', ocorrido_em: '2026-11-20T12:00:00Z' },
+          { ...BASE, id: 'o1', tipo: 'Febre à noite', categoria: 'outra', ocorrido_em: '2026-12-08T12:00:00Z' },
+          { ...BASE, id: 'lpp', tipo: 'Lesão após queda', categoria: 'lesao_pressao', ocorrido_em: '2026-12-09T12:00:00Z' },
           { ...BASE, id: 'q2', tipo: 'Caiu da cama', categoria: 'queda', ocorrido_em: '2026-12-05T12:00:00Z',
             estornado_em: '2026-12-05T13:00:00Z' },
-          // Um mock que ignorasse o filtro: "queda" no texto, mas categoria outra, não conta.
-          { ...BASE, id: 'o1', tipo: 'Quase queda', categoria: 'outra', ocorrido_em: '2026-12-08T12:00:00Z' },
-          ...(config?.params?.categoria === 'queda' ? [] : [{ ...BASE, id: 'x', tipo: 'Febre', categoria: 'infeccao' }]),
         ] }
       }
       return { data: [] }
     }) as any)
     render(<AuthProvider><MemoryRouter><PermissoesProvider><ResumoDeLeitura residenteId="res-1" /></PermissoesProvider></MemoryRouter></AuthProvider>)
     expect(await screen.findByText('Quedas registradas')).toBeTruthy()
-    expect(await screen.findByText(/^1 · última em/)).toBeTruthy()
+    expect(await screen.findByText(/^2 · última em 01\/12\/2026/)).toBeTruthy()
     const chamada = mockGet.mock.calls.find(c => c[0] === '/intercorrencias/')!
-    expect((chamada[1] as any).params).toMatchObject({ residente_id: 'res-1', categoria: 'queda' })
+    // Sem filtro de categoria: as quedas antigas ficaram "Outra".
+    expect((chamada[1] as any).params).toEqual({ residente_id: 'res-1', limit: 100 })
   })
 })
