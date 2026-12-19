@@ -239,6 +239,26 @@ describe('PAIS — ciclo no detalhe', () => {
       { descricao: 'Oferecer o jantar', frequencia: 'diaria', perfil_responsavel: 'enfermagem', refeicao: 'JANTAR' })
   })
 
+  it('S6.2 (#466): tipo de cuidado sai da lista, aparece no item e vai no envio; vazio não vai', async () => {
+    const user = userEvent.setup()
+    responde([plano({ id: 'p1', situacao: 'em_elaboracao', necessidades: [], metas: [],
+      intervencoes: [item('i1', 'Trocar fralda', { frequencia: 'diaria', tipo_cuidado: 'troca_fralda' })] })])
+    mockPost.mockResolvedValue({ data: {} } as any)
+    renderEm('/plano/p1')
+    const regiao = within(await screen.findByRole('region', { name: 'Intervenções' }))
+    expect(regiao.getByText(/Diária · tipo: Troca de fralda/)).toBeTruthy()
+
+    await user.click(regiao.getByRole('button', { name: /Adicionar/ }))
+    const dialog = within(await screen.findByRole('dialog'))
+    const opcoes = [...(dialog.getByLabelText('Tipo de cuidado') as HTMLSelectElement).options].map(o => o.text)
+    expect(opcoes).toEqual(['Não informado', 'Banho', 'Troca de fralda', 'Mudança de decúbito', 'Alimentação', 'Controle hídrico', 'Outro'])
+    await user.type(dialog.getByLabelText('Descrição'), 'Mudar de posição')
+    await user.selectOptions(dialog.getByLabelText('Tipo de cuidado'), 'mudanca_decubito')
+    await user.click(dialog.getByRole('button', { name: 'Adicionar' }))
+    expect(mockPost).toHaveBeenCalledWith('/planos-cuidados/p1/intervencoes',
+      { descricao: 'Mudar de posição', tipo_cuidado: 'mudanca_decubito' })
+  })
+
   it('E2.3: revisão grava quem está logado, sem lista de nomes', async () => {
     const user = userEvent.setup()
     responde([plano({ id: 'p1', situacao: 'em_elaboracao', ...COMPLETO })])

@@ -70,8 +70,8 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | Referência | No FacILPI | Status | O que falta |
 |---|---|---|---|
 | Interface de toque rápido | Meu Plantão | ✅ | — |
-| Banho, fralda, decúbito, alimentação | Intervenções PAIS → `execucoes_cuidado` | ⚠️ | Campos estruturados por tipo de cuidado. |
-| Relógio postural | — | ❌ | Sem registro de posição. |
+| Banho, fralda, decúbito, alimentação | Intervenções PAIS → `execucoes_cuidado`, com `tipo_cuidado` na intervenção e `detalhes` validados por tipo (#464, 064) | ⚠️ | Campos rápidos na tela (#466): tipo no PAIS e botões no registro e na correção. Faltam o balanço hídrico (#465, #467, #468) e a validação da lista pelo RT. |
+| Relógio postural | Posição do decúbito nos detalhes da execução (#464) | ⚠️ | Lembrete automático fora do escopo; o intervalo vem da programação do PAIS. |
 | Offline-first | — | ❌ | Sem service worker, IndexedDB ou fila. |
 | Alerta nutricional | `percentual_consumido` só no portal | ❌ 🔒 | Regra configurável por ILPI. |
 | Alerta de sinais vitais fora da faixa | `sinais_vitais` sem faixa | ❌ 🔒 | Faixa basal por residente definida pelo profissional. |
@@ -132,7 +132,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | 3 | Dimensionamento RDC 502 e leitos | Em andamento: #361 (higienização e alerta de capacidade, 045); #362 (backend do dimensionamento, 046); #363 (tela do dimensionamento). Exceção ao FEATURE_FREEZE dada pelo responsável em 09/12/2026, só para essas três Issues. |
 | 4 | Urgência, eventos adversos e indicadores | Não iniciada |
 | 5 🔒 | Alertas clínicos configuráveis | Depende de decisão |
-| 6 | Rotina estruturada e balanço hídrico | Não iniciada |
+| 6 | Rotina estruturada e balanço hídrico | Em andamento: #464 (tipo de cuidado e detalhes, 064), #465 (balanço hídrico, backend), #466 (campos rápidos na tela), #467 (cartão do balanço), #468 (atalho "Registrar líquidos"). |
 | 7 | Offline-first | Não iniciada |
 | 8+ 🔒 | QR, consentimento, estoque→fatura, interações | Depende de decisão |
 
