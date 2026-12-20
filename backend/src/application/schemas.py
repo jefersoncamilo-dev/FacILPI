@@ -1,5 +1,5 @@
 from pydantic import BaseModel, EmailStr, Field, computed_field, field_validator, model_validator
-from typing import Literal, Optional, Union
+from typing import Any, Literal, Optional, Union
 from datetime import date, datetime
 import re
 from decimal import Decimal, InvalidOperation
@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import AwareDatetime, BeforeValidator, ConfigDict
 from ..domain.validators import validate_cpf, validate_cnpj, validate_cns, validate_password
 from pydantic_core import PydanticCustomError
+from .cuidado_detalhes import TIPOS_CUIDADO
 
 
 def _senha_valida(v: str) -> str:
@@ -1752,6 +1753,9 @@ PerfilResponsavelPais = Annotated[Optional[str], BeforeValidator(_da_lista(
     "Escolha o perfil responsável da equipe técnica: Enfermagem, Médico, RT, Fisioterapia, Nutrição, Psicologia ou Serviço Social."))]
 RefeicaoPais = Annotated[Optional[str], BeforeValidator(_da_lista(
     REFEICOES_PAIS, "refeicao_pais", "Escolha a refeição da lista.", maiusculo=True))]
+# S6.1 (#464): tipo do cuidado; decide os campos rápidos da execução (cuidado_detalhes).
+TipoCuidado = Annotated[Optional[str], BeforeValidator(_da_lista(
+    TIPOS_CUIDADO, "tipo_cuidado", "Escolha o tipo de cuidado da lista."))]
 
 
 class NecessidadeCreate(D1Input):
@@ -1808,6 +1812,7 @@ class IntervencaoCreate(D1Input):
     prioridade: NivelPais = None
     instrucoes: Optional[str] = None
     refeicao: RefeicaoPais = None
+    tipo_cuidado: TipoCuidado = None
 
 
 class IntervencaoPatch(D1Input):
@@ -1820,6 +1825,7 @@ class IntervencaoPatch(D1Input):
     prioridade: NivelPais = None
     instrucoes: Optional[str] = None
     refeicao: RefeicaoPais = None
+    tipo_cuidado: TipoCuidado = None
     situacao: Optional[Literal["ativa", "inativa"]] = None
 
 
@@ -1867,6 +1873,7 @@ class IntervencaoResponse(BaseModel):
     prioridade: Optional[str] = None
     instrucoes: Optional[str] = None
     refeicao: Optional[str] = None
+    tipo_cuidado: Optional[str] = None
     situacao: str
     created_at: Optional[datetime] = None
 
@@ -1983,6 +1990,8 @@ class ExecucaoCreate(D2Input):
     justificativa: Optional[Annotated[str, Field(min_length=1)]] = None
     # G4 (D6): quanto da refeicao foi consumido; opcional, so com "executada".
     percentual_consumido: Optional[Literal[0, 25, 50, 75, 100]] = None
+    # S6.1 (#464): campos rápidos do tipo de cuidado; a API valida pelo tipo da intervenção.
+    detalhes: Optional[dict[str, Any]] = None
     # E1.4 (#372): justificativa quando a API aponta registro fora da janela.
     justificativa_divergencia: Optional[Annotated[str, Field(min_length=1, max_length=2000)]] = None
 
@@ -1992,6 +2001,8 @@ class ExecucaoCreate(D2Input):
             raise ValueError("Informe o motivo da recusa ou de não ter sido feito")
         if self.resultado != "executada" and self.percentual_consumido is not None:
             raise ValueError("Quanto comeu só vale para cuidado realizado")
+        if self.resultado != "executada" and self.detalhes:
+            raise ValueError("Os detalhes do cuidado só valem para cuidado realizado")
         return self
 
 
@@ -2053,6 +2064,7 @@ class ExecucaoResponse(BaseModel):
     observacao: Optional[str] = None
     justificativa: Optional[str] = None
     percentual_consumido: Optional[int] = None
+    detalhes: Optional[dict[str, Any]] = None
     # 048 (#372): divergencias confirmadas e a justificativa.
     divergencias: Optional[list[str]] = None
     justificativa_divergencia: Optional[str] = None
@@ -2065,6 +2077,8 @@ class ExecucaoResponse(BaseModel):
     descricao: Optional[str] = None
     # #417: refeição da intervenção; a correção pergunta "Quanto comeu" com ela.
     refeicao: Optional[str] = None
+    # S6.1 (#464): tipo da intervenção; a correção pergunta os mesmos campos rápidos.
+    tipo_cuidado: Optional[str] = None
     executor_nome: Optional[str] = None
     created_at: Optional[datetime] = None
 
@@ -2078,6 +2092,8 @@ class PlantaoItem(BaseModel):
     prioridade: Optional[str] = None
     # #417: refeição da intervenção (cuidado); com ela o registro pergunta "Quanto comeu".
     refeicao: Optional[str] = None
+    # S6.1 (#464): tipo da intervenção (cuidado); com ele o registro mostra os campos rápidos.
+    tipo_cuidado: Optional[str] = None
     # G3: "Ala B · Quarto 12 · Leito A" do leito ocupado; None sem leito.
     local: Optional[str] = None
     # UX-01E: grau de dependência ATIVO ("Grau I" | "Grau II" | "Grau III"); None sem grau.

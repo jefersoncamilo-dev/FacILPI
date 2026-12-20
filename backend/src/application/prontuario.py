@@ -31,6 +31,7 @@ from .security import (
     get_security_context,
     require_ilpi_context,
 )
+from . import cuidado_detalhes
 from .audit import add_audit
 from .vinculo_medico import exigir_vinculo_medico
 from .tempo import fuso_da_ilpi
@@ -56,6 +57,8 @@ def resumo_execucao(descricao, r, previsto, fuso) -> str:
     partes = [f"{descricao or 'Cuidado'}: {RESULTADO_CUIDADO.get(r.resultado, r.resultado)}"]
     if r.percentual_consumido is not None:
         partes.append(f"{r.percentual_consumido}%")
+    # S6.1 (#464): campos rapidos ("com diurese, urina clara"); so descricao, nenhuma classificacao.
+    partes.extend(cuidado_detalhes.resumo(getattr(r, "detalhes", None)))
     if r.justificativa:
         partes.append(f"motivo: {r.justificativa}")
     if previsto is not None:
