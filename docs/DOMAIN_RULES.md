@@ -147,7 +147,7 @@ Programação não é execução. Ocorrência esperada não é execução. Profi
 
 Pendências/atrasos derivados não devem ser materializados ou classificados automaticamente sem regra aprovada. Não adicionar tolerâncias escondidas.
 
-### Balanço hídrico de 24 h (S6.3, #465, migration 064)
+### Balanço hídrico de 24 h (S6.3, #465, migration 065)
 - **Registro:** entrada (vias oral, enteral, parenteral, outra) ou saída (diurese, evacuação, vômito, drenagem, outra) em mL, de 1 a 5.000 por registro. O limite é trava de digitação, não faixa clínica (D8, D10). A saída que não dá para medir (fralda sem pesagem) entra como "sem medida", sem volume: o sistema não estima mL e avisa que o saldo é parcial (D9). Autor da sessão.
 - **Medidas rápidas (decisão do PO de 18/12):** a ILPI configura em Configurações até 12 medidas com nome e volume em mL (ex.: copo 200 mL, xícara 150 mL). O registro informa a medida **ou** o mL. Com a medida, o servidor grava o volume configurado e o nome da medida como foto do ato: mudar a medida depois não altera o que já foi registrado. Sem medida configurada, vale só o mL.
 - **Instante:** nada no futuro, e no máximo 24 h para trás (padrão G7). Residente que saiu da ILPI não recebe registro (409).

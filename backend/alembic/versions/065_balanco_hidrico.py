@@ -24,8 +24,8 @@
 
 Sem alerta, faixa ou meta (D12). Downgrade recusa se houver registro ou fechamento.
 
-Revision ID: 064_balanco_hidrico
-Revises: 063_motivo_sob_demanda
+Revision ID: 065_balanco_hidrico
+Revises: 064_ficha_transferencia
 """
 
 from typing import Sequence, Union
@@ -33,8 +33,8 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "064_balanco_hidrico"
-down_revision: Union[str, None] = "063_motivo_sob_demanda"
+revision: str = "065_balanco_hidrico"
+down_revision: Union[str, None] = "064_ficha_transferencia"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
@@ -66,14 +66,14 @@ _ESTORNO = ("(estornado_em IS NULL AND estornado_por IS NULL AND motivo_estorno 
 
 def _dialeto(bind) -> str:
     if bind.dialect.name not in ("sqlite", "postgresql"):
-        raise RuntimeError("064 suporta somente SQLite e PostgreSQL")
+        raise RuntimeError("065 suporta somente SQLite e PostgreSQL")
     return bind.dialect.name
 
 
 def _perfis(bind, chave_perfil):
     perfis = bind.execute(sa.text("SELECT id, ilpi_id FROM perfis WHERE chave = :c"), {"c": chave_perfil}).all()
     if not any(r[1] is None for r in perfis):
-        raise RuntimeError(f"064 exige o template {chave_perfil}; execute as migrations em ordem")
+        raise RuntimeError(f"065 exige o template {chave_perfil}; execute as migrations em ordem")
     return [r[0] for r in perfis]
 
 
@@ -179,7 +179,7 @@ def downgrade() -> None:
     _dialeto(bind)
     for tabela in (REGISTROS, FECHAMENTOS):
         if bind.execute(sa.text(f"SELECT 1 FROM {tabela} LIMIT 1")).first() is not None:
-            raise RuntimeError(f"064 recusa downgrade: há dados em {tabela} (nada é descartado)")
+            raise RuntimeError(f"065 recusa downgrade: há dados em {tabela} (nada é descartado)")
     ids = [p["id"] for p in PERMISSOES]
     bind.execute(sa.text("DELETE FROM perfil_permissoes WHERE permissao_id IN :m").bindparams(
         sa.bindparam("m", expanding=True)), {"m": ids})

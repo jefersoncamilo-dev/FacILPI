@@ -245,7 +245,7 @@ def test_01_templates_e_baseline(s1_db):
         # -> +1 permissao e +5 vinculos: a 060 (#423, E5.2) cria planos_cuidados:propor (fisio, nutri, psico, SS e ilpi_admin; a matriz veta ao ilpi_admin).
         # -> +1 permissao e +10 vinculos: a 061 (#425, E5.3) cria agenda:criar (SS, fisio, nutri, psico, RT e ilpi_admin; a matriz veta ao ilpi_admin) e da agenda:gerenciar a SS, fisio, nutri e psico.
         # -> +1 permissao e +5 vinculos: a 064 (#439, S4.2a) cria ficha_transferencia:emitir (enfermagem, RT, medico, ilpi_admin e cuidador).
-        # +4 permissoes e +16 vinculos: a 064 (#465, S6.3) cria balanco_hidrico:ler (cuidador, enfermagem, RT, medico, nutricionista e ilpi_admin), :registrar (cuidador, enfermagem, RT e ilpi_admin), :corrigir e :fechar (enfermagem, RT e ilpi_admin; a matriz veta escrita ao ilpi_admin).
+        # +4 permissoes e +16 vinculos: a 065 (#465, S6.3) cria balanco_hidrico:ler (cuidador, enfermagem, RT, medico, nutricionista e ilpi_admin), :registrar (cuidador, enfermagem, RT e ilpi_admin), :corrigir e :fechar (enfermagem, RT e ilpi_admin; a matriz veta escrita ao ilpi_admin).
         assert (await db.execute(select(m.Permissao.id))).scalars().all().__len__() == 146
         templates = (await db.execute(select(m.Perfil).where(
             m.Perfil.ilpi_id.is_(None), m.Perfil.chave.in_(
@@ -363,7 +363,7 @@ def test_04_escalation_bloqueada(s1_db):
                      "representacao_legal:ler",
                      # 064 (#439, S4.2a): o cuidador emite a ficha de transferencia.
                      "ficha_transferencia:emitir",
-                     # 064 (#465, S6.3): balanco hidrico.
+                     # 065 (#465, S6.3): balanco hidrico.
                      "balanco_hidrico:ler", "balanco_hidrico:registrar"})
         await db.commit()
         hc = _headers(chefe, ilpi_id=ilpi.id)
