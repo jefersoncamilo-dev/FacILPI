@@ -15,8 +15,8 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | 3. Rotina assistencial beira-leito | 1 | 1 | 5 | 2 |
 | 4. Prontuário e segurança medicamentosa | 3 | 3 | 1 | 1 |
 | 5. Farmácia, estoque e faturamento | 1 | 0 | 3 | 2 |
-| 6. Urgência, família e compliance | 1 | 3 | 2 | 1 |
-| **Total** | **6** | **14** | **18** | **8** |
+| 6. Urgência, família e compliance | 1 | 4 | 1 | 1 |
+| **Total** | **6** | **15** | **17** | **8** |
 
 ## De-para
 
@@ -103,7 +103,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | Referência | No FacILPI | Status | O que falta |
 |---|---|---|---|
 | Botão de emergência | `components/shell/Emergencia` | ⚠️ | Não gera evento estruturado. |
-| Ficha de transferência (SAMU) | — | ❌ | Página imprimível com dados existentes. |
+| Ficha de transferência (SAMU) | `GET /residentes/{id}/ficha-transferencia` (#439): agregado com chave própria `ficha_transferencia:emitir` (inclui o cuidador), emissão auditada sem valor clínico; internação (ausência `hospitalizacao`) pausa alertas e pendências de doses e cuidados | ⚠️ | Tela imprimível na Emergência e no prontuário (#440). |
 | Evento adverso estruturado | `intercorrencias` texto livre | ⚠️ | Categoria enumerada. |
 | Boletim diário | `GET /portal/resumo` | ⚠️ 🔒 | Humor e fotos (#303). |
 | Auditoria LGPD append-only | `auditoria` + `add_audit()`; gatilho no banco (039), trilha no cadastro (#337) e `prontuario.acesso` em cada consulta à primeira página do prontuário (#339) | ✅ | — |
