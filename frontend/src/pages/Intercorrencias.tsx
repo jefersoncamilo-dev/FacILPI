@@ -63,7 +63,7 @@ export function Intercorrencias() {
   const [erroResidentes, setErroResidentes] = useState(false)
   // M5 (#177): `?residente=` chega filtrado e `?id=` destaca o registro (destino dos alertas).
   const [residenteId, setResidenteId] = useState<string>(() => params.get('residente') || TODOS)
-  // #438: filtro pela categoria (064), no servidor.
+  // #438: filtro pela categoria (067), no servidor.
   const [categoria, setCategoria] = useState<string>(TODOS)
   const destacado = params.get('id')
   useEffect(() => {

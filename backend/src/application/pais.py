@@ -381,7 +381,7 @@ async def nova_versao_plano(id: str, payload: s.NovaVersao, request: Request,
         remap = {}
         for table, extra in ((m.PaisNecessidade, ("categoria", "descricao", "gravidade", "evidencias", "origem")),
                              (m.PaisMeta, ("descricao", "indicador", "valor_esperado", "prazo", "responsavel_funcionario_id", "necessidade_id")),
-                             (m.PaisIntervencao, ("descricao", "frequencia", "horario", "perfil_responsavel", "profissional_designado_id", "prioridade", "instrucoes", "refeicao", "necessidade_id"))):
+                             (m.PaisIntervencao, ("descricao", "frequencia", "horario", "perfil_responsavel", "profissional_designado_id", "prioridade", "instrucoes", "refeicao", "tipo_cuidado", "necessidade_id"))):
             rows = (await db.scalars(select(table).where(
                 table.plano_id == obj.id, table.ilpi_id == context.ilpi_id,
                 table.situacao == "ativa"))).all()

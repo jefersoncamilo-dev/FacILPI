@@ -4,7 +4,7 @@ Aceite (D1, D2):
 - `categoria` obrigatória na criação e no substituto do estorno; fora da lista é 422;
 - volta na leitura e entra nos valores auditados;
 - filtro opcional `categoria` em GET /intercorrencias, no tenant da sessão;
-- o legado fica `outra` (default da 064), sem heurística de texto;
+- o legado fica `outra` (default da 067), sem heurística de texto;
 - o banco recusa categoria fora da lista (CHECK);
 - migration sobe, desce e sobe; o downgrade recusa se houver categoria classificada.
 """
@@ -116,24 +116,24 @@ def test_banco_recusa_categoria_fora_da_lista(c5_db):
     asyncio.run(h._with_client(c5_db, scenario))
 
 
-# ---- Migration 064 ----
+# ---- Migration 067 ----
 
-def test_064_sobe_desce_e_sobe(c5_migration_db):
-    _migrate(c5_migration_db, "upgrade", "064_categoria_intercorrencia")
-    _migrate(c5_migration_db, "downgrade", "063_motivo_sob_demanda")
-    _migrate(c5_migration_db, "upgrade", "064_categoria_intercorrencia")
+def test_067_sobe_desce_e_sobe(c5_migration_db):
+    _migrate(c5_migration_db, "upgrade", "067_categoria_intercorrencia")
+    _migrate(c5_migration_db, "downgrade", "066_tipo_cuidado_detalhes")
+    _migrate(c5_migration_db, "upgrade", "067_categoria_intercorrencia")
 
 
-def test_064_legado_fica_outra(c5_head_db):
-    """Registro que existia antes da 064 (aqui: descida e nova subida) volta como `outra`."""
+def test_067_legado_fica_outra(c5_head_db):
+    """Registro que existia antes da 067 (aqui: descida e nova subida) volta como `outra`."""
     ids = {}
 
     async def criar(client, db):
         _, _, resident, headers = await _setup(db, KEYS)
         ids["a"] = (await _post(client, BASE, headers, _corpo(resident.id, tipo="Queda antiga", categoria="outra")))["id"]
     asyncio.run(h._with_client(c5_head_db, criar))
-    _migrate(c5_head_db, "downgrade", "063_motivo_sob_demanda")
-    _migrate(c5_head_db, "upgrade", "064_categoria_intercorrencia")
+    _migrate(c5_head_db, "downgrade", "066_tipo_cuidado_detalhes")
+    _migrate(c5_head_db, "upgrade", "067_categoria_intercorrencia")
 
     async def ler(client, db):
         valor = await db.scalar(select(m.Intercorrencia.categoria).where(m.Intercorrencia.id == ids["a"]))
@@ -141,10 +141,10 @@ def test_064_legado_fica_outra(c5_head_db):
     asyncio.run(h._with_client(c5_head_db, ler))
 
 
-def test_064_downgrade_recusa_com_categoria(c5_head_db):
+def test_067_downgrade_recusa_com_categoria(c5_head_db):
     async def scenario(client, db):
         _, _, resident, headers = await _setup(db, KEYS)
         await _post(client, BASE, headers, _corpo(resident.id, categoria="evasao"))
     asyncio.run(h._with_client(c5_head_db, scenario))
-    resultado = _migrate(c5_head_db, "downgrade", "063_motivo_sob_demanda", success=False)
-    assert "064 recusa downgrade" in resultado.stdout + resultado.stderr
+    resultado = _migrate(c5_head_db, "downgrade", "066_tipo_cuidado_detalhes", success=False)
+    assert "067 recusa downgrade" in resultado.stdout + resultado.stderr

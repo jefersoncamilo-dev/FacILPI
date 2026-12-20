@@ -53,8 +53,15 @@ test('SOS: prescrever, dar no Meu Plantão, ver na Medicação e corrigir', asyn
     let dialogo = page.getByRole('dialog', { name: 'Registrar dose se necessário' })
     await dialogo.getByLabel('Motivo: por que agora (obrigatório)').fill('Queixa de dor E2E')
     let registro = page.waitForResponse(r => r.request().method() === 'POST' && caminho(r.url()) === '/api/administracoes/sob-demanda')
+    // #481: "Quando" intocado vai com o instante do envio, não com o minuto cheio
+    // de quando o diálogo abriu (antes, cruzar a virada do minuto dava 422).
+    const antesDoEnvio = Date.now()
     await dialogo.getByRole('button', { name: 'Confirmar' }).click()
-    expect((await registro).status()).toBe(201)
+    const primeira = await registro
+    expect(primeira.status()).toBe(201)
+    const ocorrido = Date.parse(primeira.request().postDataJSON().ocorrido_em)
+    expect(ocorrido).toBeGreaterThanOrEqual(antesDoEnvio - 2_000)
+    expect(ocorrido).toBeLessThanOrEqual(Date.now() + 2_000)
     await expect(dialogo).toBeHidden()
     const item = sos.getByRole('listitem').filter({ hasText: remedio })
     await expect(item).toContainText(/Último registro: dada \d{2}:\d{2} por Gestora E2E A/)

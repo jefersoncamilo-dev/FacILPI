@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { Lock } from 'lucide-react'
 import { api, formatDate, formatDateTime, mensagemDeErro } from '../services/api'
@@ -8,6 +8,7 @@ import { Input, Label } from '../components/ui/input'
 import { Alert, Badge, Skeleton } from '../components/ui/feedback'
 import { Dialog, DialogContent } from '../components/ui/dialog'
 import { EmptyState, AcessoNegado } from '../components/ui/states'
+import { useToast } from '../components/ui/toast'
 import { deCampoDataHora, paraCampoDataHora } from '../lib/tempo'
 import { AnamneseSocial } from '../components/prontuario/AnamneseSocial'
 
@@ -80,30 +81,44 @@ function EscolheResidente({ residentes, valor, onChange }: { residentes: Ref[]; 
   )
 }
 
-type Pedido = { titulo: string; rotulo: string; tipo?: 'texto' | 'data'; inicial?: string; enviar: (valor: string) => void }
+/**
+ * `enviar` pode devolver a promessa do envio (true = deu certo). Aí o
+ * diálogo espera: Confirmar fica desabilitado enquanto envia (E3.1, sem
+ * clique duplo), fecha só no sucesso e, no erro, continua aberto com a
+ * mensagem. Quem devolve nada mantém o comportamento antigo: fecha na hora.
+ */
+type Pedido = { titulo: string; rotulo: string; tipo?: 'texto' | 'data'; inicial?: string; enviar: (valor: string) => void | Promise<boolean> }
 
 /** Pede o texto obrigatório de uma ação (motivo, resultado, data) antes de enviá-la. */
-function PedirValor({ pedido, aoFechar }: { pedido: Pedido | null; aoFechar: () => void }) {
+function PedirValor({ pedido, aoFechar, erro }: { pedido: Pedido | null; aoFechar: () => void; erro?: string | null }) {
   const [valor, setValor] = useState('')
-  useEffect(() => { setValor(pedido?.inicial ?? '') }, [pedido])
+  const [enviando, setEnviando] = useState(false)
+  const [falhou, setFalhou] = useState(false)
+  useEffect(() => { setValor(pedido?.inicial ?? ''); setEnviando(false); setFalhou(false) }, [pedido])
   if (!pedido) return null
   return (
-    <Dialog open onOpenChange={a => { if (!a) aoFechar() }}>
+    <Dialog open onOpenChange={a => { if (!a && !enviando) aoFechar() }}>
       <DialogContent title={pedido.titulo}>
-        <form className="space-y-4" onSubmit={e => {
+        <form className="space-y-4" onSubmit={async e => {
           e.preventDefault()
-          if (!valor.trim()) return
-          pedido.enviar(valor.trim())
-          aoFechar()
+          if (!valor.trim() || enviando) return
+          const envio = pedido.enviar(valor.trim())
+          if (!envio) { aoFechar(); return }
+          setEnviando(true); setFalhou(false)
+          const ok = await envio
+          setEnviando(false)
+          if (ok) aoFechar()
+          else setFalhou(true)
         }}>
+          {falhou && erro && <Alert variant="error">{erro}</Alert>}
           <Campo id="pedido-valor" rotulo={pedido.rotulo}>
             {pedido.tipo === 'data'
               ? <Input id="pedido-valor" type="date" required value={valor} onChange={e => setValor(e.target.value)} />
               : <textarea id="pedido-valor" className={AREA_TEXTO} required value={valor} onChange={e => setValor(e.target.value)} />}
           </Campo>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit">Confirmar</Button>
-            <Button type="button" variant="outline" onClick={aoFechar}>Voltar</Button>
+            <Button type="submit" disabled={enviando} aria-busy={enviando}>{enviando ? 'Enviando…' : 'Confirmar'}</Button>
+            <Button type="button" variant="outline" onClick={aoFechar} disabled={enviando}>Voltar</Button>
           </div>
         </form>
       </DialogContent>
@@ -136,23 +151,42 @@ export function Agenda() {
   // E5.3 (P26): criar é do Serviço Social, das especialidades e da RT; o backend decide.
   const cria = pode('agenda:criar')
 
+  // E3.1: todo salvamento ou cancelamento confirma com um aviso; no erro, só a mensagem.
+  const { sucesso } = useToast()
+
   const [pedido, setPedido] = useState<Pedido | null>(null)
   function encerrar(ev: Evento, acao: 'concluir' | 'cancelar', pergunta: string) {
     setPedido({ titulo: acao === 'concluir' ? 'Concluir agendamento' : 'Cancelar agendamento', rotulo: pergunta,
-      enviar: texto => { agir(() => api.post(`/agenda/${ev.id}/${acao}`, { texto })) } })
+      enviar: async texto => {
+        const ok = await agir(() => api.post(`/agenda/${ev.id}/${acao}`, { texto }))
+        if (ok) sucesso(acao === 'concluir' ? 'Agendamento concluído.' : 'Agendamento cancelado.')
+        return ok
+      } })
   }
 
+  // O ref barra o segundo envio antes mesmo de o botão desabilitar (clique duplo, Enter repetido).
+  const enviandoRef = useRef(false)
+  const [enviando, setEnviando] = useState(false)
   async function criar(e: FormEvent) {
     e.preventDefault()
-    // Campo vazio não vai: o backend guarda nulo, e o tipo só aceita valor da lista.
-    const preenchidos = Object.fromEntries(Object.entries(f).filter(([, v]) => v.trim()))
-    const ok = await agir(() => api.post('/agenda/', { ...preenchidos, inicio_em: (deCampoDataHora(f.inicio_em) ?? new Date(f.inicio_em)).toISOString() }))
-    if (ok) setF({ residente_id: daFicha, tipo: '', motivo: '', especialidade: '', profissional: '', local: '', inicio_em: '', participantes: '', observacao: '' })
+    if (enviandoRef.current) return
+    enviandoRef.current = true; setEnviando(true)
+    try {
+      // Campo vazio não vai: o backend guarda nulo, e o tipo só aceita valor da lista.
+      const preenchidos = Object.fromEntries(Object.entries(f).filter(([, v]) => v.trim()))
+      const ok = await agir(() => api.post('/agenda/', { ...preenchidos, inicio_em: (deCampoDataHora(f.inicio_em) ?? new Date(f.inicio_em)).toISOString() }))
+      if (ok) {
+        setF({ residente_id: daFicha, tipo: '', motivo: '', especialidade: '', profissional: '', local: '', inicio_em: '', participantes: '', observacao: '' })
+        sucesso('Agendamento salvo.', 'O compromisso já aparece na lista.')
+      }
+    } finally {
+      enviandoRef.current = false; setEnviando(false)
+    }
   }
 
   return (
     <Tela titulo="Agenda" apoio="Consultas e compromissos dos residentes." proibido={proibido} erro={erro}>
-      <PedirValor pedido={pedido} aoFechar={() => setPedido(null)} />
+      <PedirValor pedido={pedido} aoFechar={() => setPedido(null)} erro={erro} />
       {cria && (
         <form onSubmit={criar} className="grid gap-4 md:grid-cols-2">
           <EscolheResidente residentes={residentes} valor={f.residente_id} onChange={v => setF({ ...f, residente_id: v })} />
@@ -164,7 +198,7 @@ export function Agenda() {
           <Campo id="local" rotulo="Local"><Input id="local" value={f.local} onChange={e => setF({ ...f, local: e.target.value })} /></Campo>
           <Campo id="participantes" rotulo="Participantes"><Input id="participantes" maxLength={500} placeholder="Ex.: filha Ana, psicóloga" value={f.participantes} onChange={e => setF({ ...f, participantes: e.target.value })} /></Campo>
           <div className="md:col-span-2"><Campo id="observacao" rotulo="Observação"><textarea id="observacao" className={AREA_TEXTO} value={f.observacao} onChange={e => setF({ ...f, observacao: e.target.value })} /></Campo></div>
-          <div className="md:col-span-2"><Button type="submit">Agendar</Button></div>
+          <div className="md:col-span-2"><Button type="submit" disabled={enviando} aria-busy={enviando}>{enviando ? 'Agendando…' : 'Agendar'}</Button></div>
         </form>
       )}
       <Vazio itens={itens} />

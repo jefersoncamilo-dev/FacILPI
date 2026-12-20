@@ -31,6 +31,7 @@ from .security import (
     get_security_context,
     require_ilpi_context,
 )
+from . import cuidado_detalhes
 from .audit import add_audit
 from .vinculo_medico import exigir_vinculo_medico
 from .tempo import fuso_da_ilpi
@@ -56,6 +57,8 @@ def resumo_execucao(descricao, r, previsto, fuso) -> str:
     partes = [f"{descricao or 'Cuidado'}: {RESULTADO_CUIDADO.get(r.resultado, r.resultado)}"]
     if r.percentual_consumido is not None:
         partes.append(f"{r.percentual_consumido}%")
+    # S6.1 (#464): campos rapidos ("com diurese, urina clara"); so descricao, nenhuma classificacao.
+    partes.extend(cuidado_detalhes.resumo(getattr(r, "detalhes", None)))
     if r.justificativa:
         partes.append(f"motivo: {r.justificativa}")
     if previsto is not None:
@@ -90,6 +93,8 @@ ORIGEM_PERMISSION = {
     "ausencia": "ausencias:ler",
     # N2 (030): saida do residente (obito, transferencia, desligamento, retorno).
     "saida": "residentes:ler",
+    # S6.3 (#465, D15): fechamento do balanço hídrico de 24 h (os registros um a um ficam no cartão).
+    "balanco_hidrico": "balanco_hidrico:ler",
 }
 
 ORIGEM_CATEGORIA = {
@@ -104,6 +109,7 @@ ORIGEM_CATEGORIA = {
     "ocupacao": "administrativo",
     "ausencia": "administrativo",
     "saida": "administrativo",
+    "balanco_hidrico": "clinico",
 }
 
 EFFECTIVE_PAIS_STATES = {"aprovado", "vigente", "encerrado", "substituido"}
@@ -759,6 +765,36 @@ async def get_prontuario(
                 autor_id=r.registrado_por,
                 resumo=f"Saída do residente: {_rotulo(r.tipo)}",
                 situacao=r.tipo,
+                estornado=r.estornado_em is not None,
+                motivo_estorno=r.motivo_estorno,
+            ))
+
+    # S6.3 (#465): fechamento do balanço hídrico, no fim do período; estornado continua visível.
+    if "balanco_hidrico" in allowed:
+        f_ = m.BalancoHidricoFechamento
+        q = select(f_).where(f_.ilpi_id == tenant, f_.residente_id == residente_id)
+        if desde is not None:
+            q = q.where(f_.periodo_fim >= _utc(desde))
+        if ate is not None:
+            q = q.where(f_.periodo_fim <= _utc(ate))
+        if situacao is not None:
+            q = q.where(f_.estornado_em.is_(None) if situacao == "fechado" else f_.estornado_em.is_not(None))
+        q = _apply_keyset(q, f_.periodo_fim, f_.fechado_em, f_.id, "balanco_hidrico", "fechamento", cursor_tuple, limit)
+        rows = (await db.execute(q)).scalars().all()
+        for r in rows:
+            sem_medida = f", {r.saidas_sem_medida} saída(s) sem medida" if r.saidas_sem_medida else ""
+            events.append(_event(
+                ocorrido_em=_utc(r.periodo_fim),
+                registrado_em=_utc(r.fechado_em),
+                origem="balanco_hidrico",
+                tipo="fechamento",
+                categoria=ORIGEM_CATEGORIA["balanco_hidrico"],
+                registro_id=r.id,
+                residente_id=residente_id,
+                autor_id=r.fechado_por,
+                resumo=(f"Balanço hídrico fechado: entrada {r.total_entrada_ml} mL, saída {r.total_saida_ml} mL, "
+                        f"saldo {r.saldo_ml:+d} mL{sem_medida}"),
+                situacao="estornado" if r.estornado_em is not None else "fechado",
                 estornado=r.estornado_em is not None,
                 motivo_estorno=r.motivo_estorno,
             ))

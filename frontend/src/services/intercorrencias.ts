@@ -18,7 +18,7 @@ export const GRAVIDADES: { value: Gravidade; label: string }[] = [
   { value: 'grave', label: 'Grave' },
 ]
 
-/** #438 (064, D1): categoria enumerada do evento; o legado volta como "outra". */
+/** #438 (067, D1): categoria enumerada do evento; o legado volta como "outra". */
 export type Categoria = 'queda' | 'lesao_pressao' | 'infeccao' | 'broncoaspiracao' | 'evasao' | 'outra'
 
 export const CATEGORIAS: { value: Categoria; label: string }[] = [
@@ -32,14 +32,14 @@ export const CATEGORIAS: { value: Categoria; label: string }[] = [
 
 export const ehCategoria = (valor: unknown): valor is Categoria => CATEGORIAS.some(c => c.value === valor)
 
-/** Rótulo da categoria; sem categoria (resposta antiga) é "Outra", como o default da 064. */
+/** Rótulo da categoria; sem categoria (resposta antiga) é "Outra", como o default da 067. */
 export function rotuloCategoria(categoria: string | null | undefined): string {
   if (!categoria) return 'Outra'
   return CATEGORIAS.find(c => c.value === categoria)?.label ?? categoria
 }
 
 /** #438 (decisão do PO): conta como queda a categoria "Queda" e, em "Outra"
- * (o legado anterior à 064 ficou assim), o mesmo critério de texto de antes da
+ * (o legado anterior à 067 ficou assim), o mesmo critério de texto de antes da
  * #438. Outra categoria explícita não entra pelo texto: recategorizar vale. */
 export function contaComoQueda(i: Pick<Intercorrencia, 'categoria' | 'tipo'>): boolean {
   if (i.categoria === 'queda') return true
@@ -66,7 +66,7 @@ export interface Intercorrencia {
   id: string
   residente_id: string
   tipo: string
-  /** #438: categoria enumerada (064); o legado volta "outra". */
+  /** #438: categoria enumerada (067); o legado volta "outra". */
   categoria?: string | null
   /**
    * Leitura sem a restrição da entrada (IntercorrenciaResponse): registro
