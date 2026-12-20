@@ -14,6 +14,7 @@ retorno, o que é previsto depois volta a valer.
 import asyncio
 import json
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, text
 
@@ -113,6 +114,10 @@ def test_cuidador_emite_a_ficha_completa_sem_as_chaves_de_cada_secao(prontuario_
         sos.sos_indicacao, sos.sos_intervalo_minimo_min, sos.sos_max_doses_24h = "Dor ou febre", 360, 4
         _, suspensa = await _seed_medicacao_prescricao(db, ilpi.id, res.id, cuidador.id, situacao="suspensa")
         suspensa.medicamento_snapshot = {"nome": "Suspensa X"}
+        # O helper usa date.today() do relógio da máquina; a ficha filtra pelo dia local da ILPI.
+        # Entre 00:00 e 03:00 UTC o dia da máquina (UTC) já é amanhã em São Paulo: fixar ontem local.
+        ontem_local = (_agora().astimezone(ZoneInfo("America/Sao_Paulo")) - timedelta(days=1)).date()
+        fixa.inicio = sos.inicio = suspensa.inicio = ontem_local
         antigo, recente = _agora() - timedelta(days=2), _agora() - timedelta(hours=3)
         db.add_all([
             m.SinalVital(id=_new_id(), residente_id=res.id, ilpi_id=ilpi.id, temperatura=36.4, data=antigo,
