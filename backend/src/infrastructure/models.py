@@ -1277,11 +1277,14 @@ class Intercorrencia(Base):
         ForeignKeyConstraint(["substitui_id", "ilpi_id", "residente_id"], ["intercorrencias.id", "intercorrencias.ilpi_id", "intercorrencias.residente_id"], name="fk_intercorrencias_substitui", ondelete="RESTRICT"),
         CheckConstraint("(estornado_em IS NULL AND estornado_por IS NULL AND motivo_estorno IS NULL) OR (estornado_em IS NOT NULL AND estornado_por IS NOT NULL AND motivo_estorno IS NOT NULL AND length(trim(motivo_estorno)) > 0)", name="ck_intercorrencias_estorno"),
         Index("uq_intercorrencias_substitui", "substitui_id", unique=True, sqlite_where=sa.text("substitui_id IS NOT NULL"), postgresql_where=sa.text("substitui_id IS NOT NULL")),
+        # 067 (#438, D1): categoria enumerada do evento; o legado fica 'outra'.
+        CheckConstraint("categoria IN ('queda','lesao_pressao','infeccao','broncoaspiracao','evasao','outra')", name="ck_intercorrencias_categoria"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
     residente_id: Mapped[str] = mapped_column(String(36), ForeignKey("residentes.id"), nullable=False, index=True)
     ilpi_id: Mapped[str] = mapped_column(String(36), ForeignKey("instituicoes.id"), nullable=True, index=True)
     tipo: Mapped[str] = mapped_column(String(100), nullable=False)
+    categoria: Mapped[str] = mapped_column(String(30), nullable=False, default="outra", server_default="outra")
     gravidade: Mapped[str] = mapped_column(String(50), nullable=True)
     situacao: Mapped[str] = mapped_column(String(50), default="aberta")
     sbar_situacao: Mapped[str] = mapped_column(Text, nullable=True)

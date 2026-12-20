@@ -97,7 +97,7 @@ def test_ocorrido_em_naive_recusado(c4_db):
         _, _, resident, headers = await _setup(db)
         sem_fuso = datetime.now().replace(microsecond=0).isoformat()
         response = await client.post(BASE, headers=headers, json={
-            "residente_id": resident.id, "tipo": "queda", "gravidade": "leve", "ocorrido_em": sem_fuso,
+            "residente_id": resident.id, "tipo": "queda", "categoria": "queda", "gravidade": "leve", "ocorrido_em": sem_fuso,
         })
         assert response.status_code == 422, response.text
         assert (await db.execute(select(func.count()).select_from(m.Intercorrencia))).scalar_one() == 0
@@ -109,7 +109,7 @@ def test_ocorrido_em_futuro_recusado(c4_db):
         _, _, resident, headers = await _setup(db)
         futuro = datetime.now(timezone.utc) + timedelta(hours=1)
         response = await client.post(BASE, headers=headers, json={
-            "residente_id": resident.id, "tipo": "queda", "gravidade": "leve", "ocorrido_em": _iso(futuro),
+            "residente_id": resident.id, "tipo": "queda", "categoria": "queda", "gravidade": "leve", "ocorrido_em": _iso(futuro),
         })
         assert response.status_code == 422, response.text
         assert (await db.execute(select(func.count()).select_from(m.Intercorrencia))).scalar_one() == 0
@@ -223,7 +223,7 @@ def test_cuidador_le_e_cria_mas_nao_atualiza(c4_db):
         assert (await client.get(BASE, headers=headers)).status_code == 200
         assert (await client.get(BASE + row["id"], headers=headers)).status_code == 200
         criada = await client.post(BASE, headers=headers, json={
-            "residente_id": resident.id, "tipo": "engasgo", "gravidade": "moderada"})
+            "residente_id": resident.id, "tipo": "engasgo", "categoria": "outra", "gravidade": "moderada"})
         assert criada.status_code == 201, criada.text
 
         for metodo, caminho, payload in (

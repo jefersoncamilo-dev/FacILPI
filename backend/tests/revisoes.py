@@ -7,4 +7,4 @@ Atualize esta constante quando uma migration nova acrescentar ou mudar coluna
 mapeada (como a 029 fez com `autor_id` e a 032 com `percentual_consumido`).
 """
 
-ESQUEMA_DOS_MODELOS = "066_tipo_cuidado_detalhes"
+ESQUEMA_DOS_MODELOS = "067_categoria_intercorrencia"

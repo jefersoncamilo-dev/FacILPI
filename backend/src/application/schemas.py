@@ -1208,8 +1208,14 @@ class SinalVitalEstornoResponse(BaseModel):
     substituto: Optional[SinalVitalResponse] = None
 
 # ---- Intercorrencia ----
+# 067 (#438, D1): categoria enumerada do evento adverso.
+CategoriaIntercorrencia = Literal["queda", "lesao_pressao", "infeccao", "broncoaspiracao", "evasao", "outra"]
+
+
 class IntercorrenciaDados(BaseModel):
     tipo: str = Field(min_length=1, max_length=100)
+    # #438: obrigatoria na criacao e no substituto do estorno; `tipo` vira a descricao curta (D2).
+    categoria: CategoriaIntercorrencia
     gravidade: Literal["leve", "moderada", "grave"]
     sbar_situacao: Optional[str] = None
     sbar_contexto: Optional[str] = None
@@ -1262,6 +1268,8 @@ class IntercorrenciaResponse(BaseModel):
     # anterior.
     residente_id: str
     tipo: str
+    # #438: o legado volta 'outra' (default da 067).
+    categoria: Optional[str] = None
     gravidade: Optional[str] = None
     situacao: Optional[str] = None
     sbar_situacao: Optional[str] = None
