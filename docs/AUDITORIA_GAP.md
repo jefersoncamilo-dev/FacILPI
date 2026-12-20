@@ -15,8 +15,8 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | 3. Rotina assistencial beira-leito | 1 | 1 | 5 | 2 |
 | 4. Prontuário e segurança medicamentosa | 3 | 3 | 1 | 1 |
 | 5. Farmácia, estoque e faturamento | 1 | 0 | 3 | 2 |
-| 6. Urgência, família e compliance | 1 | 3 | 2 | 1 |
-| **Total** | **6** | **14** | **18** | **8** |
+| 6. Urgência, família e compliance | 1 | 4 | 1 | 1 |
+| **Total** | **6** | **15** | **17** | **8** |
 
 ## De-para
 
@@ -70,12 +70,12 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | Referência | No FacILPI | Status | O que falta |
 |---|---|---|---|
 | Interface de toque rápido | Meu Plantão | ✅ | — |
-| Banho, fralda, decúbito, alimentação | Intervenções PAIS → `execucoes_cuidado`, com `tipo_cuidado` na intervenção e `detalhes` validados por tipo (#464, 064) | ⚠️ | Campos rápidos na tela (#466). |
+| Banho, fralda, decúbito, alimentação | Intervenções PAIS → `execucoes_cuidado`, com `tipo_cuidado` na intervenção e `detalhes` validados por tipo (#464, 066) | ⚠️ | Campos rápidos na tela (#466). |
 | Relógio postural | Posição do decúbito nos detalhes da execução (#464) | ⚠️ | Lembrete automático fora do escopo; o intervalo vem da programação do PAIS. |
 | Offline-first | — | ❌ | Sem service worker, IndexedDB ou fila. |
 | Alerta nutricional | `percentual_consumido` só no portal | ❌ 🔒 | Regra configurável por ILPI. |
 | Alerta de sinais vitais fora da faixa | `sinais_vitais` sem faixa | ❌ 🔒 | Faixa basal por residente definida pelo profissional. |
-| Balanço hídrico 24 h | — | ❌ | Volumes e fechamento pela enfermagem. |
+| Balanço hídrico 24 h | `balanco_hidrico_registros` e `balanco_hidrico_fechamentos` (#465, 065): entrada/saída em mL, período de 24 h pela hora da ILPI, fechamento pela Enfermagem/RT com foto dos totais | ⚠️ | Tela do balanço (#467) e atalho "Registrar líquidos" (#468). Sem alerta nem faixa (D12). |
 
 ### 4. Prontuário e segurança medicamentosa
 
@@ -103,7 +103,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | Referência | No FacILPI | Status | O que falta |
 |---|---|---|---|
 | Botão de emergência | `components/shell/Emergencia` | ⚠️ | Não gera evento estruturado. |
-| Ficha de transferência (SAMU) | — | ❌ | Página imprimível com dados existentes. |
+| Ficha de transferência (SAMU) | `GET /residentes/{id}/ficha-transferencia` (#439): agregado com chave própria `ficha_transferencia:emitir` (inclui o cuidador), emissão auditada sem valor clínico; internação (ausência `hospitalizacao`) pausa alertas e pendências de doses e cuidados | ⚠️ | Tela imprimível na Emergência e no prontuário (#440). |
 | Evento adverso estruturado | `intercorrencias` texto livre | ⚠️ | Categoria enumerada. |
 | Boletim diário | `GET /portal/resumo` | ⚠️ 🔒 | Humor e fotos (#303). |
 | Auditoria LGPD append-only | `auditoria` + `add_audit()`; gatilho no banco (039), trilha no cadastro (#337) e `prontuario.acesso` em cada consulta à primeira página do prontuário (#339) | ✅ | — |
@@ -132,7 +132,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | 3 | Dimensionamento RDC 502 e leitos | Em andamento: #361 (higienização e alerta de capacidade, 045); #362 (backend do dimensionamento, 046); #363 (tela do dimensionamento). Exceção ao FEATURE_FREEZE dada pelo responsável em 09/12/2026, só para essas três Issues. |
 | 4 | Urgência, eventos adversos e indicadores | Não iniciada |
 | 5 🔒 | Alertas clínicos configuráveis | Depende de decisão |
-| 6 | Rotina estruturada e balanço hídrico | Em andamento: #464 (tipo de cuidado e detalhes, 064), #465 (balanço hídrico, backend), #466 (campos rápidos na tela), #467 (cartão do balanço), #468 (atalho "Registrar líquidos"). |
+| 6 | Rotina estruturada e balanço hídrico | Em andamento: #464 (tipo de cuidado e detalhes, 066), #465 (balanço hídrico, backend), #466 (campos rápidos na tela), #467 (cartão do balanço), #468 (atalho "Registrar líquidos"). |
 | 7 | Offline-first | Não iniciada |
 | 8+ 🔒 | QR, consentimento, estoque→fatura, interações | Depende de decisão |
 

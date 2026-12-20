@@ -164,7 +164,7 @@ MODULOS_NAO_CONCEDIVEIS_ILPI = frozenset({"tarefas"})
 # destes módulos, inclusive as que surgirem depois, fica de fora. Leituras seguem.
 # O Administrativo segue a mesma regra (sem acesso clínico de escrita).
 MODULOS_DE_ATO_CLINICO = frozenset({
-    "administracoes", "alergias", "avaliacoes", "execucoes", "grau_dependencia", "intercorrencias",
+    "administracoes", "alergias", "avaliacoes", "balanco_hidrico", "execucoes", "grau_dependencia", "intercorrencias",
     "ocorrencias", "planos_cuidados", "prescricoes", "programacoes", "sinais_vitais",
 })
 PERFIS_SEM_ATO_CLINICO = frozenset({ILPI_ADMIN_KEY, "administrativo"})
@@ -194,14 +194,17 @@ def pode_estornar_registro_restrito(context: "SecurityContext", autor_id: str | 
 # Perfil criado pela ILPI segue o que ela conceder.
 AGENDA_CRIAR = "agenda:criar"
 PERFIS_PADRAO_QUE_NAO_AGENDAM = frozenset({ILPI_ADMIN_KEY, "administrativo", "enfermagem", "medico", "cuidador"})
+# S6.3 (#465, D7): fechar o balanço hídrico (e estornar o fechamento) é da Enfermagem e do RT.
+BALANCO_FECHAR = "balanco_hidrico:fechar"
 VEDADAS_POR_PERFIL = {
     "enfermagem": PRESCRICAO_ESCRITA,
     "responsavel_tecnico": PRESCRICAO_ESCRITA,
-    "cuidador": PRESCRICAO_ESCRITA | {APLICAR_KATZ},
-    "fisioterapeuta": PRESCRICAO_ESCRITA | {APLICAR_KATZ},
-    "nutricionista": PRESCRICAO_ESCRITA | {APLICAR_KATZ},
-    "psicologo": PRESCRICAO_ESCRITA,
-    "assistente_social": PRESCRICAO_ESCRITA | {APLICAR_KATZ},
+    "cuidador": PRESCRICAO_ESCRITA | {APLICAR_KATZ, BALANCO_FECHAR},
+    "medico": frozenset({BALANCO_FECHAR}),
+    "fisioterapeuta": PRESCRICAO_ESCRITA | {APLICAR_KATZ, BALANCO_FECHAR},
+    "nutricionista": PRESCRICAO_ESCRITA | {APLICAR_KATZ, BALANCO_FECHAR},
+    "psicologo": PRESCRICAO_ESCRITA | {BALANCO_FECHAR},
+    "assistente_social": PRESCRICAO_ESCRITA | {APLICAR_KATZ, BALANCO_FECHAR},
 }
 
 
@@ -267,6 +270,8 @@ _ILPI_ONLY_PERMISSIONS = frozenset(
         # N2 (030, #171): saida do residente e estorno.
         "residentes:registrar_saida",
         "residentes:estornar_saida",
+        # #439 (S4.2a): ficha de transferencia hospitalar, so no contexto da ILPI.
+        "ficha_transferencia:emitir",
         "admissoes:ler",
         "admissoes:criar",
         "admissoes:atualizar",
@@ -381,6 +386,11 @@ _ILPI_ONLY_PERMISSIONS = frozenset(
         "multidisciplinar.servico_social:registrar",
         "multidisciplinar.enfermagem:ler",
         "multidisciplinar.enfermagem:registrar",
+        # S6.3 (#465): balanço hídrico.
+        "balanco_hidrico:ler",
+        "balanco_hidrico:registrar",
+        "balanco_hidrico:corrigir",
+        "balanco_hidrico:fechar",
     }
 )
 _CLINICAL_MODULES = frozenset(
@@ -406,6 +416,7 @@ _CLINICAL_MODULES = frozenset(
         "administracoes",
         "sinais_vitais",
         "intercorrencias",
+        "balanco_hidrico",
         "agenda",
         "passagem_plantao",
         "alertas",
@@ -421,6 +432,8 @@ _CLINICAL_MODULES = frozenset(
         "escala",
         # 046 (#362): conta residentes por grau de dependencia.
         "dimensionamento",
+        # #439: a ficha de transferencia agrega dados clinicos do residente.
+        "ficha_transferencia",
         "multidisciplinar",
         "pia",
     }

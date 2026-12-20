@@ -49,6 +49,7 @@ from .rotina import _has_admin_vigente, _has_execucao_vigente, _utc, garantir_ho
 from .saida_residente import SITUACOES_SAIDA
 from .security import RESOURCE_NOT_FOUND, SecurityContext, allowed_permission_keys, require_permission
 from .tempo import fuso_da_ilpi
+from .internacao import em_internacao
 
 central_alertas_router = APIRouter(prefix="/central-alertas", tags=["alertas"])
 
@@ -302,6 +303,11 @@ def _so_programadas(modelo) -> tuple:
     return (m.DosePrevista.origem == "programada",) if modelo is m.DosePrevista else ()
 
 
+def _fora_de_internacao(modelo) -> tuple:
+    """#439: dose ou cuidado previsto durante a internação fica pausado, não "sem registro"."""
+    return (~em_internacao(modelo),)
+
+
 async def _plantao(db, ilpi, agora, c: _Coletor, *, doses: bool):
     inicio = agora - timedelta(hours=HORAS_JANELA_PLANTAO)
     fontes = (
@@ -314,7 +320,7 @@ async def _plantao(db, ilpi, agora, c: _Coletor, *, doses: bool):
             select(modelo.residente_id, func.count(), func.min(modelo.previsto_em))
             .where(modelo.ilpi_id == ilpi, modelo.situacao == "prevista",
                    modelo.previsto_em >= inicio, modelo.previsto_em < agora, ~registrado(),
-                   *_so_programadas(modelo))
+                   *_so_programadas(modelo), *_fora_de_internacao(modelo))
             .group_by(modelo.residente_id).order_by(func.min(modelo.previsto_em))
         )).all()
         for residente_id, total, mais_antigo in linhas:
@@ -600,7 +606,7 @@ async def _expirou_sem_registro(db, ilpi: str, estado: m.AlertaEstado, agora: da
     return (await db.execute(select(modelo.id).where(
         modelo.ilpi_id == ilpi, modelo.residente_id == estado.referencia_id, modelo.situacao == "prevista",
         modelo.previsto_em >= assumido - janela, modelo.previsto_em < agora - janela, ~registrado(),
-        *_so_programadas(modelo))
+        *_so_programadas(modelo), *_fora_de_internacao(modelo))
         .limit(1))).first() is not None
 
 

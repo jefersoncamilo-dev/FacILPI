@@ -20,6 +20,7 @@ from .alergias import normalizar_substancia
 from .audit import add_audit
 from . import divergencias as dv
 from .tempo import fuso_da_ilpi
+from .internacao import em_internacao
 from .security import (RESOURCE_NOT_FOUND, SecurityContext, allowed_permission_keys, require_ilpi_context,
                        require_permission)
 
@@ -178,8 +179,11 @@ def _has_administracao():
 
 async def _dose_response(db, dose):
     result = _data(dose)
-    completed = await db.scalar(select(_has_administracao()).select_from(m.DosePrevista).where(
-        m.DosePrevista.id == dose.id, m.DosePrevista.ilpi_id == dose.ilpi_id))
+    completed, pausada = (await db.execute(select(
+        _has_administracao(), em_internacao(m.DosePrevista)).select_from(m.DosePrevista).where(
+        m.DosePrevista.id == dose.id, m.DosePrevista.ilpi_id == dose.ilpi_id))).one()
+    # #439: o detalhe marca a pausa como a lista (listar_doses), sem divergir dela.
+    result["pausada_internacao"] = bool(pausada)
     result["pendente"] = dose.situacao == "prevista" and not completed
     return result
 
@@ -726,7 +730,10 @@ async def listar_doses(residente_id: str | None = None, prescricao_id: str | Non
     if desde is not None and ate is not None and desde > ate:
         _fail("Intervalo de consulta invalido", 422)
     pending = (m.DosePrevista.situacao == "prevista") & ~_has_administracao()
-    query = select(m.DosePrevista, pending.label("pendente")).where(m.DosePrevista.ilpi_id == context.ilpi_id)
+    # #439: a dose prevista durante a internação continua pendente de registro, mas
+    # pausada: a lista mostra "pausada (internação)", não "atrasada".
+    query = select(m.DosePrevista, pending.label("pendente"),
+                   em_internacao(m.DosePrevista).label("pausada")).where(m.DosePrevista.ilpi_id == context.ilpi_id)
     for key, value in (("residente_id", residente_id), ("prescricao_id", prescricao_id)):
         if value is not None:
             query = query.where(getattr(m.DosePrevista, key) == value)
@@ -737,7 +744,8 @@ async def listar_doses(residente_id: str | None = None, prescricao_id: str | Non
     if ate is not None:
         query = query.where(m.DosePrevista.previsto_em <= _utc(ate))
     rows = (await db.execute(query.order_by(m.DosePrevista.previsto_em, m.DosePrevista.id).offset(skip).limit(limit))).all()
-    return [dict(_data(obj), pendente=bool(pending_value)) for obj, pending_value in rows]
+    return [dict(_data(obj), pendente=bool(pendente), pausada_internacao=bool(pausada))
+            for obj, pendente, pausada in rows]
 
 
 @doses_previstas_router.get("/{id}", response_model=s.C5DoseResponse)
