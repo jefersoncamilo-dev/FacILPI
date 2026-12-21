@@ -765,6 +765,12 @@ class PlanoCuidados(Base):
     aprovador_funcionario_id: Mapped[str] = mapped_column(String(36), ForeignKey("funcionarios.id"), nullable=True)
     revisado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
     aprovado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
+    # #473 (068, decisão do PO E5.2): foto do aprovador no ato da aprovação, da identidade
+    # autenticada. A troca de RT ou a mudança do cadastro não altera PAIS passados.
+    aprovador_snapshot_nome: Mapped[str] = mapped_column(String(255), nullable=True)
+    aprovador_snapshot_conselho: Mapped[str] = mapped_column(String(50), nullable=True)
+    aprovador_snapshot_numero: Mapped[str] = mapped_column(String(50), nullable=True)
+    aprovador_snapshot_uf: Mapped[str] = mapped_column(String(2), nullable=True)
     motivo_encerramento: Mapped[str] = mapped_column(Text, nullable=True)
     encerrado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
     anterior_id: Mapped[str] = mapped_column(String(36), ForeignKey("planos_cuidados.id"), nullable=True)
@@ -870,7 +876,7 @@ class PaisIntervencao(Base):
     instrucoes: Mapped[str] = mapped_column(Text, nullable=True)
     # #417 (059): qual refeição é, para o "Quanto comeu"; lista fixa validada na API.
     refeicao: Mapped[str] = mapped_column(String(20), nullable=True)
-    # S6.1 (#464, 064): tipo do cuidado; decide os campos rápidos da execução. Lista fixa na API.
+    # S6.1 (#464, 066): tipo do cuidado; decide os campos rápidos da execução. Lista fixa na API.
     tipo_cuidado: Mapped[str] = mapped_column(String(30), nullable=True)
     situacao: Mapped[str] = mapped_column(String(20), nullable=False, default="ativa")
     created_at: Mapped[datetime] = mapped_column(UtcDateTime(), server_default=func.now())
@@ -1008,7 +1014,7 @@ class ExecucaoCuidado(Base):
     observacao: Mapped[str] = mapped_column(Text, nullable=True)
     justificativa: Mapped[str] = mapped_column(Text, nullable=True)
     percentual_consumido: Mapped[int] = mapped_column(Integer, nullable=True)
-    # S6.1 (#464, 064): campos rápidos do tipo de cuidado, validados pela API (cuidado_detalhes).
+    # S6.1 (#464, 066): campos rápidos do tipo de cuidado, validados pela API (cuidado_detalhes).
     detalhes: Mapped[dict] = mapped_column(sa.JSON, nullable=True)
     # 048 (#372): divergencias confirmadas no registro (ex.: ["antecipada"]) e a justificativa.
     divergencias: Mapped[list] = mapped_column(sa.JSON, nullable=True)
@@ -1277,11 +1283,14 @@ class Intercorrencia(Base):
         ForeignKeyConstraint(["substitui_id", "ilpi_id", "residente_id"], ["intercorrencias.id", "intercorrencias.ilpi_id", "intercorrencias.residente_id"], name="fk_intercorrencias_substitui", ondelete="RESTRICT"),
         CheckConstraint("(estornado_em IS NULL AND estornado_por IS NULL AND motivo_estorno IS NULL) OR (estornado_em IS NOT NULL AND estornado_por IS NOT NULL AND motivo_estorno IS NOT NULL AND length(trim(motivo_estorno)) > 0)", name="ck_intercorrencias_estorno"),
         Index("uq_intercorrencias_substitui", "substitui_id", unique=True, sqlite_where=sa.text("substitui_id IS NOT NULL"), postgresql_where=sa.text("substitui_id IS NOT NULL")),
+        # 067 (#438, D1): categoria enumerada do evento; o legado fica 'outra'.
+        CheckConstraint("categoria IN ('queda','lesao_pressao','infeccao','broncoaspiracao','evasao','outra')", name="ck_intercorrencias_categoria"),
     )
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=gen_uuid)
     residente_id: Mapped[str] = mapped_column(String(36), ForeignKey("residentes.id"), nullable=False, index=True)
     ilpi_id: Mapped[str] = mapped_column(String(36), ForeignKey("instituicoes.id"), nullable=True, index=True)
     tipo: Mapped[str] = mapped_column(String(100), nullable=False)
+    categoria: Mapped[str] = mapped_column(String(30), nullable=False, default="outra", server_default="outra")
     gravidade: Mapped[str] = mapped_column(String(50), nullable=True)
     situacao: Mapped[str] = mapped_column(String(50), default="aberta")
     sbar_situacao: Mapped[str] = mapped_column(Text, nullable=True)

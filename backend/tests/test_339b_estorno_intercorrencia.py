@@ -68,7 +68,7 @@ async def _trilha(db, acao, registro_id):
 
 
 async def _criar(client, h, residente_id, **extra):
-    corpo = {"residente_id": residente_id, "tipo": "Queda", "gravidade": "grave",
+    corpo = {"residente_id": residente_id, "tipo": "Queda", "categoria": "queda", "gravidade": "grave",
              "ocorrido_em": (_agora() - timedelta(hours=1)).isoformat()}
     corpo.update(extra)
     r = await client.post("/api/intercorrencias/", headers=h, json=corpo)
@@ -86,7 +86,7 @@ def test_estorno_com_substituto(api_db):
         outro = await _ilpi(db, "ILPI vizinha")
         r = await client.post(f"/api/intercorrencias/{original['id']}/estornar", headers=h, json={
             "motivo": "  Gravidade registrada errada  ",
-            "substituto": {"tipo": "Queda", "gravidade": "leve", "sbar_situacao": "Escorregou sem lesao",
+            "substituto": {"tipo": "Queda", "categoria": "queda", "gravidade": "leve", "sbar_situacao": "Escorregou sem lesao",
                            "residente_id": outro[2].id, "ilpi_id": outro[0].id, "autor_id": outro[1].id,
                            "situacao": "encerrada"}})
         assert r.status_code == 200, r.text
@@ -136,7 +136,7 @@ def test_estorno_recusas(api_db):
             assert (await client.post(url, headers=h, json=corpo)).status_code == 422, corpo
         # Substituto com fato no futuro ou sem tipo: 422, nada estornado.
         futuro = (_agora() + timedelta(hours=2)).isoformat()
-        for sub in ({"tipo": "Queda", "gravidade": "leve", "ocorrido_em": futuro}, {"tipo": " ", "gravidade": "leve"}):
+        for sub in ({"tipo": "Queda", "categoria": "queda", "gravidade": "leve", "ocorrido_em": futuro}, {"tipo": " ", "categoria": "outra", "gravidade": "leve"}):
             r = await client.post(url, headers=h, json={"motivo": "x", "substituto": sub})
             assert r.status_code == 422, r.text
 
@@ -169,7 +169,7 @@ def test_estorno_de_encerrada_nao_reabre(api_db):
         await _ok(await client.post(f"/api/intercorrencias/{antiga['id']}/encerrar", headers=h,
                                     json={"desfecho": "Sem lesao, observada"}))
         sub = (await _ok(await client.post(f"/api/intercorrencias/{antiga['id']}/estornar", headers=h, json={
-            "motivo": "Era grave", "substituto": {"tipo": "Queda", "gravidade": "grave"}})))["substituto"]
+            "motivo": "Era grave", "substituto": {"tipo": "Queda", "categoria": "queda", "gravidade": "grave"}})))["substituto"]
         assert (sub["situacao"], sub["desfecho"], sub["gravidade"]) == ("encerrada", "Sem lesao, observada", "grave")
         assert sub["ocorrido_em"][:16] == antiga["ocorrido_em"][:16]
 
@@ -196,7 +196,7 @@ def test_estornada_some_de_alerta_e_dashboard_e_fica_marcada_no_prontuario(api_d
         assert (await _ok(await client.get("/api/dashboard/resumo", headers=h)))["intercorrencias_abertas"] == 2
 
         sub = (await _ok(await client.post(f"/api/intercorrencias/{errada['id']}/estornar", headers=h, json={
-            "motivo": "Era leve", "substituto": {"tipo": "Queda", "gravidade": "leve"}})))["substituto"]
+            "motivo": "Era leve", "substituto": {"tipo": "Queda", "categoria": "queda", "gravidade": "leve"}})))["substituto"]
         await _ok(await client.post(f"/api/intercorrencias/{isolada['id']}/estornar", headers=h,
                                     json={"motivo": "Residente errado"}))
 

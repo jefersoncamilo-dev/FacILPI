@@ -31,6 +31,7 @@ from ..infrastructure.database import get_db
 from .alertas import HORAS_JANELA_PLANTAO, ORIGEM_DA_REGRA, projetar
 from .audit import add_audit
 from .operacao import _encerrar_plantao, _responsabilidades, _travar_plantao, funcionario_da_sessao, residentes_das_areas
+from .internacao import em_internacao
 from .rotina import _has_admin_vigente, _has_execucao_vigente, _utc, garantir_horizonte, meu_plantao
 from .security import (PERMISSION_DENIED, RESOURCE_NOT_FOUND, SecurityContext, allowed_permission_keys,
                        require_ilpi_context, require_permission)
@@ -338,11 +339,13 @@ async def _situacao_atual(db, context, itens: list[dict]) -> None:
         m.Intercorrencia.ilpi_id == ilpi, m.Intercorrencia.estornado_em.is_not(None)),
         m.Intercorrencia.id, por_origem.get("intercorrencia:", set()))
     cuidados_pendentes = await _em_lotes(db, select(m.OcorrenciaCuidado.id).where(
-        m.OcorrenciaCuidado.ilpi_id == ilpi, m.OcorrenciaCuidado.situacao == "prevista", ~_has_execucao_vigente()),
+        m.OcorrenciaCuidado.ilpi_id == ilpi, m.OcorrenciaCuidado.situacao == "prevista", ~_has_execucao_vigente(),
+        ~em_internacao(m.OcorrenciaCuidado)),  # #439: pausado na internacao nao segue pendente
         m.OcorrenciaCuidado.id, por_origem.get("atividade:cuidado", set()))
     doses_pendentes = await _em_lotes(db, select(m.DosePrevista.id).where(
         m.DosePrevista.ilpi_id == ilpi, m.DosePrevista.situacao == "prevista", ~_has_admin_vigente(),
-        m.DosePrevista.origem == "programada"),  # #435: SOS nao fica pendente
+        m.DosePrevista.origem == "programada",  # #435: SOS nao fica pendente
+        ~em_internacao(m.DosePrevista)),  # #439: pausada na internacao nao segue pendente
         m.DosePrevista.id, por_origem.get("atividade:medicacao", set()))
     doses_estornadas = await _em_lotes(db, select(m.Administracao.id).where(
         m.Administracao.ilpi_id == ilpi, m.Administracao.estornado_em.is_not(None)),

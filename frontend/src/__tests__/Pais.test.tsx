@@ -279,6 +279,13 @@ describe('PAIS — ciclo no detalhe', () => {
     expect(screen.getByText(/Aprovado em .* por Dra\. Ana RT/)).toBeTruthy()
   })
 
+  it('#473: aprovador com o registro profissional do ato da aprovação', async () => {
+    responde([plano({ id: 'p1', situacao: 'vigente', ...COMPLETO, aprovado_em: '2026-09-02T12:00:00Z',
+      aprovador_nome: 'Ana RT', aprovador_registro: 'COREN 111111/SP' })])
+    renderEm('/plano/p1')
+    expect(await screen.findByText(/Aprovado em .* por Ana RT \(COREN 111111\/SP\)/)).toBeTruthy()
+  })
+
   it('aprovação: completude visível e botão bloqueado; erro do backend aparece com a mensagem dele', async () => {
     const user = userEvent.setup()
     responde([plano({ id: 'p1', situacao: 'em_revisao', necessidades: COMPLETO.necessidades, metas: [], intervencoes: [] })])
