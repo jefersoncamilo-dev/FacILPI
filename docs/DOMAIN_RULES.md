@@ -143,6 +143,8 @@ O PAIS é versionado e possui responsabilidades humanas explícitas de revisão/
 
 Fluxo principal: necessidade → meta → intervenção. Programação e execução pertencem à rotina assistencial.
 
+**Foto do aprovador (#473, decisão do PO de 18/12, migration 068):** na aprovação, o servidor grava, a partir do funcionário da sessão (nunca do cliente), o nome e o registro profissional do aprovador (conselho, número e UF). A troca de RT ou a mudança do cadastro não altera PAIS passados: a ficha do plano e a Linha do tempo ("aprovado por Ana RT (COREN 111111/SP)") mostram a foto. Plano aprovado antes da 068 fica sem foto e continua lendo o cadastro, sem preenchimento por suposição.
+
 ## Rotina assistencial
 
 Programação não é execução. Ocorrência esperada não é execução. Profissional designado não é necessariamente executor. Executor deve ser derivado da sessão autenticada quando o contrato do módulo assim define.

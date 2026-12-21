@@ -91,6 +91,8 @@ export interface Plano {
   // E2.3 (#381): nomes vindos do backend; quem vê o plano vê quem revisou e aprovou.
   revisor_nome?: string | null
   aprovador_nome?: string | null
+  // #473: registro profissional do aprovador no ato da aprovação ("COREN 123456/SP").
+  aprovador_registro?: string | null
   revisado_em: string | null
   aprovado_em: string | null
   motivo_encerramento: string | null

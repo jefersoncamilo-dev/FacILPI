@@ -765,6 +765,12 @@ class PlanoCuidados(Base):
     aprovador_funcionario_id: Mapped[str] = mapped_column(String(36), ForeignKey("funcionarios.id"), nullable=True)
     revisado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
     aprovado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
+    # #473 (068, decisão do PO E5.2): foto do aprovador no ato da aprovação, da identidade
+    # autenticada. A troca de RT ou a mudança do cadastro não altera PAIS passados.
+    aprovador_snapshot_nome: Mapped[str] = mapped_column(String(255), nullable=True)
+    aprovador_snapshot_conselho: Mapped[str] = mapped_column(String(50), nullable=True)
+    aprovador_snapshot_numero: Mapped[str] = mapped_column(String(50), nullable=True)
+    aprovador_snapshot_uf: Mapped[str] = mapped_column(String(2), nullable=True)
     motivo_encerramento: Mapped[str] = mapped_column(Text, nullable=True)
     encerrado_em: Mapped[datetime] = mapped_column(UtcDateTime(), nullable=True)
     anterior_id: Mapped[str] = mapped_column(String(36), ForeignKey("planos_cuidados.id"), nullable=True)

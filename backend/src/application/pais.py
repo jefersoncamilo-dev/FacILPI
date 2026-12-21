@@ -163,13 +163,24 @@ async def _plano_response(db, obj):
         obj.revisor_funcionario_id, obj.aprovador_funcionario_id,
         *(meta.get("responsavel_funcionario_id") for meta in result["metas"])])
     result["revisor_nome"] = nomes.get(obj.revisor_funcionario_id)
-    result["aprovador_nome"] = nomes.get(obj.aprovador_funcionario_id)
+    # #473: com a foto do ato, vale a foto; plano antigo, sem foto, lê o cadastro como antes.
+    result["aprovador_nome"] = obj.aprovador_snapshot_nome or nomes.get(obj.aprovador_funcionario_id)
+    result["aprovador_registro"] = registro_profissional(
+        obj.aprovador_snapshot_conselho, obj.aprovador_snapshot_numero, obj.aprovador_snapshot_uf)
     for meta in result["metas"]:
         meta["responsavel_nome"] = nomes.get(meta.get("responsavel_funcionario_id"))
     sucessora = (await db.execute(select(m.PlanoCuidados.id, m.PlanoCuidados.versao).where(
         m.PlanoCuidados.anterior_id == obj.id, m.PlanoCuidados.ilpi_id == obj.ilpi_id))).first()
     result["sucessora_id"], result["sucessora_versao"] = (sucessora[0], sucessora[1]) if sucessora else (None, None)
     return result
+
+
+def registro_profissional(conselho, numero, uf) -> str | None:
+    """#473: "COREN 123456/SP"; parte que faltar fica de fora; nada, None."""
+    texto = " ".join(p for p in ((conselho or "").strip(), (numero or "").strip()) if p)
+    uf = (uf or "").strip()
+    texto = f"{texto}/{uf}" if texto and uf else (texto or uf)
+    return texto or None
 
 
 async def _funcionario_da_sessao(db, context, papel):
@@ -321,6 +332,11 @@ async def aprovar_plano(id: str, request: Request, payload: s.FuncionarioRef | N
         await _completude(db, obj, context)
         before = _data(obj)
         obj.situacao, obj.aprovador_funcionario_id, obj.aprovado_em = "aprovado", aprovador.id, _now()
+        # #473: foto do aprovador da sessão (nunca do corpo), no ato da aprovação.
+        obj.aprovador_snapshot_nome = aprovador.nome
+        obj.aprovador_snapshot_conselho = aprovador.conselho_profissional
+        obj.aprovador_snapshot_numero = aprovador.numero_conselho
+        obj.aprovador_snapshot_uf = aprovador.uf_conselho
         await _audit(db, obj, context, request, "aprovar", before)
         result = await _plano_response(db, obj)
     return result
