@@ -29,6 +29,7 @@ const REGISTRO = {
   id: 'int-1',
   residente_id: 'res-1',
   tipo: 'Queda no banheiro',
+  categoria: 'queda',
   gravidade: 'moderada' as const,
   situacao: 'aberta' as const,
   ocorrido_em: '2026-09-16T03:00:00Z',
@@ -169,7 +170,8 @@ describe('Intercorrências — contrato da API', () => {
 
     const dialog = await abrirModal(user)
     await user.selectOptions(within(dialog).getByLabelText('Residente'), 'res-1')
-    await user.type(within(dialog).getByLabelText('Tipo'), 'Engasgo')
+    await user.click(within(dialog).getByRole('radio', { name: 'Queda' }))
+    await user.type(within(dialog).getByLabelText('Descrição curta'), 'Engasgo')
     await user.selectOptions(within(dialog).getByLabelText('Gravidade'), 'grave')
     await user.click(within(dialog).getByRole('button', { name: 'Registrar' }))
 
@@ -178,6 +180,7 @@ describe('Intercorrências — contrato da API', () => {
     expect(url).toBe('/intercorrencias/')
     expect(payload.residente_id).toBe('res-1')
     expect(payload.tipo).toBe('Engasgo')
+    expect(payload.categoria).toBe('queda')
     expect(payload.gravidade).toBe('grave')
     // Campos do backend jamais viajam do cliente.
     for (const proibido of ['ilpi_id', 'responsavel', 'situacao', 'desfecho', 'data']) {
@@ -197,7 +200,8 @@ describe('Intercorrências — contrato da API', () => {
 
     const dialog = await abrirModal(user)
     await user.selectOptions(within(dialog).getByLabelText('Residente'), 'res-1')
-    await user.type(within(dialog).getByLabelText('Tipo'), 'Queda')
+    await user.click(within(dialog).getByRole('radio', { name: 'Queda' }))
+    await user.type(within(dialog).getByLabelText('Descrição curta'), 'Queda')
     await user.type(within(dialog).getByLabelText('Situação'), 'Encontrada no chão')
     await user.type(within(dialog).getByLabelText('Providência'), 'Sinais vitais aferidos')
     await user.click(within(dialog).getByRole('button', { name: 'Registrar' }))
@@ -218,7 +222,8 @@ describe('Intercorrências — contrato da API', () => {
 
     const dialog = await abrirModal(user)
     await user.selectOptions(within(dialog).getByLabelText('Residente'), 'res-1')
-    await user.type(within(dialog).getByLabelText('Tipo'), 'Queda')
+    await user.click(within(dialog).getByRole('radio', { name: 'Queda' }))
+    await user.type(within(dialog).getByLabelText('Descrição curta'), 'Queda')
     await user.click(within(dialog).getByRole('button', { name: 'Registrar' }))
 
     expect(await screen.findByText('Intercorrência registrada.')).toBeTruthy()
@@ -235,7 +240,8 @@ describe('Intercorrências — contrato da API', () => {
 
     const dialog = await abrirModal(user)
     await user.selectOptions(within(dialog).getByLabelText('Residente'), 'res-1')
-    await user.type(within(dialog).getByLabelText('Tipo'), 'Queda')
+    await user.click(within(dialog).getByRole('radio', { name: 'Queda' }))
+    await user.type(within(dialog).getByLabelText('Descrição curta'), 'Queda')
     await user.click(within(dialog).getByRole('button', { name: 'Registrar' }))
 
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
@@ -274,7 +280,8 @@ describe('Intercorrências — ocorrido_em', () => {
     expect(new Date(campo.getAttribute('max') as string).getTime()).toBeLessThanOrEqual(Date.now() + 60_000)
 
     await user.selectOptions(within(dialog).getByLabelText('Residente'), 'res-1')
-    await user.type(within(dialog).getByLabelText('Tipo'), 'Queda')
+    await user.click(within(dialog).getByRole('radio', { name: 'Queda' }))
+    await user.type(within(dialog).getByLabelText('Descrição curta'), 'Queda')
     await user.click(within(dialog).getByRole('button', { name: 'Registrar' }))
 
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
@@ -292,7 +299,8 @@ describe('Intercorrências — ocorrido_em', () => {
 
     const dialog = await abrirModal(user)
     await user.selectOptions(within(dialog).getByLabelText('Residente'), 'res-1')
-    await user.type(within(dialog).getByLabelText('Tipo'), 'Queda noturna')
+    await user.click(within(dialog).getByRole('radio', { name: 'Queda' }))
+    await user.type(within(dialog).getByLabelText('Descrição curta'), 'Queda noturna')
     fireEvent.change(within(dialog).getByLabelText('Data e hora da ocorrência'), {
       target: { value: '2026-09-10T03:20' },
     })
@@ -311,7 +319,8 @@ describe('Intercorrências — ocorrido_em', () => {
 
     const dialog = await abrirModal(user)
     await user.selectOptions(within(dialog).getByLabelText('Residente'), 'res-1')
-    await user.type(within(dialog).getByLabelText('Tipo'), 'Queda')
+    await user.click(within(dialog).getByRole('radio', { name: 'Queda' }))
+    await user.type(within(dialog).getByLabelText('Descrição curta'), 'Queda')
     const daquiUmaHora = new Date(Date.now() + 3_600_000)
     fireEvent.change(within(dialog).getByLabelText('Data e hora da ocorrência'), {
       target: { value: servico.paraInputLocal(daquiUmaHora) },
@@ -341,9 +350,10 @@ describe('Intercorrências — validações espelhadas', () => {
 
     const dialog = await abrirModal(user)
     await user.selectOptions(within(dialog).getByLabelText('Residente'), 'res-1')
+    await user.click(within(dialog).getByRole('radio', { name: 'Queda' }))
     await user.click(within(dialog).getByRole('button', { name: 'Registrar' }))
 
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Informe o tipo da intercorrência.')
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Informe a descrição curta da intercorrência.')
     expect(mockPost).not.toHaveBeenCalled()
   })
 
@@ -353,7 +363,8 @@ describe('Intercorrências — validações espelhadas', () => {
     renderPagina()
 
     const dialog = await abrirModal(user)
-    await user.type(within(dialog).getByLabelText('Tipo'), 'Queda')
+    await user.click(within(dialog).getByRole('radio', { name: 'Queda' }))
+    await user.type(within(dialog).getByLabelText('Descrição curta'), 'Queda')
     await user.click(within(dialog).getByRole('button', { name: 'Registrar' }))
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Selecione o residente.')
@@ -376,9 +387,10 @@ describe('Intercorrências — validações espelhadas', () => {
     respondeCom({ registros: [] })
     const { erro, payload } = servico.montarPayload('res-1', {
       ...servico.formularioVazio(),
+      categoria: 'queda',
       tipo: 'x'.repeat(101),
     })
-    expect(erro).toBe('O tipo deve ter no máximo 100 caracteres.')
+    expect(erro).toBe('A descrição curta deve ter no máximo 100 caracteres.')
     expect(payload).toBeNull()
   })
 })
@@ -392,7 +404,8 @@ describe('Intercorrências — respostas de erro do backend', () => {
 
     const dialog = await abrirModal(user)
     await user.selectOptions(within(dialog).getByLabelText('Residente'), 'res-1')
-    await user.type(within(dialog).getByLabelText('Tipo'), 'Queda')
+    await user.click(within(dialog).getByRole('radio', { name: 'Queda' }))
+    await user.type(within(dialog).getByLabelText('Descrição curta'), 'Queda')
     await user.click(within(dialog).getByRole('button', { name: 'Registrar' }))
 
     const alerta = await within(dialog).findByRole('alert')
@@ -408,7 +421,8 @@ describe('Intercorrências — respostas de erro do backend', () => {
 
     const dialog = await abrirModal(user)
     await user.selectOptions(within(dialog).getByLabelText('Residente'), 'res-1')
-    await user.type(within(dialog).getByLabelText('Tipo'), 'Queda')
+    await user.click(within(dialog).getByRole('radio', { name: 'Queda' }))
+    await user.type(within(dialog).getByLabelText('Descrição curta'), 'Queda')
     await user.click(within(dialog).getByRole('button', { name: 'Registrar' }))
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Ocorrido em nao pode estar no futuro')
@@ -424,7 +438,8 @@ describe('Intercorrências — respostas de erro do backend', () => {
 
     const dialog = await abrirModal(user)
     await user.selectOptions(within(dialog).getByLabelText('Residente'), 'res-1')
-    await user.type(within(dialog).getByLabelText('Tipo'), 'Queda')
+    await user.click(within(dialog).getByRole('radio', { name: 'Queda' }))
+    await user.type(within(dialog).getByLabelText('Descrição curta'), 'Queda')
     await user.click(within(dialog).getByRole('button', { name: 'Registrar' }))
 
     const alerta = await within(dialog).findByRole('alert')
@@ -441,7 +456,8 @@ describe('Intercorrências — respostas de erro do backend', () => {
 
     const dialog = await abrirModal(user)
     await user.selectOptions(within(dialog).getByLabelText('Residente'), 'res-1')
-    await user.type(within(dialog).getByLabelText('Tipo'), 'Queda')
+    await user.click(within(dialog).getByRole('radio', { name: 'Queda' }))
+    await user.type(within(dialog).getByLabelText('Descrição curta'), 'Queda')
     await user.click(within(dialog).getByRole('button', { name: 'Registrar' }))
 
     await within(dialog).findByRole('alert')
@@ -602,12 +618,13 @@ describe('Prontuário — registro no contexto do residente', () => {
     expect(within(dialog).getByText('Maria da Silva')).toBeTruthy()
     expect(within(dialog).queryByLabelText('Residente')).toBeNull()
 
-    await user.type(within(dialog).getByLabelText('Tipo'), 'Queda')
+    await user.click(within(dialog).getByRole('radio', { name: 'Queda' }))
+    await user.type(within(dialog).getByLabelText('Descrição curta'), 'Queda')
     await user.click(within(dialog).getByRole('button', { name: 'Registrar' }))
 
     await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1))
     expect(mockPost.mock.calls[0][0]).toBe('/intercorrencias/')
-    expect(mockPost.mock.calls[0][1]).toMatchObject({ residente_id: 'r1', tipo: 'Queda', gravidade: 'leve' })
+    expect(mockPost.mock.calls[0][1]).toMatchObject({ residente_id: 'r1', tipo: 'Queda', categoria: 'queda', gravidade: 'leve' })
   })
 
   it('29. sucesso recarrega o prontuário para refletir a origem intercorrencia', async () => {
@@ -618,7 +635,8 @@ describe('Prontuário — registro no contexto do residente', () => {
 
     await abrirRegistro(user, 'Intercorrência')
     const dialog = screen.getByRole('dialog', { name: 'Registrar intercorrência' })
-    await user.type(within(dialog).getByLabelText('Tipo'), 'Queda')
+    await user.click(within(dialog).getByRole('radio', { name: 'Queda' }))
+    await user.type(within(dialog).getByLabelText('Descrição curta'), 'Queda')
     await user.click(within(dialog).getByRole('button', { name: 'Registrar' }))
 
     expect(await screen.findByText('Intercorrência registrada.')).toBeTruthy()
@@ -635,7 +653,8 @@ describe('Prontuário — registro no contexto do residente', () => {
 
     await abrirRegistro(user, 'Intercorrência')
     const dialog = screen.getByRole('dialog', { name: 'Registrar intercorrência' })
-    await user.type(within(dialog).getByLabelText('Tipo'), 'Queda')
+    await user.click(within(dialog).getByRole('radio', { name: 'Queda' }))
+    await user.type(within(dialog).getByLabelText('Descrição curta'), 'Queda')
     await user.click(within(dialog).getByRole('button', { name: 'Registrar' }))
 
     await within(dialog).findByRole('alert')
@@ -694,14 +713,16 @@ describe('Intercorrências — estorno (#339)', () => {
     await user.click(await screen.findByRole('button', { name: 'Estornar' }))
     await user.type(screen.getByLabelText('Motivo do estorno'), 'Gravidade errada')
     await user.click(screen.getByRole('checkbox', { name: /Registrar também a intercorrência correta/ }))
-    expect(screen.getByLabelText('Tipo')).toHaveValue('Queda no banheiro')
+    expect(screen.getByLabelText('Descrição curta')).toHaveValue('Queda no banheiro')
+    // #438: o substituto herda a categoria do original.
+    expect(screen.getByRole('radio', { name: 'Queda' })).toBeChecked()
     expect(screen.getByLabelText('Providência')).toHaveValue('Avaliada, sem lesão aparente')
     await user.selectOptions(screen.getByLabelText('Gravidade'), 'grave')
     await user.click(screen.getByRole('button', { name: /^Estornar$/ }))
     await waitFor(() => expect(mockPost).toHaveBeenCalledWith('/intercorrencias/int-1/estornar', {
       motivo: 'Gravidade errada',
       substituto: {
-        tipo: 'Queda no banheiro', gravidade: 'grave',
+        tipo: 'Queda no banheiro', categoria: 'queda', gravidade: 'grave',
         sbar_situacao: 'Encontrada sentada no chão', providencia: 'Avaliada, sem lesão aparente',
       },
     }))

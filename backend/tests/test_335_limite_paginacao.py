@@ -168,7 +168,7 @@ def test_intercorrencias_mantem_o_teto_de_100(banco_335):
             criada = await client.post(
                 "/api/intercorrencias/",
                 headers=headers,
-                json={"residente_id": residente_id, "tipo": f"queda {indice}", "gravidade": "leve"},
+                json={"residente_id": residente_id, "tipo": f"queda {indice}", "categoria": "queda", "gravidade": "leve"},
             )
             assert criada.status_code == 201, criada.text
         listada = await client.get(

@@ -17,6 +17,7 @@ Você é o executor principal de desenvolvimento deste repositório. Trabalhe co
 
 - Estado atual: GitHub e código integrado.
 - Regras permanentes: `AGENTS.md` e documentação atual em `docs/`.
+- Decisões de Produto/PO e regra de autonomia para dúvidas menores (`[ASSUMIDO - VALIDAR NO PILOTO]`): `docs/DECISOES_PO.md`.
 - Procedimentos repetitivos: skills em `.claude/skills/`.
 - Regras específicas por caminho: `.claude/rules/`.
 - `Project.md`, `Prompt.txt`, `README.md` e `config/*.md` são referências históricas/parciais e não devem sobrepor decisões posteriores.

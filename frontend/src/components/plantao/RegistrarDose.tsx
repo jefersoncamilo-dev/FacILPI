@@ -23,22 +23,32 @@ interface Form {
   /** #437 (SOS): por que agora (obrigatório) e quando foi dado (`datetime-local`, hora da ILPI). */
   motivo: string
   quando: string
+  /** #481: a pessoa mexeu no "Quando"? Intocado, o registro leva o instante do envio. */
+  quandoEditado: boolean
 }
 
 /**
- * #437: o campo "Quando" vai até o minuto. No minuto corrente vale o instante de
- * agora (com os segundos): senão uma dose dada logo depois da ativação cairia
- * antes dela e o servidor recusaria ("Registro anterior a ativacao").
+ * Instante enviado no registro do SOS.
+ *
+ * #481: o "Quando" já vem preenchido com o minuto em que o diálogo abriu. Se a
+ * pessoa não mexeu nele, vale o instante do envio: quem demora mais de um
+ * minuto no diálogo não registra a hora de quando abriu (e, logo depois da
+ * ativação, o servidor recusaria: "Registro anterior a ativacao").
+ *
+ * Se mexeu, vale a hora escolhida. O campo vai até o minuto; no minuto
+ * corrente vale o instante de agora, com os segundos (#437), pelo mesmo motivo.
  */
-export function instanteDoSos(campo: string, agora: Date = new Date()): Date {
+export function instanteDoSos(campo: string, editado: boolean, agora: Date = new Date()): Date {
+  if (!editado) return agora
   const escolhido = deCampoDataHora(campo)
   if (!escolhido) return agora
-  return agora.getTime() - escolhido.getTime() < 60_000 ? agora : escolhido
+  const diferenca = agora.getTime() - escolhido.getTime()
+  return diferenca >= 0 && diferenca < 60_000 ? agora : escolhido
 }
 
 const formVazio = (item: DoseParaRegistrar | null): Form => ({
   resultadoDose: 'administrada', quantidade: quantidadePrescrita(item?.medicacao?.dose), justificativa: '', observacao: '',
-  justificativaDivergencia: '', motivo: '', quando: paraCampoDataHora(),
+  justificativaDivergencia: '', motivo: '', quando: paraCampoDataHora(), quandoEditado: false,
 })
 
 /**
@@ -76,9 +86,11 @@ export function RegistrarDose({ item, nomeResidente, onFechar, onSalvo, onFalha 
   function validar(): string {
     if (item?.sos) {
       if (!form.motivo.trim()) return 'Informe o motivo: por que a dose é necessária agora.'
-      const quando = deCampoDataHora(form.quando)
-      if (!quando) return 'Informe quando a dose foi dada.'
-      if (quando.getTime() > Date.now() + 60_000) return 'O horário não pode estar no futuro.'
+      if (form.quandoEditado) {
+        const quando = deCampoDataHora(form.quando)
+        if (!quando) return 'Informe quando a dose foi dada.'
+        if (quando.getTime() > Date.now() + 60_000) return 'O horário não pode estar no futuro.'
+      }
     }
     if (form.resultadoDose === 'administrada') {
       const quantidade = Number(form.quantidade)
@@ -107,7 +119,7 @@ export function RegistrarDose({ item, nomeResidente, onFechar, onSalvo, onFalha 
         await registrarAdministracaoSobDemanda({
           prescricao_id: item.sos.prescricao_id,
           resultado: form.resultadoDose === 'recusada' ? 'recusada' : 'administrada',
-          ocorrido_em: instanteDoSos(form.quando).toISOString(),
+          ocorrido_em: instanteDoSos(form.quando, form.quandoEditado).toISOString(),
           motivo: form.motivo.trim(),
           ...comum,
         })
@@ -156,7 +168,7 @@ export function RegistrarDose({ item, nomeResidente, onFechar, onSalvo, onFalha 
                 onChange={e => setForm({ ...form, motivo: e.target.value })} />
               <label className="block text-sm font-medium" htmlFor="quando-sos">Quando</label>
               <input id="quando-sos" className="input" type="datetime-local" max={paraCampoDataHora()} value={form.quando}
-                onChange={e => { setForm({ ...form, quando: e.target.value }); setDivergencias(null) }} />
+                onChange={e => { setForm({ ...form, quando: e.target.value, quandoEditado: true }); setDivergencias(null) }} />
             </>
           )}
 

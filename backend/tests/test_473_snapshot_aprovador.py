@@ -83,7 +83,7 @@ def test_troca_de_rt_nao_altera_pais_passado(pais_db):
         linha = (await client.get(f"/api/residentes/{res1.id}/prontuario", params={"origem": "pais"}, headers=h_autora)).json()
         assert any("aprovado por Ana RT (COREN 111111/SP)" in e["resumo"] for e in linha["items"]), linha
 
-        # Plano antigo, sem foto (anterior à 065), lê o cadastro como antes; nada é inventado.
+        # Plano antigo, sem foto (anterior à 068), lê o cadastro como antes; nada é inventado.
         plano = await db.get(m.PlanoCuidados, p2)
         for campo in ("aprovador_snapshot_nome", "aprovador_snapshot_conselho", "aprovador_snapshot_numero",
                       "aprovador_snapshot_uf"):
@@ -94,8 +94,8 @@ def test_troca_de_rt_nao_altera_pais_passado(pais_db):
     asyncio.run(_with_client(pais_db, op))
 
 
-def test_065_upgrade_downgrade(migration_db):
+def test_068_upgrade_downgrade(migration_db):
     from .test_d3_admissao_migration import _migrate
-    _migrate(migration_db, "065_snapshot_aprovador_pais")
-    _migrate(migration_db, "064_tipo_cuidado_detalhes", command="downgrade")
-    _migrate(migration_db, "065_snapshot_aprovador_pais")
+    _migrate(migration_db, "068_snapshot_aprovador_pais")
+    _migrate(migration_db, "067_categoria_intercorrencia", command="downgrade")
+    _migrate(migration_db, "068_snapshot_aprovador_pais")

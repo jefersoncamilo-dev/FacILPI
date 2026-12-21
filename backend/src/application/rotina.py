@@ -30,6 +30,7 @@ from . import divergencias as dv
 from .medicacao import garantir_horizonte_doses
 from .saida_residente import SITUACOES_SAIDA
 from .tempo import fuso_da_ilpi
+from .internacao import em_internacao
 from .security import RESOURCE_NOT_FOUND, SecurityContext, allowed_permission_keys, require_ilpi_context, require_permission
 
 
@@ -181,6 +182,10 @@ async def _ocorrencia_response(db, ocorrencia):
         m.ExecucaoCuidado.ilpi_id == ocorrencia.ilpi_id,
         m.ExecucaoCuidado.estornado_em.is_(None)))
     result["pendente"] = ocorrencia.situacao == "prevista" and vigente is None
+    # #439: o detalhe marca a pausa como a lista (listar_ocorrencias), sem divergir dela.
+    result["pausada_internacao"] = bool(await db.scalar(
+        select(em_internacao(m.OcorrenciaCuidado)).select_from(m.OcorrenciaCuidado).where(
+            m.OcorrenciaCuidado.id == ocorrencia.id, m.OcorrenciaCuidado.ilpi_id == ocorrencia.ilpi_id)))
     return result
 
 
@@ -473,7 +478,9 @@ async def listar_ocorrencias(residente_id: str | None = None, programacao_id: st
     if desde is not None and ate is not None and desde > ate:
         _fail("Intervalo de consulta invalido", 422)
     pending = (m.OcorrenciaCuidado.situacao == "prevista") & ~_has_execucao_vigente()
-    query = select(m.OcorrenciaCuidado, pending.label("pendente")).where(m.OcorrenciaCuidado.ilpi_id == context.ilpi_id)
+    query = select(m.OcorrenciaCuidado, pending.label("pendente"),
+                   em_internacao(m.OcorrenciaCuidado).label("pausada")).where(
+        m.OcorrenciaCuidado.ilpi_id == context.ilpi_id)
     for key, value in (("residente_id", residente_id), ("programacao_id", programacao_id)):
         if value is not None:
             query = query.where(getattr(m.OcorrenciaCuidado, key) == value)
@@ -484,7 +491,8 @@ async def listar_ocorrencias(residente_id: str | None = None, programacao_id: st
     if ate is not None:
         query = query.where(m.OcorrenciaCuidado.previsto_em <= _utc(ate))
     rows = (await db.execute(query.order_by(m.OcorrenciaCuidado.previsto_em, m.OcorrenciaCuidado.id).offset(skip).limit(limit))).all()
-    return [dict(_data(obj), pendente=bool(pending_value)) for obj, pending_value in rows]
+    return [dict(_data(obj), pendente=bool(pendente), pausada_internacao=bool(pausada))
+            for obj, pendente, pausada in rows]
 
 
 @ocorrencias_router.get("/{id}", response_model=s.OcorrenciaResponse)
@@ -714,6 +722,7 @@ async def meu_plantao(a_partir_de: AwareDatetime | None = None, ate: AwareDateti
         m.OcorrenciaCuidado.situacao == "prevista",
         m.OcorrenciaCuidado.previsto_em >= inicio, m.OcorrenciaCuidado.previsto_em < fim,
         ~_has_execucao_vigente(),
+        ~em_internacao(m.OcorrenciaCuidado),  # #439: internado, o cuidado fica pausado
         *([m.OcorrenciaCuidado.residente_id == residente_id] if residente_id is not None else []),
     ).order_by(m.OcorrenciaCuidado.previsto_em, m.OcorrenciaCuidado.id).limit(limit))).all()
     programacoes = {row.id: row for row in (await db.scalars(select(m.ProgramacaoCuidado).where(
@@ -744,6 +753,7 @@ async def meu_plantao(a_partir_de: AwareDatetime | None = None, ate: AwareDateti
         m.DosePrevista.residente_id.not_in(saidos),
         m.DosePrevista.previsto_em >= inicio, m.DosePrevista.previsto_em < fim,
         ~_has_admin_vigente(),
+        ~em_internacao(m.DosePrevista),  # #439: internado, a dose fica pausada
         *([m.DosePrevista.residente_id == residente_id] if residente_id is not None else []),
     ).order_by(m.DosePrevista.previsto_em, m.DosePrevista.id).limit(limit))).all()
     # E1.3 (#372): o dialogo de registro mostra medicamento, dose e via (snapshot da prescricao, mesma ILPI).

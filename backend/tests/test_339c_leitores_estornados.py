@@ -23,7 +23,7 @@ def _run(ref, operation):
 
 async def _intercorrencia(client, h, residente_id, tipo, gravidade="leve", horas=1):
     return await _ok(await client.post("/api/intercorrencias/", headers=h, json={
-        "residente_id": residente_id, "tipo": tipo, "gravidade": gravidade,
+        "residente_id": residente_id, "tipo": tipo, "categoria": "outra", "gravidade": gravidade,
         "ocorrido_em": (_agora() - timedelta(hours=horas)).isoformat()}), 201)
 
 

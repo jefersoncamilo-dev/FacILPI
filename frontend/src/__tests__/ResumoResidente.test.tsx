@@ -89,7 +89,7 @@ describe('M4 — Resumo do residente', () => {
     expect(await within(sinais).findByText(/Saturação/)).toBeTruthy()
 
     const inter = screen.getByRole('region', { name: 'Intercorrências abertas' })
-    expect(await within(inter).findByText('Queda')).toBeTruthy()
+    expect(await within(inter).findByText('Outra: Queda')).toBeTruthy()
     expect(within(inter).queryByText('Febre')).toBeNull()
 
     const alertas = screen.getByRole('region', { name: 'Alertas do residente' })

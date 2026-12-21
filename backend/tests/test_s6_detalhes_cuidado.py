@@ -217,8 +217,8 @@ def test_nova_versao_copia_o_tipo_e_cross_tenant(rotina_db):
     asyncio.run(_with_client(rotina_db, op))
 
 
-def test_064_upgrade_downgrade(migration_db):
+def test_066_upgrade_downgrade(migration_db):
     from .test_d3_admissao_migration import _migrate
-    _migrate(migration_db, "064_tipo_cuidado_detalhes")
-    _migrate(migration_db, "063_motivo_sob_demanda", command="downgrade")
-    _migrate(migration_db, "064_tipo_cuidado_detalhes")
+    _migrate(migration_db, "066_tipo_cuidado_detalhes")
+    _migrate(migration_db, "065_balanco_hidrico", command="downgrade")
+    _migrate(migration_db, "066_tipo_cuidado_detalhes")

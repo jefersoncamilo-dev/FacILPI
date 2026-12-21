@@ -18,7 +18,7 @@ from contextlib import asynccontextmanager
 
 from .infrastructure.database import get_db, Base, engine, DATABASE_URL
 from .infrastructure import models as m
-from .application import anamnese_social, escalas, registro_violencia, representacao_legal, schemas as s, sinais_limites
+from .application import anamnese_social, balanco_hidrico, escalas, registro_violencia, representacao_legal, schemas as s, sinais_limites
 from .application.mensagens_validacao import em_portugues
 from .application.portal_familia import familiar_portal_router, portal_router
 from .application.complementares import agenda_router, estoque_router, financeiro_router, multidisciplinar_router, pia_router
@@ -74,6 +74,7 @@ from .application.platform import platform_router
 from .application.transicao_clinica import platform_transicao_router, transicao_router
 from .application.prontuario import prontuario_router
 from .application.saida_residente import router as saida_residente_router
+from .application.ficha_transferencia import router as ficha_transferencia_router
 from .application.dashboard import dashboard_router
 from .application.alertas import central_alertas_router
 from .application.operacao import escala_router, plantoes_router
@@ -1723,6 +1724,8 @@ async def _ensure_intercorrencia_parent(db: AsyncSession, residente_id: str, con
 @intercorrencias_router.get("/", response_model=list[s.IntercorrenciaResponse])
 async def list_intercorrencias(
     residente_id: str | None = None,
+    # #438: filtro opcional pela categoria enumerada (067).
+    categoria: s.CategoriaIntercorrencia | None = None,
     skip: int = Query(0, ge=0),
     limit: int = Query(100, ge=1, le=500),
     db: AsyncSession = Depends(get_db),
@@ -1732,6 +1735,8 @@ async def list_intercorrencias(
     if residente_id is not None:
         await _ensure_intercorrencia_parent(db, residente_id, context)
         query = query.where(m.Intercorrencia.residente_id == residente_id)
+    if categoria is not None:
+        query = query.where(m.Intercorrencia.categoria == categoria)
     # B1: a ordem passa a ser a do evento, nao a do registro. Uma intercorrencia
     # da madrugada anotada de manha aparece no lugar em que aconteceu.
     # #335: a faixa de skip/limit e validada no Query (422 fora dela); o teto de
@@ -1948,6 +1953,7 @@ app.include_router(ausencias_router, prefix="/api")
 app.include_router(ocupacao_historico_router, prefix="/api")
 app.include_router(prontuario_router, prefix="/api")
 app.include_router(saida_residente_router, prefix="/api")
+app.include_router(ficha_transferencia_router, prefix="/api")
 app.include_router(dashboard_router, prefix="/api")
 # #107: alertas derivados (projecao). /api/alertas/ legado segue fail_closed.
 app.include_router(central_alertas_router, prefix="/api")
@@ -1961,6 +1967,8 @@ app.include_router(dimensionamento_router, prefix="/api")
 app.include_router(passagens_router, prefix="/api")
 # #126: Meu Plantao como destino operacional (agregador de apresentacao).
 app.include_router(meu_plantao_router, prefix="/api")
+# S6.3 (#465): balanço hídrico de 24 h.
+app.include_router(balanco_hidrico.balanco_router, prefix="/api")
 
 @app.get("/")
 async def root():

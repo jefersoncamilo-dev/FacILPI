@@ -1,6 +1,7 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 import App from './App.tsx'
+import { ToastProvider } from './components/ui/toast'
 import './index.css'
 import { aplicarAparencia } from './lib/aparencia'
 import { instalarValidacaoEmPortugues } from './lib/validacaoNativa'
@@ -12,6 +13,9 @@ instalarValidacaoEmPortugues()
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App />
+    {/* E3.1: feedback visual padronizado, montado uma vez para o app todo. */}
+    <ToastProvider>
+      <App />
+    </ToastProvider>
   </React.StrictMode>,
 )
