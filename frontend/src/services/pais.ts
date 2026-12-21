@@ -74,6 +74,8 @@ export interface Intervencao {
   id: string; descricao: string; necessidade_id: string | null; frequencia: string | null; horario: string | null
   perfil_responsavel: string | null; profissional_designado_id: string | null; prioridade: string | null; instrucoes: string | null; situacao: 'ativa' | 'inativa'
   refeicao?: string | null
+  /** S6.2 (#466): tipo do cuidado; decide os campos rápidos do registro. */
+  tipo_cuidado?: string | null
 }
 
 export interface Plano {
