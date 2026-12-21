@@ -75,7 +75,7 @@ Legenda: ✅ implementado · ⚠️ parcial · ❌ não implementado · 🔒 dep
 | Offline-first | — | ❌ | Sem service worker, IndexedDB ou fila. |
 | Alerta nutricional | `percentual_consumido` só no portal | ❌ 🔒 | Regra configurável por ILPI. |
 | Alerta de sinais vitais fora da faixa | `sinais_vitais` sem faixa | ❌ 🔒 | Faixa basal por residente definida pelo profissional. |
-| Balanço hídrico 24 h | `balanco_hidrico_registros` e `balanco_hidrico_fechamentos` (#465, 065): entrada/saída em mL, período de 24 h pela hora da ILPI, fechamento pela Enfermagem/RT com foto dos totais | ⚠️ | Tela do balanço (#467) e atalho "Registrar líquidos" (#468). Sem alerta nem faixa (D12). |
+| Balanço hídrico 24 h | `balanco_hidrico_registros` e `balanco_hidrico_fechamentos` (#465, 065): entrada/saída em mL, período de 24 h pela hora da ILPI, fechamento pela Enfermagem/RT com foto dos totais ; tela na aba Hoje e em Configurações (#467) | ⚠️ | Atalho "Registrar líquidos" (#468). Sem alerta nem faixa (D12). |
 
 ### 4. Prontuário e segurança medicamentosa
 
