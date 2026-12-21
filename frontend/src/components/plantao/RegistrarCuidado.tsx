@@ -1,12 +1,15 @@
 import { deCampoDataHora, paraCampoDataHora } from '../../lib/tempo'
 import { useState } from 'react'
-import { Ban, CircleCheck, CircleX, Clock, MessageSquarePlus } from 'lucide-react'
+import { Ban, CircleCheck, CircleX, Clock, Droplets, MessageSquarePlus } from 'lucide-react'
 import { formatDateTime, mensagemDeErro } from '../../services/api'
 import { Dialog, DialogContent } from '../ui/dialog'
 import { cn } from '../../lib/utils'
 import { BotaoDitar } from './Ditado'
 import { CamposDetalhesCuidado } from './CamposDetalhesCuidado'
 import { detalhesParaEnvio, type Detalhes } from '../../lib/cuidadoDetalhes'
+import { RegistrarLiquido } from '../prontuario/BalancoHidrico'
+import { getBalanco, type MedidaRapida } from '../../services/balancoHidrico'
+import { usePermissoesOuPadrao } from '../../context/PermissoesContext'
 import {
   divergenciasPendentes,
   type Divergencia,
@@ -116,6 +119,20 @@ function Formulario({
   // E1.4 (#372): fora da janela de tolerância, a API pede justificativa.
   const [divergencias, setDivergencias] = useState<Divergencia[] | null>(null)
   const [justificativaDivergencia, setJustificativaDivergencia] = useState('')
+  // S6.5 (#468): em "controle hídrico", atalho para o diálogo do balanço. São dois registros
+  // separados (D16): o volume vai só para o balanço; o cuidado continua pedindo o resultado.
+  const { pode } = usePermissoesOuPadrao()
+  const atalhoLiquidos = item.tipo_cuidado === 'controle_hidrico' && pode('balanco_hidrico:registrar')
+  const [liquidosAberto, setLiquidosAberto] = useState(false)
+  const [medidas, setMedidas] = useState<MedidaRapida[]>([])
+  const [liquidoSalvo, setLiquidoSalvo] = useState('')
+
+  function abrirLiquidos() {
+    setLiquidoSalvo('')
+    setLiquidosAberto(true)
+    // As medidas da casa vêm do consolidado; sem elas o diálogo fica só com mL.
+    getBalanco(item.residente_id).then(c => setMedidas(c.medidas ?? [])).catch(() => setMedidas([]))
+  }
 
   async function salvar(valor: ResultadoCuidado) {
     if (divergencias && !justificativaDivergencia.trim()) {
@@ -241,6 +258,21 @@ function Formulario({
 
       {/* S6.2: também antes do resultado, porque "Realizado" salva com um toque. Opcional. */}
       <CamposDetalhesCuidado tipo={item.tipo_cuidado} valor={detalhes} onChange={d => { setDetalhes(d); setErro('') }} />
+
+      {atalhoLiquidos && (
+        <div className="space-y-1">
+          <button type="button" onClick={abrirLiquidos} disabled={salvando}
+            className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border-2 border-primary bg-card px-4 text-sm font-semibold text-primary hover:bg-accent">
+            <Droplets className="size-5" aria-hidden="true" /> Registrar líquidos
+          </button>
+          {liquidoSalvo
+            ? <p role="status" className="text-sm font-medium text-brand">{liquidoSalvo} Marque o resultado do cuidado abaixo.</p>
+            : <p className="text-xs text-muted-foreground">Vai para o balanço hídrico. O cuidado continua pedindo o resultado.</p>}
+          <RegistrarLiquido aberto={liquidosAberto ? 'entrada' : null} residenteId={item.residente_id} nomeResidente={nomeResidente}
+            medidas={medidas} onFechar={() => setLiquidosAberto(false)}
+            onSalvo={mensagem => { setLiquidosAberto(false); setLiquidoSalvo(mensagem) }} />
+        </div>
+      )}
 
       <div className="grid gap-2" role="group" aria-label="Resultado">
         {OPCOES.map(({ valor, Icone, classe }) => (
