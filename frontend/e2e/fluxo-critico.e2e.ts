@@ -52,7 +52,9 @@ test('fluxo crítico da gestora até a passagem recebida', async ({ page, browse
     await page.getByRole('button', { name: '+ Registrar' }).click()
     await page.getByRole('menuitem', { name: 'Intercorrência' }).click()
     const dialogo = page.getByRole('dialog', { name: 'Registrar intercorrência' })
-    await dialogo.getByRole('textbox', { name: 'Tipo' }).fill(intercorrencia)
+    // #438: a categoria é escolha obrigatória; o texto vira "Descrição curta".
+    await dialogo.getByRole('radio', { name: 'Queda' }).check()
+    await dialogo.getByRole('textbox', { name: 'Descrição curta' }).fill(intercorrencia)
     await dialogo.getByRole('combobox', { name: 'Gravidade' }).selectOption({ label: 'Moderada' })
     await dialogo.getByRole('button', { name: 'Registrar' }).click()
     await expect(dialogo).toBeHidden()

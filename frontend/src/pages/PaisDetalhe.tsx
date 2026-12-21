@@ -17,6 +17,7 @@ import { Dialog, DialogContent } from '../components/ui/dialog'
 import { AcessoNegado, ErrorState } from '../components/ui/states'
 import { cn } from '../lib/utils'
 import { hojeLocal, instanteLocal } from '../lib/tempo'
+import { rotuloTipoCuidado, TIPOS_CUIDADO } from '../lib/cuidadoDetalhes'
 import { AvisoHorariosPassados } from '../components/plantao/AvisoHorariosPassados'
 
 type Funcionario = { id: string; nome: string; situacao: string; cargo?: string | null }
@@ -232,7 +233,7 @@ export function PaisDetalhe() {
       {(p.revisado_em || p.aprovado_em) && (
         <p className="text-xs text-muted-foreground">
           {p.revisado_em && <>Revisado em {formatDateTime(p.revisado_em)}{p.revisor_nome ? ` por ${p.revisor_nome}` : ''}. </>}
-          {p.aprovado_em && <>Aprovado em {formatDateTime(p.aprovado_em)}{p.aprovador_nome ? ` por ${p.aprovador_nome}` : ''}.</>}
+          {p.aprovado_em && <>Aprovado em {formatDateTime(p.aprovado_em)}{p.aprovador_nome ? ` por ${p.aprovador_nome}` : ''}{p.aprovador_registro ? ` (${p.aprovador_registro})` : ''}.</>}
         </p>
       )}
 
@@ -349,7 +350,7 @@ function DetalheItem({ tipo, item, plano, nomeFuncionario }: { tipo: TipoItem; i
   if (tipo === 'necessidades') partes.push(...[item.categoria, item.gravidade && `gravidade ${rotuloNivel(item.gravidade)}`, item.origem !== 'manual' && `origem: ${item.origem}`].filter(Boolean))
   if (tipo === 'metas') partes.push(...[item.indicador && `indicador: ${item.indicador}`, item.valor_esperado && `esperado: ${item.valor_esperado}`, item.prazo && `prazo ${formatDate(item.prazo)}`, item.responsavel_nome ?? nomeFuncionario(item.responsavel_funcionario_id), necessidade && `para: ${necessidade.descricao}`].filter(Boolean))
   if (tipo === 'intervencoes') {
-    partes.push(...[rotuloFrequencia(item.frequencia), item.horario, rotuloPerfilResponsavel(item.perfil_responsavel), item.refeicao && `refeição: ${rotuloRefeicao(item.refeicao)}`, item.prioridade && `prioridade ${rotuloNivel(item.prioridade)}`, necessidade && `para: ${necessidade.descricao}`].filter(Boolean))
+    partes.push(...[rotuloFrequencia(item.frequencia), item.horario, rotuloPerfilResponsavel(item.perfil_responsavel), item.tipo_cuidado && `tipo: ${rotuloTipoCuidado(item.tipo_cuidado)}`, item.refeicao && `refeição: ${rotuloRefeicao(item.refeicao)}`, item.prioridade && `prioridade ${rotuloNivel(item.prioridade)}`, necessidade && `para: ${necessidade.descricao}`].filter(Boolean))
   }
   return partes.length ? <p className="text-xs text-muted-foreground">{partes.join(' · ')}</p> : null
 }
@@ -454,6 +455,11 @@ function DialogoItem({ tipo, plano, equipe, aoFechar, aoSalvar }: {
                 <Label htmlFor="item-refeicao">É refeição?</Label>
                 <SelectLista id="item-refeicao" vazio="Não é refeição" opcoes={REFEICOES_PAIS} {...campo('refeicao')} />
                 <p className="text-xs text-muted-foreground">Na refeição, quem registra o cuidado informa quanto o residente comeu.</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="item-tipo-cuidado">Tipo de cuidado</Label>
+                <SelectLista id="item-tipo-cuidado" vazio="Não informado" opcoes={TIPOS_CUIDADO} {...campo('tipo_cuidado')} />
+                <p className="text-xs text-muted-foreground">Em troca de fralda, mudança de decúbito e banho, quem registra pode marcar os detalhes com um toque.</p>
               </div>
               <div className="space-y-2"><Label htmlFor="item-instrucoes">Instruções (opcional)</Label><textarea id="item-instrucoes" rows={2} className={AREA} {...campo('instrucoes')} /></div>
             </>

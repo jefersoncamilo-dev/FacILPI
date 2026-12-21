@@ -74,6 +74,8 @@ export interface Intervencao {
   id: string; descricao: string; necessidade_id: string | null; frequencia: string | null; horario: string | null
   perfil_responsavel: string | null; profissional_designado_id: string | null; prioridade: string | null; instrucoes: string | null; situacao: 'ativa' | 'inativa'
   refeicao?: string | null
+  /** S6.2 (#466): tipo do cuidado; decide os campos rápidos do registro. */
+  tipo_cuidado?: string | null
 }
 
 export interface Plano {
@@ -89,6 +91,8 @@ export interface Plano {
   // E2.3 (#381): nomes vindos do backend; quem vê o plano vê quem revisou e aprovou.
   revisor_nome?: string | null
   aprovador_nome?: string | null
+  // #473: registro profissional do aprovador no ato da aprovação ("COREN 123456/SP").
+  aprovador_registro?: string | null
   revisado_em: string | null
   aprovado_em: string | null
   motivo_encerramento: string | null

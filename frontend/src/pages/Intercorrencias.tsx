@@ -20,7 +20,7 @@ import { RegistrarIntercorrenciaModal } from '../components/intercorrencias/Regi
 import { Badge } from '../components/ui/feedback'
 import { AvisoEstornado, EstornarRegistro } from '../components/registro/EstornarRegistro'
 import { CamposSubstitutoIntercorrencia } from '../components/registro/CamposSubstituto'
-import type { IntercorrenciaDados } from '../services/intercorrencias'
+import { CATEGORIAS, ehCategoria, rotuloCategoria, type IntercorrenciaDados } from '../services/intercorrencias'
 
 const TODOS = ''
 
@@ -63,6 +63,8 @@ export function Intercorrencias() {
   const [erroResidentes, setErroResidentes] = useState(false)
   // M5 (#177): `?residente=` chega filtrado e `?id=` destaca o registro (destino dos alertas).
   const [residenteId, setResidenteId] = useState<string>(() => params.get('residente') || TODOS)
+  // #438: filtro pela categoria (067), no servidor.
+  const [categoria, setCategoria] = useState<string>(TODOS)
   const destacado = params.get('id')
   useEffect(() => {
     if (destacado && registros.some(r => r.id === destacado)) {
@@ -101,7 +103,7 @@ export function Intercorrencias() {
       setEncerrando(null)
       setDesfecho('')
       setSucesso('Intercorrência encerrada.')
-      carregar(residenteId)
+      carregar(residenteId, categoria)
     } catch (e) {
       setErroDesfecho(mensagemDeErro(e, 'Não foi possível encerrar a intercorrência.'))
     } finally {
@@ -113,10 +115,13 @@ export function Intercorrencias() {
   // primeiro 403 a ação deixa de ser oferecida.
   const [semPermissaoCriar, setSemPermissaoCriar] = useState(false)
 
-  const carregar = useCallback(async (alvo: string) => {
+  const carregar = useCallback(async (alvo: string, cat: string = TODOS) => {
     setCarregando(true)
     try {
-      const data = await getIntercorrencias(alvo ? { residente_id: alvo } : {})
+      const data = await getIntercorrencias({
+        ...(alvo ? { residente_id: alvo } : {}),
+        ...(ehCategoria(cat) ? { categoria: cat } : {}),
+      })
       setRegistros(data)
       setErro('')
     } catch (e) {
@@ -129,7 +134,7 @@ export function Intercorrencias() {
     }
   }, [])
 
-  useEffect(() => { carregar(residenteId) }, [carregar, residenteId])
+  useEffect(() => { carregar(residenteId, categoria) }, [carregar, residenteId, categoria])
 
   useEffect(() => {
     getResidentesResumo()
@@ -145,7 +150,7 @@ export function Intercorrencias() {
   function aoRegistrar() {
     setModalAberto(false)
     setSucesso('Intercorrência registrada.')
-    carregar(residenteId)
+    carregar(residenteId, categoria)
   }
 
   const residenteSelecionado = residentes.find(r => r.id === residenteId) ?? null
@@ -201,6 +206,12 @@ export function Intercorrencias() {
             Abrir prontuário
           </Link>
         )}
+        <label className="text-sm font-medium whitespace-nowrap" htmlFor="int-filtro-categoria">Categoria</label>
+        <select id="int-filtro-categoria" className="input sm:w-56" value={categoria}
+          onChange={e => { setSucesso(''); setCategoria(e.target.value) }}>
+          <option value={TODOS}>Todas as categorias</option>
+          {CATEGORIAS.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+        </select>
       </div>
 
       {erroResidentes && (
@@ -241,7 +252,7 @@ export function Intercorrencias() {
         <div className="card py-10 text-center" role="alert">
           <TriangleAlert className="mx-auto mb-3 size-7 text-alerta-forte" aria-hidden="true" />
           <p className="text-sm text-danger font-medium">{erro}</p>
-          <button onClick={() => carregar(residenteId)} className="btn-primary mt-4 inline-flex">Tentar novamente</button>
+          <button onClick={() => carregar(residenteId, categoria)} className="btn-primary mt-4 inline-flex">Tentar novamente</button>
         </div>
       ) : registros.length === 0 ? (
         <div className="card py-16 text-center text-textMuted">
@@ -285,7 +296,10 @@ export function Intercorrencias() {
                 )}
               </div>
 
-              <p className="mt-3 font-medium wrap-break-word">{rotuloTipo(registro.tipo)}</p>
+              <p className="mt-3 font-medium wrap-break-word">
+                <Badge variant="neutral">{rotuloCategoria(registro.categoria)}</Badge>{' '}
+                {rotuloTipo(registro.tipo)}
+              </p>
 
               {registro.sbar_situacao && (
                 <p className="mt-2 text-sm text-textMuted wrap-break-word">{registro.sbar_situacao}</p>
@@ -330,7 +344,7 @@ export function Intercorrencias() {
                     aoEstornar={comSub => {
                       setEstornando(null)
                       setSucesso(comSub ? 'Intercorrência estornada e versão correta registrada.' : 'Intercorrência estornada.')
-                      carregar(residenteId)
+                      carregar(residenteId, categoria)
                     }}
                     substituto={{
                       rotulo: 'a intercorrência correta',

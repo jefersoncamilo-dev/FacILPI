@@ -65,7 +65,7 @@ async def _setup(db, permissions=None, nome="Autor C4"):
 
 async def _create(client, resident, headers, **fields):
     response = await client.post(BASE, headers=headers, json={
-        "residente_id": resident.id, "tipo": "queda", "gravidade": "leve", **fields,
+        "residente_id": resident.id, "tipo": "queda", "categoria": "queda", "gravidade": "leve", **fields,
     })
     assert response.status_code == 201, response.text
     return response.json()
@@ -75,7 +75,7 @@ def _operations(row_id, resident_id):
     return (
         ("GET", BASE, None),
         ("GET", BASE + row_id, None),
-        ("POST", BASE, {"residente_id": resident_id, "tipo": "queda", "gravidade": "leve"}),
+        ("POST", BASE, {"residente_id": resident_id, "tipo": "queda", "categoria": "queda", "gravidade": "leve"}),
         ("PATCH", BASE + row_id, {"providencia": "Observacao registrada"}),
         ("POST", BASE + row_id + "/encerrar", {"desfecho": "Registro concluido"}),
     )
@@ -131,7 +131,7 @@ def test_tenant_parent_and_cross_tenant_404(c4_db):
         filtered = await client.get(BASE, headers=headers, params={"residente_id": resident.id})
         assert [r["id"] for r in filtered.json()] == [row["id"]]
         for parent in (other_resident.id, _new_id()):
-            response = await client.post(BASE, headers=headers, json={"residente_id": parent, "tipo": "queda", "gravidade": "leve"})
+            response = await client.post(BASE, headers=headers, json={"residente_id": parent, "tipo": "queda", "categoria": "queda", "gravidade": "leve"})
             assert response.status_code == 404
             response = await client.get(BASE, headers=headers, params={"residente_id": parent})
             assert response.status_code == 404
@@ -175,7 +175,7 @@ def test_create_read_sbar_and_severity(c4_db, gravidade):
 def test_invalid_creation(c4_db, fields):
     async def scenario(client, db):
         _, _, resident, headers = await _setup(db)
-        response = await client.post(BASE, headers=headers, json={"residente_id": resident.id, "tipo": "queda", "gravidade": "leve", **fields})
+        response = await client.post(BASE, headers=headers, json={"residente_id": resident.id, "tipo": "queda", "categoria": "queda", "gravidade": "leve", **fields})
         assert response.status_code == 422
         assert (await db.execute(select(func.count()).select_from(m.Intercorrencia))).scalar_one() == 0
         assert (await db.execute(select(func.count()).select_from(m.Auditoria).where(m.Auditoria.entidade == "intercorrencias"))).scalar_one() == 0
@@ -206,7 +206,7 @@ def test_hostile_payload_authorship_correction_close_audit(c4_db):
         assert refused.status_code == 422, refused.text
         correction = await client.post(BASE + row["id"] + "/estornar", headers=editor_headers, json={
             "motivo": "Tipo registrado errado",
-            "substituto": {"tipo": " queda corrigida ", "gravidade": "moderada", "providencia": "Observacao", **hostile}})
+            "substituto": {"tipo": " queda corrigida ", "categoria": "queda", "gravidade": "moderada", "providencia": "Observacao", **hostile}})
         assert correction.status_code == 200, correction.text
         estornado, substituto = correction.json()["estornado"], correction.json()["substituto"]
         assert estornado["tipo"] == "queda" and estornado["responsavel"] == employee.nome
@@ -342,7 +342,7 @@ def test_audit_failure_rolls_back(c4_db, monkeypatch, operation):
                 await _create(client, resident, headers)
             elif operation == "estorno":
                 await client.post(BASE + row["id"] + "/estornar", headers=headers, json={
-                    "motivo": "Nao persistir", "substituto": {"tipo": "Nao persistir", "gravidade": "leve"}})
+                    "motivo": "Nao persistir", "substituto": {"tipo": "Nao persistir", "categoria": "outra", "gravidade": "leve"}})
             else:
                 await client.post(BASE + row["id"] + "/encerrar", headers=headers, json={"desfecho": "Nao persistir"})
         assert (await client.get(BASE + row["id"], headers=headers)).json() == row
@@ -494,7 +494,7 @@ def test_input_still_requires_severity(c4_db):
 # descartavel, porque a API atual recusa esses valores.
 
 RESPONSE_KEYS = {
-    "residente_id", "tipo", "gravidade", "situacao", "sbar_situacao", "sbar_contexto",
+    "residente_id", "tipo", "categoria", "gravidade", "situacao", "sbar_situacao", "sbar_contexto",
     "sbar_avaliacao", "sbar_recomendacao", "providencia", "desfecho", "ocorrido_em",
     "id", "responsavel", "data",
     "autor_id",  # 029: autoria por usuario (contrato aditivo)
@@ -619,12 +619,14 @@ def test_projections_ignore_out_of_contract_situacao(c4_db):
 def test_input_contract_unchanged_by_tolerant_read(c4_db):
     async def scenario(client, db):
         ilpi, _, resident, headers = await _setup(db)
-        base = {"residente_id": resident.id, "tipo": "queda", "gravidade": "leve"}
+        base = {"residente_id": resident.id, "tipo": "queda", "categoria": "queda", "gravidade": "leve"}
         for payload in (
             {**base, "situacao": "Aberta"},
             {**base, "situacao": None},
             {**base, "tipo": " "},
-            {"residente_id": resident.id, "tipo": "queda"},
+            {"residente_id": resident.id, "tipo": "queda", "categoria": "queda"},
+            {**base, "categoria": None},  # #438: categoria obrigatoria
+            {**base, "categoria": "Queda"},
         ):
             response = await client.post(BASE, headers=headers, json=payload)
             assert response.status_code == 422, (payload, response.text)

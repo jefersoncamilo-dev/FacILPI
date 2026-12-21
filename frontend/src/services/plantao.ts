@@ -1,5 +1,6 @@
 import { api } from './api'
 import { limitesDoDiaLocal } from '../lib/tempo'
+import type { Detalhes } from '../lib/cuidadoDetalhes'
 
 // Espelha PlantaoItem de backend/src/application/schemas.py e a projeção de
 // backend/src/application/rotina.py. `/plantao/` é READ-ONLY: nenhuma linha é
@@ -18,6 +19,8 @@ export interface PlantaoItem {
   prioridade?: string | null
   // #417: refeição da intervenção (DESJEJUM, ALMOCO…); com ela o registro pergunta "Quanto comeu".
   refeicao?: string | null
+  // S6.2 (#466): tipo de cuidado da intervenção; com ele o registro mostra os campos rápidos.
+  tipo_cuidado?: string | null
   // G3: "Ala B · Quarto 12 · Leito A" do leito atual; null sem leito.
   local?: string | null
   // UX-01E: grau de dependência ATIVO ('Grau I' | 'Grau II' | 'Grau III'); null sem grau.
@@ -97,6 +100,8 @@ export interface ExecucaoCuidadoPayload {
   justificativa?: string
   percentual_consumido?: PercentualConsumido
   justificativa_divergencia?: string
+  /** S6.2 (#466): campos rápidos, só com "executada"; o servidor valida pelo tipo da intervenção. */
+  detalhes?: Detalhes
 }
 
 // G4 (D6): quanto da refeição foi consumido; opcional e só com "executada".
@@ -127,6 +132,8 @@ export interface RegistroCuidado {
   // G7: horário real do cuidado (ISO), até 24 h para trás; ausente = agora.
   ocorrido_em?: string
   percentual_consumido?: PercentualConsumido | null
+  /** S6.2 (#466): campos rápidos do tipo de cuidado (já sem o `tipo`). */
+  detalhes?: Detalhes
   /** E1.4 (#372): justificativa quando a API aponta registro fora da janela. */
   justificativa_divergencia?: string
 }
@@ -147,6 +154,7 @@ export async function registrarCuidado(item: Pick<PlantaoItem, 'registro_id'>, r
     ...(observacao ? { observacao } : {}),
     ...(registro.resultado === 'executada' && registro.percentual_consumido != null
       ? { percentual_consumido: registro.percentual_consumido } : {}),
+    ...(registro.resultado === 'executada' && registro.detalhes ? { detalhes: registro.detalhes } : {}),
     ...(registro.justificativa_divergencia?.trim() ? { justificativa_divergencia: registro.justificativa_divergencia.trim() } : {}),
   })
 }
@@ -171,6 +179,9 @@ export interface ExecucaoRegistrada {
   refeicao?: string | null
   executor_nome?: string | null
   percentual_consumido?: PercentualConsumido | null
+  // S6.2 (#466): tipo da intervenção e detalhes gravados (com `tipo`, posto pelo servidor).
+  tipo_cuidado?: string | null
+  detalhes?: Record<string, unknown> | null
 }
 
 export async function listarRegistrosRecentes(aPartirDe: string): Promise<ExecucaoRegistrada[]> {
@@ -200,6 +211,7 @@ export async function corrigirRegistro(registro: ExecucaoRegistrada, correcao: C
             // E3.7 (D53): a correção também corrige quanto comeu.
             ...(correcao.novo.resultado === 'executada' && correcao.novo.percentual_consumido != null
               ? { percentual_consumido: correcao.novo.percentual_consumido } : {}),
+            ...(correcao.novo.resultado === 'executada' && correcao.novo.detalhes ? { detalhes: correcao.novo.detalhes } : {}),
             ...(observacao ? { observacao } : {}),
           },
         }

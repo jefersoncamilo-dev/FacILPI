@@ -26,6 +26,7 @@ from ..infrastructure.database import get_db
 from .audit import add_audit
 from .auth import hash_password_async
 from .fase3a import _revoke_context_refresh_tokens, _temporary_password
+from .internacao import em_internacao
 from .security import PORTAL_FAMILIA_KEY, RESOURCE_NOT_FOUND, SecurityContext, require_permission
 
 familiar_portal_router = APIRouter(prefix="/familiares", tags=["portal-familia"])
@@ -308,6 +309,7 @@ async def resumo_do_familiar(request: Request, db: AsyncSession = Depends(get_db
             & (m.Administracao.ilpi_id == m.DosePrevista.ilpi_id) & m.Administracao.estornado_em.is_(None)).where(
             m.DosePrevista.ilpi_id == iid, m.DosePrevista.residente_id == rid, m.DosePrevista.situacao == "prevista",
             m.DosePrevista.origem == "programada",  # #435 (D12): SOS fora do percentual
+            ~em_internacao(m.DosePrevista),  # #439: internado, fora do percentual
             m.DosePrevista.previsto_em >= desde, m.DosePrevista.previsto_em < agora))).all()
         resposta.medicacao = _pct(sum(1 for _, r in doses if r == "administrada"), len(doses))
     if "atividades" in ver or "alimentacao" in ver:
@@ -317,6 +319,7 @@ async def resumo_do_familiar(request: Request, db: AsyncSession = Depends(get_db
             & (m.ExecucaoCuidado.ilpi_id == m.OcorrenciaCuidado.ilpi_id) & m.ExecucaoCuidado.estornado_em.is_(None)).where(
             m.OcorrenciaCuidado.ilpi_id == iid, m.OcorrenciaCuidado.residente_id == rid,
             m.OcorrenciaCuidado.situacao == "prevista",
+            ~em_internacao(m.OcorrenciaCuidado),  # #439: internado, fora do percentual
             m.OcorrenciaCuidado.previsto_em >= desde, m.OcorrenciaCuidado.previsto_em < agora))).all()
         if "atividades" in ver:
             resposta.atividades = _pct(sum(1 for _, r, _p in ocorr if r == "executada"), len(ocorr))

@@ -298,6 +298,7 @@ def test_medidas_rapidas(rotina_db):
 
 def test_migration_upgrade_downgrade(migration_db):
     from .test_d3_admissao_migration import _migrate
-    _migrate(migration_db, "064_balanco_hidrico")
-    _migrate(migration_db, "063_motivo_sob_demanda", command="downgrade")
-    _migrate(migration_db, "064_balanco_hidrico")
+    # 065 fica logo depois da 064_ficha_transferencia (#439): o downgrade desfaz so a 065.
+    _migrate(migration_db, "065_balanco_hidrico")
+    _migrate(migration_db, "064_ficha_transferencia", command="downgrade")
+    _migrate(migration_db, "065_balanco_hidrico")

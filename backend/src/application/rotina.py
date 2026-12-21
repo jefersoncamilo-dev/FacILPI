@@ -25,10 +25,12 @@ from ..infrastructure import models as m
 from ..infrastructure.database import get_db
 from . import schemas as s
 from .audit import add_audit
+from . import cuidado_detalhes
 from . import divergencias as dv
 from .medicacao import garantir_horizonte_doses
 from .saida_residente import SITUACOES_SAIDA
 from .tempo import fuso_da_ilpi
+from .internacao import em_internacao
 from .security import RESOURCE_NOT_FOUND, SecurityContext, allowed_permission_keys, require_ilpi_context, require_permission
 
 
@@ -180,6 +182,10 @@ async def _ocorrencia_response(db, ocorrencia):
         m.ExecucaoCuidado.ilpi_id == ocorrencia.ilpi_id,
         m.ExecucaoCuidado.estornado_em.is_(None)))
     result["pendente"] = ocorrencia.situacao == "prevista" and vigente is None
+    # #439: o detalhe marca a pausa como a lista (listar_ocorrencias), sem divergir dela.
+    result["pausada_internacao"] = bool(await db.scalar(
+        select(em_internacao(m.OcorrenciaCuidado)).select_from(m.OcorrenciaCuidado).where(
+            m.OcorrenciaCuidado.id == ocorrencia.id, m.OcorrenciaCuidado.ilpi_id == ocorrencia.ilpi_id)))
     return result
 
 
@@ -472,7 +478,9 @@ async def listar_ocorrencias(residente_id: str | None = None, programacao_id: st
     if desde is not None and ate is not None and desde > ate:
         _fail("Intervalo de consulta invalido", 422)
     pending = (m.OcorrenciaCuidado.situacao == "prevista") & ~_has_execucao_vigente()
-    query = select(m.OcorrenciaCuidado, pending.label("pendente")).where(m.OcorrenciaCuidado.ilpi_id == context.ilpi_id)
+    query = select(m.OcorrenciaCuidado, pending.label("pendente"),
+                   em_internacao(m.OcorrenciaCuidado).label("pausada")).where(
+        m.OcorrenciaCuidado.ilpi_id == context.ilpi_id)
     for key, value in (("residente_id", residente_id), ("programacao_id", programacao_id)):
         if value is not None:
             query = query.where(getattr(m.OcorrenciaCuidado, key) == value)
@@ -483,7 +491,8 @@ async def listar_ocorrencias(residente_id: str | None = None, programacao_id: st
     if ate is not None:
         query = query.where(m.OcorrenciaCuidado.previsto_em <= _utc(ate))
     rows = (await db.execute(query.order_by(m.OcorrenciaCuidado.previsto_em, m.OcorrenciaCuidado.id).offset(skip).limit(limit))).all()
-    return [dict(_data(obj), pendente=bool(pending_value)) for obj, pending_value in rows]
+    return [dict(_data(obj), pendente=bool(pendente), pausada_internacao=bool(pausada))
+            for obj, pendente, pausada in rows]
 
 
 @ocorrencias_router.get("/{id}", response_model=s.OcorrenciaResponse)
@@ -537,12 +546,22 @@ async def _validate_fato(db, programacao, ocorrencia, payload, context, now):
     ocorrido = _utc(payload.ocorrido_em)
     if ocorrido > now:
         _fail("Ocorrido em nao pode estar no futuro", 422)
+    return intervencao
+
+
+def _detalhes(intervencao, payload):
+    """S6.1 (#464): campos rapidos validados pelo tipo da INTERVENCAO (lido aqui, nunca do cliente)."""
+    try:
+        return cuidado_detalhes.validar(intervencao.tipo_cuidado, payload.detalhes)
+    except cuidado_detalhes.DetalhesInvalidos as erro:
+        _fail(str(erro), 422)
 
 
 async def _record(db, ocorrencia, programacao, payload, context, request, now, substitui_id=None, divergencias=None,
-                  justificativa_divergencia=None):
-    values = payload.model_dump(exclude={"ocorrencia_id", "justificativa_divergencia"})
+                  justificativa_divergencia=None, detalhes=None):
+    values = payload.model_dump(exclude={"ocorrencia_id", "justificativa_divergencia", "detalhes"})
     values["divergencias"], values["justificativa_divergencia"] = divergencias, justificativa_divergencia
+    values["detalhes"] = detalhes
     values["ocorrido_em"] = _utc(values["ocorrido_em"])
     obj = m.ExecucaoCuidado(**values, ocorrencia_id=ocorrencia.id, ilpi_id=context.ilpi_id,
         residente_id=ocorrencia.residente_id, programacao_id=programacao.id,
@@ -560,12 +579,13 @@ async def registrar_execucao(payload: s.ExecucaoCreate, request: Request, db: As
         programacao = await _lock_programacao(db, ocorrencia.programacao_id, context)
         ocorrencia = await _get_ocorrencia(db, payload.ocorrencia_id, context)
         now = _now()
-        await _validate_fato(db, programacao, ocorrencia, payload, context, now)
+        intervencao = await _validate_fato(db, programacao, ocorrencia, payload, context, now)
+        detalhes = _detalhes(intervencao, payload)
         if not (await _ocorrencia_response(db, ocorrencia))["pendente"]:
             _fail("Ocorrencia ja possui execucao vigente")
         chaves, justificativa = await _divergencias_cuidado(db, ocorrencia, payload, context)
         result = _data(await _record(db, ocorrencia, programacao, payload, context, request, now,
-                                     divergencias=chaves, justificativa_divergencia=justificativa))
+                                     divergencias=chaves, justificativa_divergencia=justificativa, detalhes=detalhes))
     return result
 
 
@@ -598,7 +618,8 @@ async def listar_execucoes(residente_id: str | None = None, programacao_id: str 
     # novas consultas. Contexto do próprio registro (mesma ILPI), não acesso novo.
     ocorrencia_ids = {obj.ocorrencia_id for obj in objects}
     intervencao_de = {row.id: row for row in (await db.execute(select(
-        m.OcorrenciaCuidado.id, m.PaisIntervencao.descricao, m.PaisIntervencao.refeicao).join(
+        m.OcorrenciaCuidado.id, m.PaisIntervencao.descricao, m.PaisIntervencao.refeicao,
+        m.PaisIntervencao.tipo_cuidado).join(
         m.PaisIntervencao, (m.PaisIntervencao.id == m.OcorrenciaCuidado.intervencao_id)
         & (m.PaisIntervencao.ilpi_id == m.OcorrenciaCuidado.ilpi_id)).where(
         m.OcorrenciaCuidado.ilpi_id == context.ilpi_id, m.OcorrenciaCuidado.id.in_(ocorrencia_ids)))).all()} if ocorrencia_ids else {}
@@ -607,6 +628,7 @@ async def listar_execucoes(residente_id: str | None = None, programacao_id: str 
     # #417: a refeição da intervenção diz se a correção pergunta "Quanto comeu".
     return [{**_data(obj), "descricao": getattr(intervencao_de.get(obj.ocorrencia_id), "descricao", None),
              "refeicao": getattr(intervencao_de.get(obj.ocorrencia_id), "refeicao", None),
+             "tipo_cuidado": getattr(intervencao_de.get(obj.ocorrencia_id), "tipo_cuidado", None),
              "executor_nome": nomes.get(obj.executor_id)}
             for obj in objects]
 
@@ -644,10 +666,12 @@ async def estornar_execucao(id: str, payload: s.ExecucaoEstorno, request: Reques
             _fail("Execucao ja estornada")
         ocorrencia = await _get_ocorrencia(db, original.ocorrencia_id, context)
         now = _now()
+        detalhes_substituto = None
         if payload.substituto is not None:
             if payload.substituto.ocorrencia_id != ocorrencia.id:
                 _fail("Substituto deve pertencer a mesma ocorrencia", 422)
-            await _validate_fato(db, programacao, ocorrencia, payload.substituto, context, now)
+            intervencao = await _validate_fato(db, programacao, ocorrencia, payload.substituto, context, now)
+            detalhes_substituto = _detalhes(intervencao, payload.substituto)
         before = _data(original)
         original.estornado_em, original.estornado_por, original.motivo_estorno = now, context.user.id, payload.motivo.strip()
         # Flush do estorno antes do substituto libera o unique parcial.
@@ -655,7 +679,8 @@ async def estornar_execucao(id: str, payload: s.ExecucaoEstorno, request: Reques
         result = _data(original)
         if payload.substituto is not None:
             result["substituto"] = _data(await _record(
-                db, ocorrencia, programacao, payload.substituto, context, request, now, original.id))
+                db, ocorrencia, programacao, payload.substituto, context, request, now, original.id,
+                detalhes=detalhes_substituto))
     return result
 
 
@@ -697,6 +722,7 @@ async def meu_plantao(a_partir_de: AwareDatetime | None = None, ate: AwareDateti
         m.OcorrenciaCuidado.situacao == "prevista",
         m.OcorrenciaCuidado.previsto_em >= inicio, m.OcorrenciaCuidado.previsto_em < fim,
         ~_has_execucao_vigente(),
+        ~em_internacao(m.OcorrenciaCuidado),  # #439: internado, o cuidado fica pausado
         *([m.OcorrenciaCuidado.residente_id == residente_id] if residente_id is not None else []),
     ).order_by(m.OcorrenciaCuidado.previsto_em, m.OcorrenciaCuidado.id).limit(limit))).all()
     programacoes = {row.id: row for row in (await db.scalars(select(m.ProgramacaoCuidado).where(
@@ -713,6 +739,8 @@ async def meu_plantao(a_partir_de: AwareDatetime | None = None, ate: AwareDateti
             "descricao": (intervencao.descricao if intervencao else "Cuidado programado"),
             # #417: com refeição marcada, o registro pergunta "Quanto comeu".
             "refeicao": intervencao.refeicao if intervencao else None,
+            # S6.1 (#464): com o tipo, o registro mostra os campos rapidos.
+            "tipo_cuidado": intervencao.tipo_cuidado if intervencao else None,
             "previsto_em": _utc(ocorrencia.previsto_em),
             "prioridade": programacao.prioridade if programacao else None,
         })
@@ -725,6 +753,7 @@ async def meu_plantao(a_partir_de: AwareDatetime | None = None, ate: AwareDateti
         m.DosePrevista.residente_id.not_in(saidos),
         m.DosePrevista.previsto_em >= inicio, m.DosePrevista.previsto_em < fim,
         ~_has_admin_vigente(),
+        ~em_internacao(m.DosePrevista),  # #439: internado, a dose fica pausada
         *([m.DosePrevista.residente_id == residente_id] if residente_id is not None else []),
     ).order_by(m.DosePrevista.previsto_em, m.DosePrevista.id).limit(limit))).all()
     # E1.3 (#372): o dialogo de registro mostra medicamento, dose e via (snapshot da prescricao, mesma ILPI).

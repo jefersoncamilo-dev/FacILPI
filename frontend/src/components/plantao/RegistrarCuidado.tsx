@@ -5,6 +5,8 @@ import { formatDateTime, mensagemDeErro } from '../../services/api'
 import { Dialog, DialogContent } from '../ui/dialog'
 import { cn } from '../../lib/utils'
 import { BotaoDitar } from './Ditado'
+import { CamposDetalhesCuidado } from './CamposDetalhesCuidado'
+import { detalhesParaEnvio, type Detalhes } from '../../lib/cuidadoDetalhes'
 import {
   divergenciasPendentes,
   type Divergencia,
@@ -107,6 +109,8 @@ function Formulario({
   // E3.7 (D53), #417: "quanto comeu" só em refeição marcada na intervenção.
   const comPercentual = ehRefeicao(item)
   const [percentual, setPercentual] = useState<PercentualConsumido | null>(null)
+  // S6.2 (#466): campos rápidos do tipo de cuidado (fralda, decúbito, banho); opcionais.
+  const [detalhes, setDetalhes] = useState<Detalhes>({})
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
   // E1.4 (#372): fora da janela de tolerância, a API pede justificativa.
@@ -136,6 +140,7 @@ function Formulario({
     try {
       await registrarCuidado(item, {
         resultado: valor, justificativa: motivo, observacao, ocorrido_em, percentual_consumido: percentual,
+        detalhes: valor === 'executada' ? detalhesParaEnvio(item.tipo_cuidado, detalhes) : undefined,
         ...(divergencias ? { justificativa_divergencia: justificativaDivergencia } : {}),
       })
       onSalvo(item)
@@ -233,6 +238,9 @@ function Formulario({
           </div>
         </div>
       ) : null}
+
+      {/* S6.2: também antes do resultado, porque "Realizado" salva com um toque. Opcional. */}
+      <CamposDetalhesCuidado tipo={item.tipo_cuidado} valor={detalhes} onChange={d => { setDetalhes(d); setErro('') }} />
 
       <div className="grid gap-2" role="group" aria-label="Resultado">
         {OPCOES.map(({ valor, Icone, classe }) => (

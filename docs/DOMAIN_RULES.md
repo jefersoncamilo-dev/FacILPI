@@ -71,9 +71,26 @@ Ocupação é derivada do residente atual; a edição do leito não a contorna. 
 
 **Higienização e capacidade (#361, migration 045).** Situações do leito: `livre | reservado | bloqueado | manutencao | higienizacao | inativo`. `higienizacao` é leito sem ocupante e indisponível: marcada e desmarcada pela edição (como as demais), recusada em leito ocupado e recusada por alocar e transferir, que exigem `livre`. Conta como indisponível no resumo da tela e no dashboard. Leitos não inativos acima de `instituicoes.capacidade` geram o alerta `leitos_acima_capacidade` e um aviso na tela de Quartos e leitos (`GET /quartos_leitos/capacidade`, com `quartos_leitos:ler`). Avisa, não bloqueia a criação nem a reativação de leito. Capacidade não informada não gera aviso. `isolamento` ficou fora (decisão D9 da Sprint 3): exige modelo próprio, porque o leito ocupado continua `livre`.
 
+**Internação hospitalar e pausa (#439, decisão do PO de 18/12).** Residente internado é o que tem ausência `hospitalizacao` em andamento: ela começa quando a equipe registra a ida ao hospital (`POST /ausencias`, com `ausencias:criar`) e termina no retorno ou na alta (`POST /ausencias/{id}/encerrar`, com `ausencias:atualizar`), as duas auditadas. A situação cadastral continua "Ativo": "Internado" é derivado da ausência, sem segunda fonte de verdade, e a transferência definitiva continua sendo a saída (`residente_saidas`). Dose prevista e cuidado programado com horário dentro da internação ficam **pausados**: não viram alerta "sem registro", não entram no Meu Plantão (fila do plantão) nem nas pendências da passagem, e ficam fora do percentual do portal. As listas de doses e de ocorrências marcam o item com `pausada_internacao`. Nada é cancelado nem apagado: a dose segue `prevista`, o registro continua possível, o prontuário e as doses já registradas ficam intactos. Depois do retorno, o que é previsto volta a valer; o que caiu dentro da internação segue pausado. O que venceu antes da ida ao hospital continua "sem registro". Saída temporária não pausa. O leito não é liberado pela internação.
+
+## Ficha de transferência hospitalar (#439)
+
+`GET /residentes/{id}/ficha-transferencia`, com a chave própria `ficha_transferencia:emitir` (Enfermagem, RT, Médico, Gestor da ILPI e Cuidador, templates e clones; D5). A ficha não depende das chaves de cada seção, porque à noite às vezes só há cuidador. É um agregado só de leitura, do tenant da sessão, com:
+- identificação (nome, nome social, data de nascimento, CNS e CPF; D7) e a internação em andamento;
+- grau de dependência ativo;
+- alergias ativas;
+- prescrições ativas e vigentes no dia local da ILPI (`inicio` ≤ hoje ≤ `termino`, como na geração das doses) com a posologia (horários, "a cada X h" ou "se necessário" com indicação, intervalo mínimo e máximo em 24 h);
+- os 3 últimos sinais vitais não estornados;
+- contatos (familiares, curador da representação vigente e médico que acompanha, com vínculo ativo e funcionário ativo);
+- nome, telefone e endereço da ILPI.
+
+Alergia inativa, prescrição suspensa, encerrada ou fora da vigência, médico afastado ou inativo e sinal vital estornado não entram. Seção vazia volta com aviso explícito ("Sem prescrição ativa"), nunca omitida. `emitida_em` e `emitida_por` vêm da sessão. Cada emissão grava `ficha_transferencia.emitida` com as seções e as vazias, sem valor clínico. Residente de outra ILPI dá 404; o Médico sem vínculo ativo recebe 403 (052); o Platform Superuser não emite. Nada exige médico escalado no turno.
+
 ## Intercorrências
 
 Intercorrência é evento relevante com histórico, gravidade/situação e providências/desfecho conforme contrato. Não transforme automaticamente todo cuidado, sinal vital ou ocorrência em Intercorrência e não gere tarefas/avisos fora de regra aprovada.
+
+Categoria (#438, D1/D2): toda intercorrência tem `categoria` em lista fechada — `queda`, `lesao_pressao`, `infeccao`, `broncoaspiracao`, `evasao` ou `outra` —, obrigatória na criação e no substituto (422 fora da lista, sem normalizar maiúsculas) e protegida por CHECK no banco (067). Registros anteriores à 067 ficaram `outra`, sem heurística sobre o texto. O `tipo` continua obrigatório, apresentado como "Descrição curta"; o contrato não quebra. A categoria entra na resposta, na auditoria de criação e no filtro `GET /intercorrencias?categoria=`. A tela pede a categoria por escolha única grande, mostra o rótulo nas listas e no resumo do residente e filtra por ela; a anamnese conta as quedas com categoria `queda` e, por decisão do PO, também as quedas antigas: registros `outra` (o legado anterior à 067) que passam no mesmo critério de texto de antes (`/queda/i` no `tipo`); outra categoria explícita não entra pelo texto — recategorizar vale. Nenhuma categoria muda alerta, gravidade, situação do residente ou gera automação: a Central de Alertas continua por gravidade, e evasão não altera a situação do residente. A migration 067 recusa downgrade se houver intercorrência com categoria diferente de `outra`.
 
 Correção (#339, D1/D4): `PATCH /intercorrencias/{id}` responde 410. Quem tem `intercorrencias:corrigir` (só Enfermagem e Responsável Técnico no template) estorna com motivo obrigatório (`POST /intercorrencias/{id}/estornar`), opcionalmente com um substituto: registro novo do mesmo residente — aberto, ou encerrado com o mesmo desfecho quando o original já estava encerrado (corrigir não reabre) —, com a hora do fato do original por padrão (nunca no futuro), autor e ILPI da sessão. O original fica intacto, marcado com quem estornou, quando e o motivo, e continua no prontuário. Estornada não encerra (409), não conta como aberta e sai de alertas, Dashboard, relatórios, Meu Plantão, rotina e da prévia da passagem; o PAIS não aceita vínculo novo com ela (vínculos existentes ficam).
 
@@ -126,13 +143,15 @@ O PAIS é versionado e possui responsabilidades humanas explícitas de revisão/
 
 Fluxo principal: necessidade → meta → intervenção. Programação e execução pertencem à rotina assistencial.
 
+**Foto do aprovador (#473, decisão do PO de 18/12, migration 068):** na aprovação, o servidor grava, a partir do funcionário da sessão (nunca do cliente), o nome e o registro profissional do aprovador (conselho, número e UF). A troca de RT ou a mudança do cadastro não altera PAIS passados: a ficha do plano e a Linha do tempo ("aprovado por Ana RT (COREN 111111/SP)") mostram a foto. Plano aprovado antes da 068 fica sem foto e continua lendo o cadastro, sem preenchimento por suposição.
+
 ## Rotina assistencial
 
 Programação não é execução. Ocorrência esperada não é execução. Profissional designado não é necessariamente executor. Executor deve ser derivado da sessão autenticada quando o contrato do módulo assim define.
 
 Pendências/atrasos derivados não devem ser materializados ou classificados automaticamente sem regra aprovada. Não adicionar tolerâncias escondidas.
 
-### Balanço hídrico de 24 h (S6.3, #465, migration 064)
+### Balanço hídrico de 24 h (S6.3, #465, migration 065)
 - **Registro:** entrada (vias oral, enteral, parenteral, outra) ou saída (diurese, evacuação, vômito, drenagem, outra) em mL, de 1 a 5.000 por registro. O limite é trava de digitação, não faixa clínica (D8, D10). A saída que não dá para medir (fralda sem pesagem) entra como "sem medida", sem volume: o sistema não estima mL e avisa que o saldo é parcial (D9). Autor da sessão.
 - **Medidas rápidas (decisão do PO de 18/12):** a ILPI configura em Configurações até 12 medidas com nome e volume em mL (ex.: copo 200 mL, xícara 150 mL). O registro informa a medida **ou** o mL. Com a medida, o servidor grava o volume configurado e o nome da medida como foto do ato: mudar a medida depois não altera o que já foi registrado. Sem medida configurada, vale só o mL.
 - **Instante:** nada no futuro, e no máximo 24 h para trás (padrão G7). Residente que saiu da ILPI não recebe registro (409).
@@ -152,6 +171,17 @@ Pendências/atrasos derivados não devem ser materializados ou classificados aut
 - **Correção (decisão A, UX-01F):** o cuidador registra, mas não corrige. Enfermagem e RT corrigem por estorno (`execucoes:corrigir`); o administrador da ILPI só durante a transição da #15, com motivo obrigatório: trocar o resultado (substituto no mesmo horário do fato) ou anular (estorno sem substituto; o cuidado volta para a fila). Nada é apagado e o registro original fica visível como corrigido. A tela lista os registros das últimas 24 h com o cuidado e quem registrou.
 - **Correção de dose (#11, decisão D2 = sim, migration 033):** a regra deixa de ser só de cuidados. O estorno de administração de dose segue o mesmo modelo — motivo obrigatório, substituto opcional (mesmo horário do fato), nada apagado, original visível como corrigido, janela de 24 h na tela ("Corrigir doses" no Meu Plantão, com o medicamento e quem registrou) —, com permissão própria `administracoes:corrigir`, só para Enfermagem e Responsável Técnico (templates e clones por chave). Cuidador, Médico, `ilpi_admin` e Platform Superuser não estornam dose. "Anular" (estorno sem substituto) devolve a dose a pendente. O Prontuário mostra a administração estornada com o motivo.
 - **Percentual de refeição (G4, decisão D6, migration 032):** a refeição é registrada como execução de cuidado do PAIS, sem tabela própria. Ao registrar "Realizado", a pessoa pode informar quanto foi consumido — 0, 25, 50, 75 ou 100 % (`percentual_consumido`, opcional, CHECK no banco e validação no schema; recusado com recusa/omissão). Na tela são cinco botões grandes, abertos quando a descrição do cuidado indica refeição e recolhidos nos demais. Nada é obrigatório.
+- **Tipo de cuidado e detalhes da execução (Sprint 6, #464, migration 066):**
+  - A intervenção do PAIS tem `tipo_cuidado` opcional, de lista fixa validada na API: `banho`, `troca_fralda`, `mudanca_decubito`, `alimentacao`, `controle_hidrico`, `outro`. A nova versão do PAIS copia o tipo. O que já existe fica sem tipo até alguém marcar; nada é inferido pelo nome (D4).
+  - A execução "Realizado" aceita `detalhes` (JSON opcional), validado pelo tipo **da intervenção**, que o servidor lê pela ocorrência. O cliente nunca informa o tipo (D1, D3):
+    - troca de fralda: diurese (sim/não), volume estimado (pouco/moderado/muito), aspecto da urina (clara/concentrada/avermelhada/outro), evacuação (sim/não), aspecto das fezes (formadas/pastosas/líquidas/endurecidas);
+    - mudança de decúbito: posição (dorsal, lateral direito, lateral esquerdo, sentado ou semi-sentado, ventral);
+    - banho: modalidade (chuveiro, leito, assistido);
+    - os demais tipos não têm campos rápidos.
+  - Todos os campos são opcionais e descritivos: nenhum define faixa clínica nem classifica o registro. Campo de outro tipo, valor fora da lista, incoerência (ex.: sem diurese com aspecto da urina), detalhes com recusa/omissão ou em intervenção sem tipo: 422. A mesma regra vale no substituto do estorno.
+  - O JSON gravado leva o próprio tipo, para continuar legível se a intervenção mudar de tipo depois. A Linha do tempo descreve os detalhes ("com diurese, urina clara").
+  - Na tela (#466): "Tipo de cuidado" é um select no item do PAIS. No registro e no substituto da correção, os campos aparecem como botões grandes e opcionais antes do resultado, e "Realizado" continua salvando com um toque. Tocar de novo desmarca. Com "Não realizado" ou "Recusado", nada dos detalhes é enviado.
+  - `percentual_consumido` continua coluna própria (D2). Volume hídrico nunca entra nos detalhes: mora só no balanço hídrico (D8).
 
 ## Escrita clínica do administrador da ILPI (#15, decisão D3 = opção B, migration 034)
 
