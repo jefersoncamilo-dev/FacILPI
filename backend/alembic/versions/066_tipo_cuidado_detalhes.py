@@ -11,8 +11,8 @@
 
 Sem permissão nova. Downgrade recusa se houver tipo ou detalhes gravados.
 
-Revision ID: 064_tipo_cuidado_detalhes
-Revises: 063_motivo_sob_demanda
+Revision ID: 066_tipo_cuidado_detalhes
+Revises: 065_balanco_hidrico
 """
 
 from typing import Sequence, Union
@@ -20,15 +20,15 @@ from typing import Sequence, Union
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "064_tipo_cuidado_detalhes"
-down_revision: Union[str, None] = "063_motivo_sob_demanda"
+revision: str = "066_tipo_cuidado_detalhes"
+down_revision: Union[str, None] = "065_balanco_hidrico"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
 def _dialeto(bind) -> str:
     if bind.dialect.name not in ("sqlite", "postgresql"):
-        raise RuntimeError("064 suporta somente SQLite e PostgreSQL")
+        raise RuntimeError("066 suporta somente SQLite e PostgreSQL")
     return bind.dialect.name
 
 
@@ -42,9 +42,9 @@ def downgrade() -> None:
     bind = op.get_bind()
     _dialeto(bind)
     if bind.execute(sa.text("SELECT 1 FROM pais_intervencoes WHERE tipo_cuidado IS NOT NULL LIMIT 1")).first() is not None:
-        raise RuntimeError("064 recusa downgrade: há intervenção com tipo de cuidado marcado (nada é descartado)")
+        raise RuntimeError("066 recusa downgrade: há intervenção com tipo de cuidado marcado (nada é descartado)")
     if bind.execute(sa.text("SELECT 1 FROM execucoes_cuidado WHERE detalhes IS NOT NULL LIMIT 1")).first() is not None:
-        raise RuntimeError("064 recusa downgrade: há execução com detalhes registrados (nada é descartado)")
+        raise RuntimeError("066 recusa downgrade: há execução com detalhes registrados (nada é descartado)")
     # DROP COLUMN direto (SQLite >= 3.35 e PostgreSQL), como na 054 e na 059.
     op.execute(sa.text("ALTER TABLE execucoes_cuidado DROP COLUMN detalhes"))
     op.execute(sa.text("ALTER TABLE pais_intervencoes DROP COLUMN tipo_cuidado"))

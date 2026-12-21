@@ -1074,6 +1074,8 @@ class C5DoseResponse(BaseModel):
     created_at: datetime
     # 062 (#434): `sob_demanda` e a dose do SOS, criada junto da administracao (#435).
     origem: str = "programada"
+    # #439: prevista durante a internacao (ausencia hospitalizacao): pausada, nao atrasada.
+    pausada_internacao: bool = False
     # 063 (#435): por que o SOS foi preciso naquela hora.
     motivo_sob_demanda: Optional[str] = None
 
@@ -1206,8 +1208,14 @@ class SinalVitalEstornoResponse(BaseModel):
     substituto: Optional[SinalVitalResponse] = None
 
 # ---- Intercorrencia ----
+# 067 (#438, D1): categoria enumerada do evento adverso.
+CategoriaIntercorrencia = Literal["queda", "lesao_pressao", "infeccao", "broncoaspiracao", "evasao", "outra"]
+
+
 class IntercorrenciaDados(BaseModel):
     tipo: str = Field(min_length=1, max_length=100)
+    # #438: obrigatoria na criacao e no substituto do estorno; `tipo` vira a descricao curta (D2).
+    categoria: CategoriaIntercorrencia
     gravidade: Literal["leve", "moderada", "grave"]
     sbar_situacao: Optional[str] = None
     sbar_contexto: Optional[str] = None
@@ -1260,6 +1268,8 @@ class IntercorrenciaResponse(BaseModel):
     # anterior.
     residente_id: str
     tipo: str
+    # #438: o legado volta 'outra' (default da 067).
+    categoria: Optional[str] = None
     gravidade: Optional[str] = None
     situacao: Optional[str] = None
     sbar_situacao: Optional[str] = None
@@ -2041,6 +2051,7 @@ class OcorrenciaResponse(BaseModel):
     previsto_em: datetime
     situacao: str
     pendente: bool = True
+    pausada_internacao: bool = False  # #439
     cancelado_em: Optional[datetime] = None
     cancelado_por: Optional[str] = None
     motivo_cancelamento: Optional[str] = None

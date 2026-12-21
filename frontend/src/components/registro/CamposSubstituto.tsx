@@ -19,6 +19,7 @@ import {
   type Avaliacao, type AvaliacaoDados, type Escala, type RespostasEscala,
 } from '../../services/avaliacoes'
 import { FormularioEscala } from '../avaliacoes/FormularioEscala'
+import { EscolhaCategoria } from '../intercorrencias/EscolhaCategoria'
 import { Alert } from '../ui/feedback'
 
 // #339: campos da versão correta no estorno, preenchidos com o registro
@@ -51,8 +52,9 @@ export function CamposSubstitutoIntercorrencia({ id, registro, aoMudar }: {
   )
   return (
     <div className="space-y-3">
+      <EscolhaCategoria id={id} valor={f.categoria} aoMudar={categoria => setF({ ...f, categoria })} />
       <div className="space-y-1">
-        <Label htmlFor={`${id}-tipo`}>Tipo</Label>
+        <Label htmlFor={`${id}-tipo`}>Descrição curta</Label>
         <Input id={`${id}-tipo`} maxLength={100} autoComplete="off" value={f.tipo} onChange={e => setF({ ...f, tipo: e.target.value })} />
       </div>
       <div className="space-y-1">
