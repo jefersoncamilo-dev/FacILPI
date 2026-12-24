@@ -98,6 +98,8 @@ export interface DosePrevista {
   /** #435: "sob_demanda" = dose do SOS, nascida com o registro (nunca pendente). */
   origem?: 'programada' | 'sob_demanda' | string
   motivo_sob_demanda?: string | null
+  /** #439: prevista durante a internação: pausada, não atrasada. */
+  pausada_internacao?: boolean
 }
 
 // E2.1 (#381): sem prescritor no corpo. O backend grava quem prescreve, com o

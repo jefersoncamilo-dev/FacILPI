@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { PainelHoje } from '../components/prontuario/PainelHoje'
 import { api } from '../services/api'
+import { limitesDoDiaLocal } from '../lib/tempo'
 
 vi.mock('../services/api', async () => {
   const actual = await vi.importActual<typeof import('../services/api')>('../services/api')
@@ -71,7 +72,7 @@ describe('Revalidação 16/12 — aba Hoje igual ao Meu Plantão', () => {
   })
 
   it('com doses_previstas:ler, as doses do dia usam o cartão da Medicação (feita, recusada, com o nome)', async () => {
-    const hoje = new Date(Date.now() - 60 * 60 * 1000).toISOString()
+    const hoje = new Date().toISOString()
     mockGet.mockImplementation(((url: string) => {
       if (url === '/plantao/') return Promise.resolve({ data: [BANHO, { ...DOSE, previsto_em: hoje }] } as any)
       if (url === '/prescricoes/') return Promise.resolve({ data: [{ id: 'p1', residente_id: 'res-1', medicamento_id: 'm1', situacao: 'ativa',
@@ -95,6 +96,24 @@ describe('Revalidação 16/12 — aba Hoje igual ao Meu Plantão', () => {
     const fila = screen.getByRole('region', { name: 'O que está previsto' })
     expect(within(fila).queryByText(/Dose prevista de medicação/)).toBeNull()
     expect(within(fila).getByText('Banho assistido')).toBeTruthy()
+  })
+
+  it('R4 (#489): dose de ontem sem registro conta como atrasada e aparece na fila', async () => {
+    const { inicio, fim } = limitesDoDiaLocal()
+    const dose = (id: string, medicamento: string, quando: number) => ({ ...DOSE, registro_id: id,
+      previsto_em: new Date(quando).toISOString(), medicacao: { medicamento, dose: '1', unidade: 'cp', via: 'oral' } })
+    mockGet.mockImplementation(((url: string) => Promise.resolve({ data: url === '/plantao/' ? [
+      dose('ontem', 'Paracetamol', inicio.getTime() - 60_000),
+      dose('hoje', 'Losartana', Date.now()),
+      dose('amanha', 'Metformina', fim.getTime() + 60_000),
+    ] : [] })) as any)
+    render(<MemoryRouter><PainelHoje residenteId="res-1" pode={so(['plantao:ler', 'administracoes:ler', 'doses_previstas:ler'])} /></MemoryRouter>)
+    const fila = await screen.findByRole('region', { name: 'O que está previsto' })
+    const ontem = (await within(fila).findByText('Paracetamol 1 cp')).closest('li')!
+    expect(within(ontem).getByText('Atrasado')).toBeTruthy()
+    expect(within(fila).getByText('Metformina 1 cp')).toBeTruthy()
+    // A de hoje continua só no cartão "Doses de hoje".
+    expect(within(fila).queryByText('Losartana 1 cp')).toBeNull()
   })
 })
 

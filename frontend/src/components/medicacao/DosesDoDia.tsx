@@ -14,6 +14,7 @@ const CLASSE_TOM: Record<TomDose, string> = {
   nao_feita: 'bg-alerta-soft text-alerta-forte',
   atrasada: 'bg-critico-soft text-critico-texto',
   prevista: 'bg-info-soft text-foreground',
+  pausada: 'bg-muted text-muted-foreground',
   cancelada: 'bg-muted text-muted-foreground',
 }
 
@@ -114,9 +115,9 @@ export function DosesDoDia({ residenteId, nomeResidente, prescricoes, nomeDoMedi
                 </span>
               )}
               {anulado && (
-                <span className="inline-flex shrink-0 items-center rounded-full bg-critico-soft px-2.5 py-1 text-xs font-semibold text-critico-texto"
+                <span className="inline-flex max-w-full items-center rounded-full bg-critico-soft px-2.5 py-1 text-xs font-semibold text-critico-texto"
                   title={anulado.motivo_estorno ? `Motivo: ${anulado.motivo_estorno}` : undefined}>
-                  Anulada{anulado.estornado_em ? ` ${formatarHoraDoItem(anulado.estornado_em)}` : ''}
+                  Anulada{anulado.estornado_em ? ` ${formatarHoraDoItem(anulado.estornado_em)}` : ''}{anulado.estornado_por_nome ? ` por ${anulado.estornado_por_nome}` : ''}
                 </span>
               )}
               <span className={cn('inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs font-semibold', CLASSE_TOM[s.tom])}>{s.texto}</span>

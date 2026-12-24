@@ -774,8 +774,9 @@ async def listar_administracoes(residente_id: str | None = None, prescricao_id: 
     medicamentos = dict((await db.execute(select(m.Prescricao.id, m.Medicamento.nome).join(
         m.Medicamento, (m.Medicamento.id == m.Prescricao.medicamento_id) & (m.Medicamento.ilpi_id == m.Prescricao.ilpi_id)).where(
         m.Prescricao.ilpi_id == context.ilpi_id, m.Prescricao.id.in_(prescricao_ids)))).all()) if prescricao_ids else {}
-    executor_ids = {obj.executor_id for obj in objects}
-    nomes = dict((await db.execute(select(m.User.id, m.User.nome).where(m.User.id.in_(executor_ids)))).all()) if executor_ids else {}
+    # R5 (#489): tambem quem estornou, para a etiqueta "Anulada".
+    usuario_ids = {obj.executor_id for obj in objects} | {obj.estornado_por for obj in objects if obj.estornado_por}
+    nomes = dict((await db.execute(select(m.User.id, m.User.nome).where(m.User.id.in_(usuario_ids)))).all()) if usuario_ids else {}
     # E1.5 (#372): horario previsto e dose prescrita para conferir; "anulada" = estorno sem substituto.
     dose_ids = {obj.dose_prevista_id for obj in objects}
     dados_dose = {row[0]: row[1:] for row in (await db.execute(select(
@@ -788,6 +789,7 @@ async def listar_administracoes(residente_id: str | None = None, prescricao_id: 
     substituidos = set((await db.scalars(select(m.Administracao.substitui_id).where(
         m.Administracao.ilpi_id == context.ilpi_id, m.Administracao.substitui_id.in_(estornados)))).all()) if estornados else set()
     return [{**_data(obj), "descricao": medicamentos.get(obj.prescricao_id), "executor_nome": nomes.get(obj.executor_id),
+             "estornado_por_nome": nomes.get(obj.estornado_por),
              "previsto_em": _utc(previstos.get(obj.dose_prevista_id)),
              "dose_prescrita": doses.get(obj.prescricao_id, (None, None))[0],
              "unidade": doses.get(obj.prescricao_id, (None, None))[1],
