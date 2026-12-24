@@ -4,10 +4,12 @@ import { formatDateTime, mensagemDeErro } from '../../services/api'
 import { plantoesApi } from '../../services/escala'
 import { listarExpirados, type AlertaExpirado } from '../../services/alertas'
 import {
-  ROTULO_RESULTADO_CUIDADO, ROTULO_RESULTADO_DOSE, listarDosesRecentes, listarRegistrosRecentes, rotuloDaDose,
+  ROTULO_RESULTADO_CUIDADO, listarDosesRecentes, listarRegistrosRecentes, rotuloDaDose,
   type AdministracaoRegistrada, type ExecucaoRegistrada,
 } from '../../services/plantao'
 import { usePermissoesOuPadrao } from '../../context/PermissoesContext'
+import { rotuloDaDoseRegistrada } from '../../lib/doses'
+import { formatarHoraDoItem } from '../../lib/tempo'
 import { cn } from '../../lib/utils'
 
 // Sem plantão em andamento, "o turno" é a janela das últimas 12 h.
@@ -16,7 +18,7 @@ type Aba = 'feitos' | 'expirados'
 
 // Cuidado e dose registrados no turno, na mesma lista (revalidação 16/12, E5.8).
 type Feito = { id: string; residente_id: string; ocorrido_em: string; descricao: string; resultado: string;
-  executor_nome?: string | null; estornado_em?: string | null }
+  executor_nome?: string | null; estornado_em?: string | null; previsto_em?: string | null; estorno?: string }
 
 function deCuidado(r: ExecucaoRegistrada): Feito {
   return { ...r, descricao: r.descricao || 'Cuidado', resultado: ROTULO_RESULTADO_CUIDADO[r.resultado] }
@@ -25,7 +27,10 @@ function deCuidado(r: ExecucaoRegistrada): Feito {
 function deDose(r: AdministracaoRegistrada): Feito {
   const descricao = r.descricao ? rotuloDaDose({ medicamento: r.descricao, dose: r.dose_prescrita, unidade: r.unidade }) : 'Dose de medicação'
   return { id: `dose-${r.id}`, residente_id: r.residente_id, ocorrido_em: r.ocorrido_em, descricao,
-    resultado: ROTULO_RESULTADO_DOSE[r.resultado], executor_nome: r.executor_nome, estornado_em: r.estornado_em }
+    // R2 (#489): mesma situação e horário previsto da aba Medicação; a dose SOS não tem horário previsto.
+    resultado: r.anulada ? 'Anulada' : rotuloDaDoseRegistrada(r.resultado), executor_nome: r.executor_nome, estornado_em: r.estornado_em,
+    previsto_em: r.origem === 'sob_demanda' ? null : r.previsto_em,
+    estorno: r.estornado_em ? `${r.anulada ? 'anulada' : 'corrigido'} ${formatarHoraDoItem(r.estornado_em)}${r.estornado_por_nome ? ` por ${r.estornado_por_nome}` : ''}` : undefined }
 }
 
 /**
@@ -120,7 +125,7 @@ export function FeitosExpirados({ nomes, iniciarAberto = false }: { nomes: Recor
                     {' · '}{nomes[r.residente_id] || 'Residente'}
                     {' · '}{r.resultado}
                     <span className="block text-xs text-muted-foreground">
-                      {formatDateTime(r.ocorrido_em)}{r.executor_nome ? ` · ${r.executor_nome}` : ''}{r.estornado_em ? ' · corrigido' : ''}
+                      {r.previsto_em ? `Prevista ${formatarHoraDoItem(r.previsto_em)} · ` : ''}{formatDateTime(r.ocorrido_em)}{r.executor_nome ? ` · ${r.executor_nome}` : ''}{r.estornado_em ? ` · ${r.estorno ?? 'corrigido'}` : ''}
                     </span>
                   </li>
                 ))}

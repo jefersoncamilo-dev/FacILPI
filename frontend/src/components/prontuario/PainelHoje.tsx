@@ -10,7 +10,7 @@ import { formatDateTime } from '../../services/api'
 import { MetricCard } from '../ui/metric-card'
 import { ErrorState, LoadingState } from '../ui/states'
 import { cn } from '../../lib/utils'
-import { formatarHoraDoItem } from '../../lib/tempo'
+import { formatarHoraDoItem, mesmoDiaLocal } from '../../lib/tempo'
 
 /**
  * UX-NAV-3: painel do dia do residente (aba Hoje). Só fontes que já existem:
@@ -51,7 +51,8 @@ export function PainelHoje({ residenteId, nomeResidente, pode, versao = 0 }: {
 }) {
   const podePlantao = pode('plantao:ler')
   const podeDoses = pode('administracoes:ler')
-  // Com a lista de doses do dia, a dose sai de "O que está previsto" (fica no cartão dela).
+  // Com a lista de doses do dia, a dose de hoje sai de "O que está previsto" (fica no cartão dela).
+  // R4 (#489): a de ontem sem registro e a de amanhã ficam na fila, senão contariam sem aparecer.
   const cartaoDeDoses = podeDoses && pode('doses_previstas:ler')
   const podeSinais = pode('sinais_vitais:ler')
   const [itens, setItens] = useState<Carga<PlantaoItem[]>>({ status: podePlantao ? 'carregando' : 'sem_acesso' })
@@ -84,7 +85,7 @@ export function PainelHoje({ residenteId, nomeResidente, pode, versao = 0 }: {
   const atrasados = todos.filter(i => situacaoDoItem(i).texto === 'Atrasado').length
   const abertas = todos.filter(i => i.origem === 'intercorrencia').length
   const pendentes = todos.filter(i => i.origem !== 'intercorrencia').length
-  const lista = cartaoDeDoses ? todos.filter(i => i.origem !== 'medicacao') : todos
+  const lista = cartaoDeDoses ? todos.filter(i => i.origem !== 'medicacao' || (i.previsto_em && !mesmoDiaLocal(i.previsto_em, new Date()))) : todos
 
   return (
     <div className="space-y-4">

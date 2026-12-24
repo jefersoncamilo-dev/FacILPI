@@ -59,4 +59,24 @@ describe('Feitos/Expirados do turno (G5 #198)', () => {
     expect(screen.getByText('Banho')).toBeTruthy()
     expect(mockGet).toHaveBeenCalledWith('/administracoes/', { params: { a_partir_de: INICIO, limit: 200 } })
   })
+
+  it('R2 (#489): mesma situação, horário previsto e autor da aba Medicação', async () => {
+    const base = { residente_id: 'r1', resultado: 'administrada', ocorrido_em: '2026-09-28T11:05:00Z', previsto_em: '2026-09-28T11:00:00Z',
+      dose_prescrita: '1', unidade: 'cp', executor_nome: 'Juliana' }
+    doses = [
+      { ...base, id: 'a1', dose_prevista_id: 'd1', descricao: 'Losartana' },
+      { ...base, id: 'a2', dose_prevista_id: 'd2', descricao: 'Metformina', anulada: true, estornado_em: '2026-09-28T11:20:00Z', estornado_por_nome: 'Paula' },
+      { ...base, id: 'a3', dose_prevista_id: 'd3', descricao: 'Dipirona', anulada: false, estornado_em: '2026-09-28T11:20:00Z', estornado_por_nome: 'Paula' },
+    ]
+    render(<FeitosExpirados nomes={{ r1: 'Hilda Sintetica' }} iniciarAberto />)
+    const feita = (await screen.findByText('Losartana 1 cp')).closest('li')!
+    expect(feita.textContent).toContain('Hilda Sintetica · Feita')
+    expect(feita.textContent).toMatch(/Prevista .*08:00 · .*08:05 · Juliana/)
+    const anulada = screen.getByText('Metformina 1 cp').closest('li')!
+    expect(anulada.textContent).toContain('Hilda Sintetica · Anulada')
+    expect(anulada.textContent).toMatch(/anulada .*08:20 por Paula/)
+    expect(anulada.textContent).not.toContain('corrigido')
+    expect(screen.getByText('Dipirona 1 cp').closest('li')!.textContent).toContain('corrigido')
+    expect(screen.queryByText(/Administrada/)).toBeNull()
+  })
 })

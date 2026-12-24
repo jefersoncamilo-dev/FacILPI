@@ -517,14 +517,30 @@ describe('Medicacao — doses do dia no mesmo cartão do plantão (E5.8)', () =>
     mockGet.mockImplementation(((url: string, cfg?: unknown) => {
       if (url === '/doses-previstas/') return Promise.resolve({ data: [{ ...DOSES[0], pendente: true }] } as any)
       if (url === '/administracoes/') return Promise.resolve({ data: [{ ...FEITA, estornado_em: '2026-10-27T11:10:00Z',
-        motivo_estorno: 'Registrado na residente errada', anulada: true }] } as any)
+        motivo_estorno: 'Registrado na residente errada', anulada: true, estornado_por_nome: 'Paula Sintetica' }] } as any)
       return original(url, cfg as any)
     }) as any)
     const grade = await screen.findByRole('region', { name: 'Doses de hoje' })
-    expect(await within(grade).findByText(/^Anulada/)).toBeInTheDocument()
+    // R5 (#489): quem anulou e quando.
+    expect(await within(grade).findByText(/^Anulada .*\d{2}:\d{2} por Paula Sintetica$/)).toBeInTheDocument()
     expect(within(grade).getByText('Atrasada')).toBeInTheDocument()
     expect(within(grade).getAllByRole('button', { name: /^Registrar/ })).toHaveLength(1)
     expect(within(grade).queryByRole('button', { name: /^Corrigir/ })).toBeNull()
+  })
+
+  it('#489: dose pausada por internação não é "Atrasada" e segue registrável', async () => {
+    prescricoes = [{ ...BASE, id: 'p-ativa', situacao: 'ativa' }]
+    montar(ADM)
+    const original = mockGet.getMockImplementation()!
+    mockGet.mockImplementation(((url: string, cfg?: unknown) => {
+      if (url === '/doses-previstas/') return Promise.resolve({ data: [{ ...DOSES[0], pendente: true, pausada_internacao: true }] } as any)
+      if (url === '/administracoes/') return Promise.resolve({ data: [] } as any)
+      return original(url, cfg as any)
+    }) as any)
+    const grade = await screen.findByRole('region', { name: 'Doses de hoje' })
+    expect(await within(grade).findByText('Pausada (internação)')).toBeInTheDocument()
+    expect(within(grade).queryByText('Atrasada')).toBeNull()
+    expect(within(grade).getAllByRole('button', { name: /^Registrar/ })).toHaveLength(1)
   })
 
   it('revalidação 16/12: dose cancelada da versão substituída não se mistura à da vigente', async () => {

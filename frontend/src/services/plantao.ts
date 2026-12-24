@@ -296,6 +296,8 @@ export interface AdministracaoRegistrada {
   substitui_id?: string | null
   descricao?: string | null
   executor_nome?: string | null
+  /** R5 (#489): quem anulou ou corrigiu. */
+  estornado_por_nome?: string | null
   /** E1.5 (#372): horário previsto, dose prescrita e se o estorno anulou a dose (sem substituto). */
   previsto_em?: string | null
   dose_prescrita?: string | null

@@ -1,5 +1,5 @@
 import { formatarHoraDoItem } from './tempo'
-import { ROTULO_RESULTADO_DOSE, type AdministracaoRegistrada } from '../services/plantao'
+import { ROTULO_RESULTADO_DOSE, type AdministracaoRegistrada, type ResultadoDose } from '../services/plantao'
 
 /**
  * Pós-QA E5.8: situação de uma dose do dia, a mesma em qualquer tela.
@@ -10,7 +10,7 @@ import { ROTULO_RESULTADO_DOSE, type AdministracaoRegistrada } from '../services
  * tem horário a cumprir: nunca é "Atrasada" nem "Prevista", e não se registra
  * pela lista (o registro novo é o "Dar agora" da seção Se necessário).
  */
-export type TomDose = 'feita' | 'nao_feita' | 'atrasada' | 'prevista' | 'cancelada'
+export type TomDose = 'feita' | 'nao_feita' | 'atrasada' | 'prevista' | 'pausada' | 'cancelada'
 
 export interface SituacaoDose {
   texto: string
@@ -43,14 +43,18 @@ export function resumoDoSos(
   }
 }
 
+/** R2 (#489): a situação da dose registrada, com a mesma palavra em todas as telas. */
+export const rotuloDaDoseRegistrada = (resultado: ResultadoDose) =>
+  resultado === 'administrada' ? 'Feita' : ROTULO_RESULTADO_DOSE[resultado]
+
 export function situacaoDaDose(
-  dose: { previsto_em: string; situacao: string; pendente: boolean; origem?: string | null },
+  dose: { previsto_em: string; situacao: string; pendente: boolean; origem?: string | null; pausada_internacao?: boolean },
   registro: AdministracaoRegistrada | undefined,
   agora: Date = new Date(),
 ): SituacaoDose {
   if (dose.situacao === 'cancelada') return { texto: 'Cancelada', tom: 'cancelada', corrigivel: false, registravel: false }
   if (registro) {
-    const rotulo = registro.resultado === 'administrada' ? 'Feita' : ROTULO_RESULTADO_DOSE[registro.resultado]
+    const rotulo = rotuloDaDoseRegistrada(registro.resultado)
     const por = registro.executor_nome ? ` por ${registro.executor_nome}` : ''
     return {
       texto: `${rotulo} ${formatarHoraDoItem(registro.ocorrido_em, agora)}${por}`,
@@ -61,6 +65,8 @@ export function situacaoDaDose(
   }
   if (!dose.pendente) return { texto: 'Registrada', tom: 'feita', corrigivel: false, registravel: false }
   if (dose.origem === 'sob_demanda') return { texto: 'Sem registro', tom: 'cancelada', corrigivel: false, registravel: false }
+  // #439: dentro da internação a dose fica pausada; não atrasa, mas o registro continua possível.
+  if (dose.pausada_internacao) return { texto: 'Pausada (internação)', tom: 'pausada', corrigivel: false, registravel: true }
   return new Date(dose.previsto_em).getTime() < agora.getTime()
     ? { texto: 'Atrasada', tom: 'atrasada', corrigivel: false, registravel: true }
     : { texto: 'Prevista', tom: 'prevista', corrigivel: false, registravel: true }

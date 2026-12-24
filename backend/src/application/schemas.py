@@ -1105,6 +1105,8 @@ class C5AdministracaoResponse(BaseModel):
     # #11: so na listagem — nome do medicamento e de quem registrou.
     descricao: Optional[str] = None
     executor_nome: Optional[str] = None
+    # R5 (#489): so na listagem — quem anulou ou corrigiu.
+    estornado_por_nome: Optional[str] = None
     # E1.5 (#372): so na listagem — horario previsto, dose prescrita e se o estorno anulou (sem substituto).
     previsto_em: Optional[datetime] = None
     dose_prescrita: Optional[str] = None
