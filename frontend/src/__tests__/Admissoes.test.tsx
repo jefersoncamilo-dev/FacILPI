@@ -189,6 +189,19 @@ describe('Admissões — detalhe e etapas', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Antônia Ribeiro' })).toBeTruthy()
   })
 
+  it('R17: parada em Documentação, abre com as 8 etapas e a lista "Para concluir"', async () => {
+    const pendencias = (['documentacao_pendente', 'avaliacao_requerida_pendente', 'grau_pendente', 'contrato_pendente',
+      'quarto_leito_pendente', 'pais_pendente'] as const).map(codigo => ({ codigo, origem: 'teste' }))
+    respondeDetalhe({ admissao: admissao(), verificacao: verificacao({ pendencias, requisitos_cumpridos: false }) })
+    renderDetalhe()
+    const etapas = await screen.findByRole('navigation', { name: 'Etapas da admissão' })
+    expect(within(etapas).getAllByRole('listitem')).toHaveLength(8)
+    const geral = screen.getByRole('region', { name: 'Situação geral' })
+    expect(within(geral).getByRole('heading', { name: 'Para concluir' })).toBeTruthy()
+    expect(within(geral).getAllByRole('listitem')).toHaveLength(6)
+    expect(screen.queryByText('Não foi possível carregar a admissão')).toBeNull()
+  })
+
   it('a pendência da etapa bloqueia o avanço e diz onde resolver', async () => {
     respondeDetalhe({
       admissao: admissao(),
