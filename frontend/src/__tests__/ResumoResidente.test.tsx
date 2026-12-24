@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Routes, Route } from 'react-router'
 import { PermissoesProvider } from '../context/PermissoesContext'
 import { ResidenteProntuario } from '../pages/ResidenteProntuario'
@@ -132,6 +133,29 @@ describe('M4 — Resumo do residente', () => {
     expect(await screen.findByText('Nenhum PAIS vigente.')).toBeTruthy()
     // As outras fontes seguem normais.
     expect(await screen.findByText(/Saturação/)).toBeTruthy()
+  })
+
+  it('R16: residente em admissão abre Resumo e Hoje sem erro, e a alergia grave aparece no cabeçalho', async () => {
+    renderTela([...TODAS, 'plantao:ler', 'administracoes:ler', 'doses_previstas:ler', 'alergias:ler'], {
+      '/residentes/r1': { id: 'r1', nome: 'Residente em Admissão (QA)', situacao: 'Em admissao' },
+      '/planos-cuidados/': [], '/prescricoes/': [], '/sinais-vitais/': [], '/intercorrencias/': [],
+      '/central-alertas/': { gerado_em: '2026-12-20T00:00:00Z', contagem: { total: 0 }, alertas: [] },
+      '/alergias/': [{ id: 'al1', residente_id: 'r1', tipo: 'medicamento', substancia: 'Dipirona', gravidade: 'grave', ativa: true }],
+    })
+    const alertas = await screen.findByRole('region', { name: 'Alertas do residente' })
+    expect(await within(alertas).findByText('Dipirona')).toBeTruthy()
+    expect(await screen.findByText('Nenhuma intercorrência aberta.')).toBeTruthy()
+    expect(await screen.findByText('Nenhuma aferição registrada.')).toBeTruthy()
+    expect(await screen.findByText('Nenhum PAIS vigente.')).toBeTruthy()
+    // Fora do cartão de alertas: o cabeçalho da ficha.
+    expect(screen.getAllByText(/Dipirona/).some(e => !alertas.contains(e))).toBe(true)
+    expect(screen.queryByText(/Não foi possível carregar/)).toBeNull()
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Hoje' }))
+    expect(await screen.findByText('Nada pendente para este residente agora.')).toBeTruthy()
+    expect(await screen.findByText('Nenhuma dose prevista para hoje.')).toBeTruthy()
+    expect(await screen.findByText('Nenhuma')).toBeTruthy()
+    expect(screen.queryByText(/Não foi possível carregar/)).toBeNull()
   })
 
   it('a linha do tempo segue disponível na segunda aba', async () => {
